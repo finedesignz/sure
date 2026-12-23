@@ -16,9 +16,11 @@ class AccountStatement::ActivityLookup
   end
 
   # The signed movement from start_date through end_date, or nil when it cannot
-  # be stated: a non-cash account, or entries in a currency other than `currency`.
+  # be stated: a non-cash account, a range outside the statements this lookup
+  # was built for, or entries in a currency other than `currency`.
   def movement(start_date, end_date, currency)
     return unless account.balance_type == :cash && start_date.present? && end_date.present?
+    return unless window&.cover?(start_date) && window.cover?(end_date)
 
     in_range = sums_by_date_and_currency.select { |(date, _), _| date.between?(start_date, end_date) }
     return if in_range.keys.any? { |(_, entry_currency)| entry_currency != currency }
@@ -30,19 +32,24 @@ class AccountStatement::ActivityLookup
   private
     attr_reader :account, :statements
 
+    # The dates the statements span; sums are only loaded for these.
+    def window
+      return @window if defined?(@window)
+
+      dates = statements.flat_map { |statement| [ statement.period_start_on, statement.period_end_on ] }.compact
+      @window = dates.any? ? dates.min..dates.max : nil
+    end
+
     def sums_by_date_and_currency
-      @sums_by_date_and_currency ||= begin
-        dates = statements.flat_map { |statement| [ statement.period_start_on, statement.period_end_on ] }.compact
-        if dates.empty?
-          {}
-        else
-          account.entries
-            .excluding_pending
-            .excluding_split_parents
-            .where(entryable_type: "Transaction", date: dates.min..[ dates.max, Date.current ].min)
-            .group(:date, :currency)
-            .sum(:amount)
-        end
+      @sums_by_date_and_currency ||= if window
+        account.entries
+          .excluding_pending
+          .excluding_split_parents
+          .where(entryable_type: "Transaction", date: window.begin..[ window.end, Date.current ].min)
+          .group(:date, :currency)
+          .sum(:amount)
+      else
+        {}
       end
     end
 end

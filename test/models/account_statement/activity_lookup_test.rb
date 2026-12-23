@@ -65,6 +65,13 @@ class AccountStatement::ActivityLookupTest < ActiveSupport::TestCase
     assert_nil movement(statement_for(property), property)
   end
 
+  test "a range outside the statements the lookup was built for is unavailable, not zero" do
+    january = statement_for(@account)
+    lookup = AccountStatement::ActivityLookup.new(@account, [ january ])
+
+    assert_nil lookup.movement(Date.new(2024, 2, 1), Date.new(2024, 2, 29), "USD")
+  end
+
   test "one lookup serves every statement of the account" do
     february = statement_for(@account, period_start_on: Date.new(2024, 2, 1), period_end_on: Date.new(2024, 2, 29))
     january = statement_for(@account)

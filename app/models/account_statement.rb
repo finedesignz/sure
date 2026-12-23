@@ -342,7 +342,10 @@ class AccountStatement < ApplicationRecord
   end
 
   def reconciliation_status(balance_lookup: nil, activity_lookup: nil)
-    checks = reconciliation_checks(balance_lookup: balance_lookup, activity_lookup: activity_lookup)
+    reconciliation_status_from(reconciliation_checks(balance_lookup: balance_lookup, activity_lookup: activity_lookup))
+  end
+
+  def reconciliation_status_from(checks)
     return "unavailable" if checks.empty?
 
     checks.any? { |check| check[:status] == "mismatched" } ? "mismatched" : "matched"
