@@ -79,6 +79,106 @@ class IifExportTest < ActiveSupport::TestCase
     assert_includes rows, [ "SPL", "GENERAL JOURNAL", "03/14/2020", "Checking Account", "", "-75.00", "Transfer from Checking Account" ]
   end
 
+  test "books a transfer to an account the member cannot open against a neutral clearing account" do
+    member = users(:family_member)
+    mine = create_account("Member Checking", owner: member)
+    private_account = create_account("ZZ Secret Savings", owner: @user)
+    create_transfer(from_account: mine, to_account: private_account, amount: 15, date: @day)
+
+    rows = parse(IifExport.new(@family, user: member, start_date: @day - 1, end_date: @day + 1).to_iif)
+    named = rows.select { |r| %w[ACCNT TRNS SPL].include?(r.first) }.map { |r| r[1..3] }.flatten
+
+    assert_not_includes named, "ZZ Secret Savings"
+    assert_includes rows, [ "SPL", "GENERAL JOURNAL", "03/14/2020", "Transfers", "", "15.00", "Transfer to ZZ Secret Savings" ]
+    assert_includes rows, [ "ACCNT", "Transfers", "OCASSET" ]
+  end
+
+  test "treats a pending transfer suggestion as ordinary transactions" do
+    out = create_transaction(account: @checking, name: "Groceries", amount: 50, date: @day, category: categories(:food_and_drink))
+    inflow = create_transaction(account: @card, name: "Unrelated refund", amount: -50, date: @day)
+    Transfer.create!(outflow_transaction: out.entryable, inflow_transaction: inflow.entryable, status: "pending", amount: 50)
+
+    rows = export_rows
+    trns = rows.select { |r| r.first == "TRNS" }
+
+    assert_equal 2, trns.size
+    assert_includes rows, [ "SPL", "CHECK", "03/14/2020", "Food & Drink", "", "50.00", "Groceries" ]
+  end
+
+  test "books a transfer whose legs fall in different exports exactly once" do
+    create_transfer(from_account: @checking, to_account: @card, amount: 75, date: @day)
+    Entry.where(account: @card, name: "Transfer from Checking Account").update_all(date: @day + 5)
+
+    first = parse(IifExport.new(@family, user: @user, start_date: @day - 1, end_date: @day + 1).to_iif)
+    second = parse(IifExport.new(@family, user: @user, start_date: @day + 4, end_date: @day + 6).to_iif)
+
+    assert_equal 1, first.count { |r| r.first == "TRNS" }
+    assert_equal 0, second.count { |r| r.first == "TRNS" }
+  end
+
+  test "keeps a category that shares an account's name apart from the account" do
+    savings = create_account("Savings")
+    category = @family.categories.create!(name: "Savings")
+    create_transaction(account: savings, name: "Deposit", amount: -10, date: @day)
+    create_transaction(account: @checking, name: "Set aside", amount: 7, date: @day, category: category)
+
+    rows = export_rows
+
+    assert_includes rows, [ "ACCNT", "Savings", "BANK" ]
+    assert_includes rows, [ "ACCNT", "Savings (Category)", "EXP" ]
+    assert_includes rows, [ "SPL", "CHECK", "03/14/2020", "Savings (Category)", "", "7.00", "Set aside" ]
+  end
+
+  test "gives accounts with the same name different QuickBooks names" do
+    other = create_account("Checking Account")
+    create_transaction(account: other, name: "Second", amount: 3, date: @day)
+    create_transaction(account: @checking, name: "First", amount: 4, date: @day)
+
+    names = parse(build_export.to_iif).select { |r| r.first == "TRNS" }.map { |r| r[3] }
+
+    assert_equal 2, names.uniq.size
+    assert names.all? { |name| name.start_with?("Checking Account (") }
+  end
+
+  test "skips accounts that are pending deletion or excluded from reports" do
+    pending_deletion = create_account("Going away")
+    excluded = create_account("Off the books", exclude_from_reports: true)
+    pending_deletion.update_columns(status: "pending_deletion")
+    create_transaction(account: pending_deletion, name: "Gone", amount: 5, date: @day)
+    create_transaction(account: excluded, name: "Hidden", amount: 5, date: @day)
+
+    assert_empty export_rows.select { |r| r.first == "TRNS" }
+  end
+
+  test "names categories whose name is blank after cleaning and keeps merged names apart" do
+    bang = @family.categories.create!(name: "!")
+    twin_a = @family.categories.create!(name: "Twin")
+    twin_b = @family.categories.create!(name: "twin")
+    create_transaction(account: @checking, name: "one", amount: 1, date: @day, category: bang)
+    create_transaction(account: @checking, name: "two", amount: 2, date: @day, category: twin_a)
+    create_transaction(account: @checking, name: "three", amount: 3, date: @day, category: twin_b)
+
+    splits = parse(build_export.to_iif).select { |r| r.first == "SPL" }.map { |r| r[3] }
+
+    assert splits.all?(&:present?)
+    assert_includes splits, "Unnamed"
+    assert_equal 3, splits.uniq.size
+  end
+
+  test "types a parent category as an expense when any child is an expense" do
+    parent = @family.categories.create!(name: "Mixed")
+    income = @family.categories.create!(name: "Refunds", parent: parent)
+    cost = @family.categories.create!(name: "Costs", parent: parent)
+    create_transaction(account: @checking, name: "in", amount: -5, date: @day, category: income)
+    create_transaction(account: @checking, name: "out", amount: 5, date: @day, category: cost)
+
+    rows = export_rows
+
+    assert_includes rows, [ "ACCNT", "Mixed", "EXP" ]
+    assert_includes rows, [ "ACCNT", "Mixed:Refunds", "INC" ]
+    assert_includes rows, [ "ACCNT", "Mixed:Costs", "EXP" ]
+  end
+
   test "skips excluded, pending, out of range and foreign currency entries and counts the foreign ones" do
     create_transaction(account: @checking, name: "Kept", amount: 1, date: @day)
     create_transaction(account: @checking, name: "Excluded", amount: 2, date: @day, excluded: true)
@@ -154,6 +254,10 @@ class IifExportTest < ActiveSupport::TestCase
   end
 
   private
+    def create_account(name, owner: @user, **attributes)
+      @family.accounts.create!(name: name, balance: 0, currency: "USD", accountable: Depository.new, owner: owner, **attributes)
+    end
+
     def build_export(account_ids: nil)
       IifExport.new(@family, user: @user, start_date: @day - 1, end_date: @day + 1, account_ids: account_ids)
     end

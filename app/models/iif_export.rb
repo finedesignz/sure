@@ -5,14 +5,21 @@
 # positive amounts; IIF books credits as negative, which makes the account line
 # `-amount` and the split line `+amount` for every account type exported.
 #
-# Only depository and credit card accounts are exported, in the family's own
-# currency, and pending, excluded and split-parent entries are left out. Names
-# are used as they appear in Sure, so the QuickBooks chart of accounts is built
-# from the !ACCNT block rather than matched against an existing one.
+# Only depository and credit card accounts that the member can access, that
+# reports include and that are not pending deletion are exported, in the
+# family's own currency. Pending, excluded and split-parent entries are left
+# out. A pending transfer suggestion is an ordinary transaction until confirmed.
+#
+# QuickBooks keeps accounts and categories in one chart, so names are made
+# unique across both: a category that shares an account's name gets
+# " (Category)", and names that still collide get a short id suffix. Both rules
+# depend only on the family's accounts and categories, never on the date range,
+# so a name stays the same from one export to the next.
 class IifExport
   ACCOUNTABLE_TYPES = %w[Depository CreditCard].freeze
   UNCATEGORIZED_EXPENSE = "Uncategorized Expense".freeze
   UNCATEGORIZED_INCOME = "Uncategorized Income".freeze
+  TRANSFER_CLEARING = "Transfers".freeze
   LINE_ENDING = "\r\n".freeze
 
   ACCOUNT_TYPES = {
@@ -69,23 +76,36 @@ class IifExport
   end
 
   private
-    def accounts
-      scope = family.accounts.accessible_by(@user).where(accountable_type: ACCOUNTABLE_TYPES)
+    # Accounts the member can open at all, of any type: the only accounts whose
+    # names may appear in the file, including as the other side of a transfer.
+    def accessible_accounts
+      @accessible_accounts ||= family.accounts.accessible_by(@user).index_by(&:id)
+    end
+
+    def exported_accounts
+      scope = family.accounts.accessible_by(@user)
+        .historical
+        .included_in_reports
+        .where(accountable_type: ACCOUNTABLE_TYPES)
       scope = scope.where(id: @account_ids) if @account_ids.present?
       scope
+    end
+
+    def exported_account_ids
+      @exported_account_ids ||= exported_accounts.pluck(:id).to_set
     end
 
     def load_entries
       return if @entries
 
       candidates = Entry
-        .where(account_id: accounts.select(:id), entryable_type: "Transaction", excluded: false)
+        .where(account_id: exported_account_ids.to_a, entryable_type: "Transaction", excluded: false)
         .where(date: start_date..end_date)
         .excluding_pending
         .excluding_split_parents
         .includes(:account)
-        .preload(entryable: [ :category, :merchant, { transfer_as_inflow: { outflow_transaction: { entry: :account } },
-                                                      transfer_as_outflow: { inflow_transaction: { entry: :account } } } ])
+        .preload(entryable: [ :merchant, { transfer_as_inflow: { outflow_transaction: { entry: :account } },
+                                           transfer_as_outflow: { inflow_transaction: { entry: :account } } } ])
         .order(:date, :name, :id)
         .to_a
 
@@ -94,27 +114,25 @@ class IifExport
     end
 
     def build_transactions
-      exported_ids = @entries.map(&:id).to_set
-
       @entries.filter_map do |entry|
         transaction = entry.entryable
-        transfer = transaction.transfer
-        counterpart = counterpart_entry(entry, transfer)
+        counterpart = counterpart_leg(transaction)
 
-        # A transfer between two exported accounts is booked once, from its
-        # outflow leg; the inflow leg would repeat the same movement.
-        next if counterpart && entry.amount.negative? && exported_ids.include?(counterpart.id)
+        # A confirmed transfer between two exportable legs is booked once, from
+        # its outflow leg, whichever dates the legs fall on, so consecutive
+        # exports never book it twice.
+        next if counterpart && entry.amount.negative? && exportable_leg?(counterpart)
 
         cents = (entry.amount * 100).round.to_i
         next if cents.zero?
 
         {
-          type: transaction_type(entry, transfer),
+          type: transaction_type(entry, counterpart),
           date: entry.date.strftime("%m/%d/%Y"),
-          account: account_name(entry.account),
+          account: account_name(entry.account_id),
           account_type: ACCOUNT_TYPES.fetch(entry.account.accountable_type),
-          split_account: counterpart ? account_name(counterpart.account) : category_name(transaction, cents),
-          split_account_type: counterpart ? ACCOUNT_TYPES[counterpart.account.accountable_type] : nil,
+          split_account: counterpart ? transfer_account_name(counterpart) : category_name(transaction, cents),
+          split_account_type: counterpart ? transfer_account_type(counterpart) : nil,
           payee: transaction.merchant&.name,
           memo: entry.name,
           cents: cents
@@ -122,18 +140,43 @@ class IifExport
       end
     end
 
-    def counterpart_entry(entry, transfer)
-      return unless transfer
+    # The other leg (a Transaction) of a confirmed transfer. A pending match is
+    # only a suggestion and leaves both legs as the ordinary transactions they are.
+    def counterpart_leg(transaction)
+      transfer = transaction.transfer
+      return unless transfer&.confirmed?
 
-      leg = transfer.inflow_transaction.entry.id == entry.id ? transfer.outflow_transaction : transfer.inflow_transaction
-      leg.entry
+      transfer.inflow_transaction_id == transaction.id ? transfer.outflow_transaction : transfer.inflow_transaction
+    end
+
+    # Whether the other leg of a transfer is itself in the file's scope, so it
+    # books the transfer and this leg need not.
+    def exportable_leg?(leg)
+      entry = leg.entry
+
+      exported_account_ids.include?(entry.account_id) &&
+        !entry.excluded? &&
+        entry.currency == family.currency &&
+        !leg.pending?
+    end
+
+    # A transfer to an account the member cannot open is booked against a
+    # neutral clearing account, so the other account's name is never disclosed.
+    def transfer_account_name(leg)
+      account_id = leg.entry.account_id
+      accessible_accounts.key?(account_id) ? account_name(account_id) : TRANSFER_CLEARING
+    end
+
+    def transfer_account_type(leg)
+      account = accessible_accounts[leg.entry.account_id]
+      account ? ACCOUNT_TYPES.fetch(account.accountable_type) : "OCASSET"
     end
 
     # CHECK and DEPOSIT are the native bank types and CREDIT CARD the native
     # charge type; everything that has no native type (card payments and
     # refunds, transfers) is a general journal entry.
-    def transaction_type(entry, transfer)
-      return "GENERAL JOURNAL" if transfer
+    def transaction_type(entry, counterpart)
+      return "GENERAL JOURNAL" if counterpart
 
       case entry.account.accountable_type
       when "Depository" then entry.amount.positive? ? "CHECK" : "DEPOSIT"
@@ -142,15 +185,62 @@ class IifExport
     end
 
     def category_name(transaction, cents)
-      category = transaction.category
-      return (cents.positive? ? UNCATEGORIZED_EXPENSE : UNCATEGORIZED_INCOME) unless category
+      name = category_names[transaction.category_id]
+      return name if name
 
-      path = [ category.parent&.name, category.name ].compact.map { |part| clean(part).tr(":", "-") }
-      path.join(":")
+      cents.positive? ? UNCATEGORIZED_EXPENSE : UNCATEGORIZED_INCOME
     end
 
-    # Chart of accounts, parents before children. A category used only for
-    # money coming in is income; any outflow makes it an expense.
+    # One name per account, unique among the member's accounts regardless of
+    # case, so two accounts never merge into one QuickBooks account.
+    def account_names
+      @account_names ||= begin
+        base_names = accessible_accounts.transform_values { |account| clean(account.name).tr(":", "-").presence || "Account" }
+        duplicated = base_names.values.group_by(&:downcase).select { |_name, names| names.size > 1 }.keys.to_set
+
+        base_names.to_h do |id, base|
+          [ id, duplicated.include?(base.downcase) ? "#{base} (#{id.first(6)})" : base ]
+        end
+      end
+    end
+
+    def account_name(account_id)
+      account_names.fetch(account_id)
+    end
+
+    # One path per category, parents first. A category sharing an account's name
+    # (or one of the synthetic names) is renamed, and so is the later of two
+    # categories that clean up to the same path.
+    def category_names
+      @category_names ||= begin
+        categories = family.categories.to_a
+        by_id = categories.index_by(&:id)
+        reserved = (account_names.values + [ UNCATEGORIZED_EXPENSE, UNCATEGORIZED_INCOME, TRANSFER_CLEARING ]).to_set(&:downcase)
+        taken = Set.new
+        names = {}
+
+        categories.sort_by { |category| [ depth(category, by_id), category.id ] }.each do |category|
+          leaf = clean(category.name).tr(":", "-").presence || "Unnamed"
+          parent_name = names[category.parent_id]
+          path = parent_name ? "#{parent_name}:#{leaf}" : leaf
+          path += " (Category)" if parent_name.nil? && reserved.include?(path.downcase)
+          path += " (#{category.id.first(6)})" if taken.include?(path.downcase)
+
+          taken << path.downcase
+          names[category.id] = path
+        end
+
+        names
+      end
+    end
+
+    def depth(category, by_id)
+      category.parent_id && by_id[category.parent_id] ? 2 : 1
+    end
+
+    # Chart of accounts, parents before children. A category is income only if
+    # every use of it (or of any child) is money coming in; any outflow makes it
+    # an expense.
     def account_rows(transactions)
       rows = {}
 
@@ -165,20 +255,15 @@ class IifExport
         segments = name.split(":")
         segments.each_index do |index|
           path = segments.first(index + 1).join(":")
-          rows[path] = type if index == segments.size - 1 || !rows.key?(path)
+          rows[path] = type if type == "EXP" || !rows.key?(path)
         end
       end
 
-      rows.sort_by { |name, _type| name }.map { |name, type| [ clean(name), type ] }
+      rows.sort_by { |name, _type| name }
     end
 
     # The first field is the row keyword (or a "!" header keyword) and is
     # never user-supplied.
-    # ":" separates parent and child accounts in IIF, so it cannot appear in a name.
-    def account_name(account)
-      clean(account.name).tr(":", "-")
-    end
-
     def row(keyword, *fields)
       ([ keyword ] + fields.map { |field| clean(field) }).join("\t")
     end
@@ -187,7 +272,7 @@ class IifExport
     # user-supplied names would corrupt the row; quotes and a leading "!"
     # change how QuickBooks reads a field.
     def clean(value)
-      value.to_s.gsub(/[\t\r\n]+/, " ").tr('"', "'").strip.sub(/\A!+/, "")
+      value.to_s.gsub(/[\t\r\n]+/, " ").tr('"', "'").strip.sub(/\A!+/, "").strip
     end
 
     def format_cents(cents)

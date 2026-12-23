@@ -10,7 +10,8 @@ member's transactions. It is built by [`IifExport`](../../app/models/iif_export.
 
 ## What is exported
 
-- Depository and credit card accounts, in the family currency. Entries in
+- Depository and credit card accounts the member can access, that are not
+  pending deletion and are not excluded from reports, in the family currency. Entries in
   another currency are skipped; their count is in the `X-Skipped-Foreign-Currency`
   response header.
 - Posted, non-excluded transactions. Pending entries and split parents are left
@@ -19,17 +20,23 @@ member's transactions. It is built by [`IifExport`](../../app/models/iif_export.
   its category (`Uncategorized Expense` / `Uncategorized Income` when it has
   none, `Parent:Child` for subcategories). Amounts are exact to the cent and
   every transaction sums to zero.
-- A transfer between two exported accounts is booked once, from its outflow leg,
-  as a `GENERAL JOURNAL`. If only one side is exported, that side books it
-  against the other account's name.
+- A confirmed transfer between two exported accounts is booked once, from its
+  outflow leg and on that leg's date, as a `GENERAL JOURNAL`, even when the
+  legs fall in different exports. If only one side is exported, that side books
+  it against the other account's name, or against a `Transfers` clearing account
+  when the member cannot open the other account. A pending transfer suggestion
+  is exported as two ordinary transactions.
 - Transaction types: `CHECK` and `DEPOSIT` for bank accounts, `CREDIT CARD` for
   card charges, `GENERAL JOURNAL` for card payments and refunds and transfers.
 
 ## Import notes
 
 - An `!ACCNT` block defines every account and category used, so QuickBooks can
-  create the ones it does not have yet. Names are used as they appear in Sure;
-  `:` in a name becomes `-`, since IIF reads it as a parent/child separator.
-  A Sure account and a category with the same name would collide in QuickBooks.
+  create the ones it does not have yet. Names follow Sure; `:` in a name becomes
+  `-`, since IIF reads it as a parent/child separator. QuickBooks keeps accounts
+  and categories in one chart, so a category named like an account gets
+  ` (Category)`, and any other name clash gets a short id suffix. These rules
+  depend only on the family's accounts and categories, so names stay stable
+  between exports. A parent category is an expense if any child is.
 - IIF has no duplicate detection. Import a date range once, or import into a
   copy of the company file first.
