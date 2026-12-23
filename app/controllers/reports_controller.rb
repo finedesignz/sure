@@ -193,7 +193,8 @@ class ReportsController < ApplicationController
   private
     # A blank period_type (`?period_type=`) means the default, as report_query keys it.
     def requested_period_type
-      params[:period_type].presence&.to_sym || :monthly
+      period_type = params[:period_type]
+      period_type.is_a?(String) && period_type.present? ? period_type.to_sym : :monthly
     end
 
     def setup_report_period(show_flash: false)
@@ -489,7 +490,7 @@ class ReportsController < ApplicationController
 
     def parse_date_param(param_name)
       date_string = params[param_name]
-      return nil if date_string.blank?
+      return nil unless date_string.is_a?(String) && date_string.present?
 
       Date.parse(date_string)
     rescue Date::Error

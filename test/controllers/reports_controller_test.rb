@@ -2620,7 +2620,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/filename="balances_20210101_to_20210331\.csv"/, response.headers["Content-Disposition"])
 
     header = CSV.parse(response.body).first
-    assert_equal "Month end", header.first
+    assert_equal "Date", header.first
     assert_includes header, "Net worth"
   end
 
@@ -2638,6 +2638,20 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_match(/filename="balances_20210101_to_20210331\.csv"/, response.headers["Content-Disposition"])
+  end
+
+  test "export_balances ignores malformed date and period params" do
+    get "/reports/export_balances.csv?start_date[]=x&end_date[a]=1&period_type[]=x"
+
+    assert_response :success
+    assert_equal "text/csv", response.media_type
+  end
+
+  test "export_balances bounds an unbounded range" do
+    get export_balances_reports_path(start_date: "0001-01-01", end_date: "9999-12-31", format: :csv)
+
+    assert_response :success
+    assert_operator CSV.parse(response.body).size, :<=, 124
   end
 
   test "export_balances requires sign in" do

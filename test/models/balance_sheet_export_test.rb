@@ -22,7 +22,7 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
     rows = CSV.parse(@export.to_csv)
 
     assert_equal [
-      "Month end", Depository.display_name, "Total assets", CreditCard.display_name,
+      "Date", Depository.display_name, "Total assets", CreditCard.display_name,
       "Total liabilities", "Net worth", "Change from prior month"
     ], rows.first
 
@@ -41,11 +41,52 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
     end
   end
 
+  test "sub-cent balances are rounded once and every row foots to the cent" do
+    @family.accounts.each { |account| account.balances.destroy_all }
+    date = Date.new(2026, 1, 31)
+    period = Period.custom(start_date: date, end_date: date)
+
+    create_balance(account: accounts(:depository), date: date, balance: 100.004)
+    create_balance(account: accounts(:other_asset), date: date, balance: 0.125)
+    create_balance(account: accounts(:other_liability), date: date, balance: 0.125)
+    create_balance(account: accounts(:credit_card), date: date, balance: 50.004)
+
+    export = BalanceSheetExport.new(@family, user: @user, period: period)
+    [ CSV.parse(export.to_csv, headers: true).first, xlsx_row(export) ].each do |row|
+      cells = row.to_h.values.drop(1).map { |value| BigDecimal(value.to_s) }
+      assert_equal %w[100.00 0.13 100.13 50.00 0.13 50.13 50.00 0.00].map { |v| BigDecimal(v) }, cells
+    end
+  end
+
+  test "the range is bounded so a request cannot ask for centuries of months" do
+    export = BalanceSheetExport.new(
+      @family, user: @user,
+      period: Period.custom(start_date: Date.new(1900, 1, 1), end_date: Date.new(9999, 12, 31))
+    )
+
+    assert_equal Date.current + 1.year, export.period.end_date
+    assert_equal export.period.end_date - 10.years, export.period.start_date
+  end
+
+  test "an in-range period is left alone" do
+    assert_equal @period, @export.period
+  end
+
+  test "other families' accounts never appear in the export" do
+    foreign = families(:empty).accounts.create!(name: "Elsewhere", currency: "USD", balance: 0, accountable: Crypto.new)
+    create_balance(account: foreign, date: @period.end_date, balance: 999_999)
+
+    csv = @export.to_csv
+
+    assert_not_includes CSV.parse(csv).first, Crypto.display_name
+    assert_equal "4500.00", CSV.parse(csv, headers: true).to_a.last[CSV.parse(csv).first.index("Net worth")]
+  end
+
   test "a family without accounts exports only the totals columns" do
     export = BalanceSheetExport.new(families(:empty), user: users(:empty), period: @period)
     rows = CSV.parse(export.to_csv, headers: true)
 
-    assert_equal [ "Month end", "Total assets", "Total liabilities", "Net worth", "Change from prior month" ], rows.headers
+    assert_equal [ "Date", "Total assets", "Total liabilities", "Net worth", "Change from prior month" ], rows.headers
     assert rows.all? { |row| row["Net worth"] == "0.00" }
   end
 
@@ -65,7 +106,7 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
     rows = sheet.xpath("//row")
 
     assert_equal 5, rows.size
-    assert_equal "Month end", rows.first.at_xpath("c[1]/is/t").text
+    assert_equal "Date", rows.first.at_xpath("c[1]/is/t").text
     assert_equal "Net worth", rows.first.at_xpath("c[6]/is/t").text
 
     last = rows.last
@@ -92,4 +133,20 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
   test "filename carries the period" do
     assert_equal "balances_20260415_to_20260715.csv", @export.filename("csv")
   end
+
+  private
+    # Reads the first data row of the XLSX back as an ordered header => value hash.
+    def xlsx_row(export)
+      sheet = nil
+      Zip::InputStream.open(StringIO.new(export.to_xlsx)) do |zip|
+        while (entry = zip.get_next_entry)
+          sheet = zip.read if entry.name == "xl/worksheets/sheet1.xml"
+        end
+      end
+
+      rows = Nokogiri::XML(sheet).remove_namespaces!.xpath("//row")
+      header = rows.first.xpath("c").map { |cell| cell.at_xpath("is/t").text }
+      values = rows[1].xpath("c").map { |cell| cell.at_xpath("v").text }
+      header.zip(values).to_h
+    end
 end
