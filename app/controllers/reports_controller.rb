@@ -4,7 +4,7 @@ class ReportsController < ApplicationController
   SIGN_AGNOSTIC_EXPENSE_KINDS = %w[loan_payment investment_contribution].freeze
 
   # Bump when the body's markup changes, so a deploy never serves the old one.
-  REPORT_BODY_CACHE_VERSION = 6
+  REPORT_BODY_CACHE_VERSION = 7
   # Every parameter the body is built from, as a background rebuild repeats
   # it and as part of the cache key: the period, the tag and entry filters,
   # the breakdown's sort and the trend chart's selection.
@@ -135,6 +135,29 @@ class ReportsController < ApplicationController
       #             filename: "transactions_breakdown_#{@start_date.strftime('%Y%m%d')}_to_#{@end_date.strftime('%Y%m%d')}.pdf",
       #             type: "application/pdf"
       # end
+    end
+  end
+
+  def export_balances
+    @period_type = requested_period_type
+    @start_date = parse_date_param(:start_date) || default_start_date
+    @end_date = parse_date_param(:end_date) || default_end_date
+    validate_and_fix_date_range(show_flash: false)
+
+    export = BalanceSheetExport.new(
+      Current.family,
+      user: Current.user,
+      period: Period.custom(start_date: @start_date, end_date: @end_date)
+    )
+
+    respond_to do |format|
+      format.csv do
+        send_data export.to_csv, filename: export.filename("csv"), type: BalanceSheetExport::CSV_CONTENT_TYPE
+      end
+
+      format.xlsx do
+        send_data export.to_xlsx, filename: export.filename("xlsx"), type: BalanceSheetExport::XLSX_CONTENT_TYPE
+      end
     end
   end
 
