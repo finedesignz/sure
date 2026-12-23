@@ -28,6 +28,9 @@ class Assistant::Function::GetAccountStatement < Assistant::Function
 
         - `opening_balance` / `closing_balance` — the statement's figure vs the ledger's
         - `period_movement` — the change across the period, both sides
+        - `transaction_activity` — the statement's change across the period vs what the
+          account's transactions add up to; a difference is the amount of transactions
+          missing from, or extra in, the ledger
 
         Each reports `matched` or `mismatched` (tolerance: 0.01). A mismatch means
         the ledger and the document disagree — report it, and do not paper over it

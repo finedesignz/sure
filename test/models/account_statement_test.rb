@@ -949,6 +949,73 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal "unavailable", statement.reconciliation_status
   end
 
+  test "ties statement movement to the account's transactions without any balance history" do
+    statement = AccountStatement.create_from_upload!(
+      family: @family,
+      account: @account,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    statement.update!(
+      period_start_on: Date.new(2024, 1, 1),
+      period_end_on: Date.new(2024, 1, 31),
+      opening_balance: 1_000,
+      closing_balance: 1_250,
+      currency: @account.currency
+    )
+    # A paycheck of 300 and a bill of 50: the account's balance rose by 250.
+    @account.entries.create!(date: Date.new(2024, 1, 5), name: "Pay", amount: -300, currency: "USD", entryable: Transaction.new)
+    @account.entries.create!(date: Date.new(2024, 1, 9), name: "Bill", amount: 50, currency: "USD", entryable: Transaction.new)
+
+    check = statement.reconciliation_checks.sole
+
+    assert_equal "transaction_activity", check[:key]
+    assert_equal 250, check[:statement_amount]
+    assert_equal 250, check[:ledger_amount]
+    assert_equal "matched", check[:status]
+    assert_equal "matched", statement.reconciliation_status
+  end
+
+  test "a transaction missing from the ledger shows as the difference to the cent" do
+    statement = AccountStatement.create_from_upload!(
+      family: @family,
+      account: @account,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    statement.update!(
+      period_start_on: Date.new(2024, 1, 1),
+      period_end_on: Date.new(2024, 1, 31),
+      opening_balance: 1_000,
+      closing_balance: 1_250.50,
+      currency: @account.currency
+    )
+    @account.entries.create!(date: Date.new(2024, 1, 5), name: "Pay", amount: -300, currency: "USD", entryable: Transaction.new)
+    @account.entries.create!(date: Date.new(2024, 1, 9), name: "Bill", amount: 50, currency: "USD", entryable: Transaction.new)
+
+    check = statement.reconciliation_checks.sole
+
+    assert_equal "mismatched", check[:status]
+    assert_equal BigDecimal("0.50"), check[:difference]
+    assert statement.reconciliation_mismatched?
+  end
+
+  test "movement within a cent of the transactions still ties out" do
+    statement = AccountStatement.create_from_upload!(
+      family: @family,
+      account: @account,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    statement.update!(
+      period_start_on: Date.new(2024, 1, 1),
+      period_end_on: Date.new(2024, 1, 31),
+      opening_balance: 1_000,
+      closing_balance: 1_100.01,
+      currency: @account.currency
+    )
+    @account.entries.create!(date: Date.new(2024, 1, 5), name: "Pay", amount: -100, currency: "USD", entryable: Transaction.new)
+
+    assert_equal "matched", statement.reconciliation_status
+  end
+
   test "coverage requires account" do
     error = assert_raises(ArgumentError) do
       AccountStatement::Coverage.new(nil)

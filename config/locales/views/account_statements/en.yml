@@ -60,6 +60,7 @@ en:
         closing_balance: Closing balance
         opening_balance: Opening balance
         period_movement: Period movement
+        transaction_activity: Transaction activity
         unknown_check: Unknown check
       matched: Matched
       mismatched: Mismatched

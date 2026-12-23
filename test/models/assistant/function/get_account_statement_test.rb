@@ -57,6 +57,8 @@ class Assistant::Function::GetAccountStatementTest < ActiveSupport::TestCase
     # start_cash_balance rather than assigned.
     @account.balances.create!(date: period_start, balance: 100, start_cash_balance: 100, currency: @account.currency)
     @account.balances.create!(date: period_end, balance: 200, start_cash_balance: 200, currency: @account.currency)
+    # The transactions that took the balance from 100 to 200, so the movement ties out too.
+    @account.entries.create!(date: period_start + 10, name: "Deposit", amount: -100, currency: @account.currency, entryable: Transaction.new)
 
     result = @function.call("statement_id" => statement.id)
 
