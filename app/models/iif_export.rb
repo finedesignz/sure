@@ -159,22 +159,24 @@ class IifExport
     # books the transfer and this leg need not.
     def exportable_leg?(leg)
       entry = leg.entry
+      return false unless entry
 
       exported_account_ids.include?(entry.account_id) &&
         !entry.excluded? &&
         entry.currency == family.currency &&
-        !leg.pending?
+        !leg.pending? &&
+        (entry.amount * 100).round.nonzero?
     end
 
     # A transfer to an account the member cannot open is booked against a
     # neutral clearing account, so the other account's name is never disclosed.
     def transfer_account_name(leg)
-      account_id = leg.entry.account_id
-      accessible_accounts.key?(account_id) ? account_name(account_id) : TRANSFER_CLEARING
+      account_id = leg.entry&.account_id
+      account_id && accessible_accounts.key?(account_id) ? account_name(account_id) : TRANSFER_CLEARING
     end
 
     def transfer_account_type(leg)
-      account = accessible_accounts[leg.entry.account_id]
+      account = accessible_accounts[leg.entry&.account_id]
       account ? ACCOUNT_TYPES.fetch(account.accountable_type) : "OCASSET"
     end
 
@@ -216,31 +218,42 @@ class IifExport
     end
 
     def account_names
-      @account_names ||= accessible_accounts.values.sort_by { |account| [ account.created_at, account.id ] }.to_h do |account|
-        [ account.id, allocate_name(clean(account.name).tr(":", "-").presence || "Account", account.id) ]
-      end
+      allocate_names
+      @account_names
     end
 
     def account_name(account_id)
       account_names.fetch(account_id)
     end
 
-    # One path per category, parents first. A child's path extends its parent's
-    # final name, so renaming a parent renames the whole branch consistently.
     def category_names
-      @category_names ||= begin
-        account_names # accounts claim their names before any category does
-        categories = family.categories.to_a
-        by_id = categories.index_by(&:id)
-        names = {}
+      allocate_names
+      @category_names
+    end
 
-        categories.sort_by { |category| [ depth(category, by_id), category.created_at, category.id ] }.each do |category|
-          leaf = clean(category.name).tr(":", "-").presence || "Unnamed"
-          parent_name = names[category.parent_id]
-          names[category.id] = allocate_name(parent_name ? "#{parent_name}:#{leaf}" : leaf, category.id, category_suffix: parent_name.nil?)
+    # Accounts and categories are allocated together, oldest first, so the first
+    # holder of a name keeps it whichever kind it is. A category's path extends
+    # its parent's final name, so parents are allocated before their children
+    # and renaming a parent renames the whole branch consistently.
+    def allocate_names
+      return if @account_names
+
+      categories = family.categories.to_a
+      by_id = categories.index_by(&:id)
+      items = accessible_accounts.values.map { |account| [ 1, account.created_at, account.id, account ] } +
+        categories.map { |category| [ depth(category, by_id), category.created_at, category.id, category ] }
+
+      @account_names = {}
+      @category_names = {}
+
+      items.sort_by { |depth, created_at, id, _item| [ depth, created_at, id ] }.each do |_depth, _created_at, id, item|
+        if item.is_a?(Account)
+          @account_names[id] = allocate_name(clean(item.name).tr(":", "-").presence || "Account", id)
+        else
+          leaf = clean(item.name).tr(":", "-").presence || "Unnamed"
+          parent_name = @category_names[item.parent_id]
+          @category_names[id] = allocate_name(parent_name ? "#{parent_name}:#{leaf}" : leaf, id, category_suffix: parent_name.nil?)
         end
-
-        names
       end
     end
 
@@ -269,7 +282,14 @@ class IifExport
         end
       end
 
-      rows.sort_by { |name, _type| name }
+      # QuickBooks wants a sub-account to share its parent's type.
+      sorted = rows.sort_by { |name, _type| name }.to_h
+      sorted.each_key do |name|
+        parent = name.rpartition(":").first
+        sorted[name] = "EXP" if parent.present? && sorted[parent] == "EXP" && sorted[name] == "INC"
+      end
+
+      sorted
     end
 
     # The first field is the row keyword (or a "!" header keyword) and is

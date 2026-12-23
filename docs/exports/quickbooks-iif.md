@@ -39,7 +39,7 @@ member's transactions. It is built by [`IifExport`](../../app/models/iif_export.
   `Transfers` are reserved. The first holder of a name keeps it; a later account
   gets a short id suffix, and a later category gets ` (Category)` or a suffix.
   Names depend only on the family's accounts and categories, so they stay stable
-  between exports. A parent category is an expense if any child is.
+  between exports. A parent category, and every sub-account under it, is an expense if any child is.
 - A transfer's memo is the transfer entry's own name, which Sure generates from
   the other account's name. The member can already see it on their own entry.
 - A transfer is booked on its outflow leg's date. Exporting only the period

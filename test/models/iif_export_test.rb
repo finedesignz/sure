@@ -179,6 +179,38 @@ class IifExportTest < ActiveSupport::TestCase
     assert_equal before, after
   end
 
+  test "keeps a category's name when a newer account takes the same name" do
+    category = @family.categories.create!(name: "Groceries")
+    create_transaction(account: @checking, name: "Shop", amount: 5, date: @day, category: category)
+    before = export_rows.find { |r| r.first == "SPL" }[3]
+
+    create_account("Groceries")
+    after = export_rows.find { |r| r.first == "SPL" }[3]
+
+    assert_equal "Groceries", before
+    assert_equal before, after
+  end
+
+  test "still books a transfer when its outflow leg rounds to zero cents" do
+    create_transfer(from_account: @checking, to_account: @card, amount: 75, date: @day)
+    Entry.where(account: @checking, name: "Transfer to Credit Card").update_all(amount: 0)
+
+    trns = export_rows.select { |r| r.first == "TRNS" }
+
+    assert_equal 1, trns.size
+    assert_equal "Credit Card", trns.first[3]
+  end
+
+  test "types a sub-account like its expense parent" do
+    create_transaction(account: @checking, name: "Lunch", amount: 9, date: @day, category: categories(:food_and_drink))
+    create_transaction(account: @checking, name: "Refund", amount: -4, date: @day, category: categories(:subcategory))
+
+    rows = export_rows
+
+    assert_includes rows, [ "ACCNT", "Food & Drink", "EXP" ]
+    assert_includes rows, [ "ACCNT", "Food & Drink:Restaurants", "EXP" ]
+  end
+
   test "books a transfer from its outflow leg even when an entry amount was edited" do
     create_transfer(from_account: @checking, to_account: @card, amount: 20, date: @day)
     Entry.where(account: @checking, name: "Transfer to Credit Card").update_all(amount: -10)
@@ -211,7 +243,7 @@ class IifExportTest < ActiveSupport::TestCase
     assert_equal 3, splits.uniq.size
   end
 
-  test "types a parent category as an expense when any child is an expense" do
+  test "types a parent and all its children as expenses when any child is an expense" do
     parent = @family.categories.create!(name: "Mixed")
     income = @family.categories.create!(name: "Refunds", parent: parent)
     cost = @family.categories.create!(name: "Costs", parent: parent)
@@ -221,7 +253,7 @@ class IifExportTest < ActiveSupport::TestCase
     rows = export_rows
 
     assert_includes rows, [ "ACCNT", "Mixed", "EXP" ]
-    assert_includes rows, [ "ACCNT", "Mixed:Refunds", "INC" ]
+    assert_includes rows, [ "ACCNT", "Mixed:Refunds", "EXP" ]
     assert_includes rows, [ "ACCNT", "Mixed:Costs", "EXP" ]
   end
 
