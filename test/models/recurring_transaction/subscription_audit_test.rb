@@ -167,6 +167,13 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_empty Audit.new(@family).findings
   end
 
+  test "a subscription declared ahead of its first due date is not read as stopped" do
+    series = create_subscription(name: "STARTS LATER", amount: 10, occurrence_count: 0)
+    series.update_columns(created_at: 8.months.ago, last_occurrence_date: Date.current + 30)
+
+    assert_empty Audit.new(@family).findings
+  end
+
   test "a subscription declared moments ago is not read as silent" do
     series = create_subscription(name: "FRESH", amount: 10)
     series.update_columns(last_occurrence_date: 8.months.ago.to_date)

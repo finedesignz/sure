@@ -175,6 +175,9 @@ class RecurringTransaction
       # series paid by hand never advances last_occurrence_date. A series
       # declared since then has had no chance to be charged.
       def no_recent_payment?(series)
+        # Not yet due for the first time (declared ahead of its start).
+        return false if series.last_occurrence_date > as_of
+
         threshold = series.staleness_threshold_date
         charged = last_charge_on(series)
         series.created_at.to_date < threshold && (charged.nil? || charged < threshold)
