@@ -70,6 +70,13 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
     assert_equal "100000000000000.00", row["Net worth"]
   end
 
+  test "amounts that round to zero print without a minus sign" do
+    export = BalanceSheetExport.new(@family, user: @user, period: @period)
+
+    assert_equal "0.00", export.send(:fixed_point, BigDecimal("-0.001"))
+    assert_equal "-12.50", export.send(:fixed_point, BigDecimal("-12.5"))
+  end
+
   test "the range is bounded so a request cannot ask for centuries of months" do
     export = BalanceSheetExport.new(
       @family, user: @user,

@@ -100,7 +100,9 @@ class BalanceSheetExport
     # A fixed two-place string from the BigDecimal itself; `format("%.2f")`
     # would go through Float and lose cents on very large balances.
     def fixed_point(amount)
-      whole, fraction = amount.to_d.round(2).to_s("F").split(".")
+      rounded = amount.to_d.round(2)
+      rounded = 0.to_d if rounded.zero? # never print "-0.00"
+      whole, fraction = rounded.to_s("F").split(".")
       "#{whole}.#{fraction.to_s.ljust(2, "0")}"
     end
 
