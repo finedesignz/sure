@@ -32,7 +32,7 @@ class BalanceSheetExport
     CSV.generate(force_quotes: true) do |csv|
       csv << header_row
       rows.each do |row|
-        csv << [ row[:date].iso8601, *row[:cells].map { |amount| format("%.2f", amount) } ]
+        csv << [ row[:date].iso8601, *row[:cells].map { |amount| fixed_point(amount) } ]
       end
     end
   end
@@ -96,6 +96,13 @@ class BalanceSheetExport
 
   private
     attr_reader :user
+
+    # A fixed two-place string from the BigDecimal itself; `format("%.2f")`
+    # would go through Float and lose cents on very large balances.
+    def fixed_point(amount)
+      whole, fraction = amount.to_d.round(2).to_s("F").split(".")
+      "#{whole}.#{fraction.to_s.ljust(2, "0")}"
+    end
 
     def points
       @points ||= BalanceSheet::NetWorthBreakdownSeriesBuilder

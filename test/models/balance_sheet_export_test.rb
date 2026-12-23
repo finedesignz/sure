@@ -58,6 +58,18 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
     end
   end
 
+  test "very large balances keep every cent in the CSV" do
+    @family.accounts.each { |account| account.balances.destroy_all }
+    date = Date.new(2026, 1, 31)
+    create_balance(account: accounts(:depository), date: date, balance: BigDecimal("100000000000000.01"))
+    create_balance(account: accounts(:credit_card), date: date, balance: BigDecimal("0.01"))
+
+    row = CSV.parse(BalanceSheetExport.new(@family, user: @user, period: Period.custom(start_date: date, end_date: date)).to_csv, headers: true).first
+
+    assert_equal "100000000000000.01", row["Total assets"]
+    assert_equal "100000000000000.00", row["Net worth"]
+  end
+
   test "the range is bounded so a request cannot ask for centuries of months" do
     export = BalanceSheetExport.new(
       @family, user: @user,
