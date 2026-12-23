@@ -126,24 +126,41 @@ class RecurringTransaction
         end
       end
 
-      # The same service twice: one merchant (or none) under one name. All but
-      # the costliest, compared in the family currency, are candidates to drop,
-      # usually an upgrade left behind or a second account.
+      # The same service twice: one merchant (or none) under one name. Plans
+      # strictly cheaper than the costliest, compared in the family currency,
+      # are candidates to drop, usually an upgrade left behind or a second
+      # account. Plans tied at the top price cannot be told apart by cost, so
+      # they are only listed to check.
       def duplicate_ids
-        comparable_subscriptions.group_by { |series| [ series.merchant_id, normalised_name(series) ] }.values
-                                .select { |group| group.size > 1 }
-                                .flat_map do |group|
-          keep = group.max_by { |series| [ monthly_in_family_currency(series).amount, series.id ] }
-          (group - [ keep ]).map(&:id)
-        end.to_set
+        duplicate_analysis.first
       end
 
-      # One merchant under several names: tiers of one service or different
-      # services? The data cannot say, so every member is only listed.
+      # One merchant under several names (tiers of one service or different
+      # services?) or tied plans: the data cannot say, so every member is only
+      # listed.
       def same_merchant_ids
-        comparable_subscriptions.select(&:merchant_id).group_by(&:merchant_id).values
-                                .select { |group| group.map { |series| normalised_name(series) }.uniq.size > 1 }
-                                .flatten.map(&:id).to_set
+        by_merchant = comparable_subscriptions.select(&:merchant_id).group_by(&:merchant_id).values
+                                              .select { |group| group.map { |series| normalised_name(series) }.uniq.size > 1 }
+                                              .flatten.map(&:id)
+        (by_merchant + duplicate_analysis.last).to_set
+      end
+
+      def duplicate_analysis
+        @duplicate_analysis ||= begin
+          duplicates = []
+          tied = []
+
+          comparable_subscriptions.group_by { |series| [ series.merchant_id, normalised_name(series) ] }.values
+                                  .select { |group| group.size > 1 }
+                                  .each do |group|
+            top = group.map { |series| monthly_in_family_currency(series).amount }.max
+            at_top, cheaper = group.partition { |series| monthly_in_family_currency(series).amount == top }
+            duplicates.concat(cheaper.map(&:id))
+            tied.concat(at_top.map(&:id)) if at_top.size > 1
+          end
+
+          [ duplicates.to_set, tied ]
+        end
       end
 
       def normalised_name(series)

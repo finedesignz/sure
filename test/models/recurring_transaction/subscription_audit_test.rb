@@ -32,6 +32,18 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal Money.new(9, "USD"), audit.summary.savings_monthly
   end
 
+  test "plans of one service tied on price are listed to check and never counted" do
+    first = create_subscription(name: "STREAMFLIX", amount: 15, merchant: merchants(:netflix))
+    second = create_subscription(name: "STREAMFLIX", amount: 15, merchant: merchants(:netflix),
+                                 account: accounts(:credit_card))
+
+    audit = Audit.new(@family)
+
+    assert_equal [ first, second ].map(&:id).sort, audit.findings.map { |finding| finding.series.id }.sort
+    assert audit.findings.all? { |finding| finding.signals == [ :same_merchant ] }
+    assert_equal Money.new(0, "USD"), audit.summary.savings_annual
+  end
+
   test "different names under one merchant are listed to check and never counted" do
     first = create_subscription(name: "iCloud", amount: 3, merchant: merchants(:netflix))
     second = create_subscription(name: "Apple Music", amount: 11, merchant: merchants(:netflix), day: 20)
