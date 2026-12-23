@@ -20,10 +20,10 @@ en:
       signals:
         duplicate:
           label: Doubled up
-          detail: You have another active subscription to this merchant that costs more. Keep one.
+          detail: Another live subscription to this merchant costs more. Check they are not two different services, then keep the one you need.
         trial_converted:
           label: Trial ended
-          detail: The trial ended on %{date} and it is billing now. Cancel it if you did not mean to keep it.
+          detail: The trial ended on %{date} and it has been charged since. Cancel it if you did not mean to keep it.
         renewal_soon:
           label: Renews soon
           detail: Renews on %{renews_on}. Cancel before then to skip the next charge.

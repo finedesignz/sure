@@ -62,6 +62,20 @@ class SubscriptionAuditsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "THEIR SECRET SUB", response.body
   end
 
+  test "a member sees only subscriptions on accounts shared with them" do
+    account = accounts(:depository)
+    account.update!(owner: @user)
+    account.account_shares.where(user: users(:family_member)).destroy_all
+    create_subscription(name: "HIDDEN SUB", amount: 9, trial_ends_on: Date.current - 20)
+    sign_in users(:family_member)
+    users(:family_member).update!(preferences: { "preview_features_enabled" => true })
+
+    get subscription_audit_url
+
+    assert_response :success
+    assert_no_match "HIDDEN SUB", response.body
+  end
+
   test "the subscriptions list links to the audit" do
     create_subscription(name: "STREAMFLIX", amount: 15)
 

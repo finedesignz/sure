@@ -6,24 +6,26 @@ class RecurringTransaction
   # carries signals that point at forgotten or redundant spending:
   #
   #   * savings signals count towards the saving, because dropping the series
-  #     is the natural response: :duplicate (another active subscription to
-  #     the same merchant that costs more) and :trial_converted (a trial that
-  #     ended recently and is now billing).
+  #     is the natural response: :duplicate (another live subscription to the
+  #     same merchant that costs more; two plans of one service look the same
+  #     as two services of one merchant, so this is a prompt to check, not a
+  #     verdict) and :trial_converted (a trial that ended recently and has
+  #     been charged since).
   #   * attention signals are listed but not counted: :renewal_soon (decide
   #     before an annual plan renews), :price_rise (see PriceChangeDetector
-  #     for how the change is found), :no_recent_payment (probably cancelled
-  #     already; pausing it clears the list, saves nothing).
+  #     for how the change is found), :no_recent_payment (nothing charged for
+  #     as long as the Cleaner would wait; probably cancelled already, so
+  #     pausing it clears the list and saves nothing).
   #
   # Price rises are totalled separately as "price creep" so that a series that
-  # is both flagged and raised its price is not double counted.
+  # is both flagged and raised its price is not double counted. Converting
+  # between currencies reads (and may cache) exchange rates, as the Bills
+  # totals do.
   class SubscriptionAudit
     # A trial that ended further back than this is an ordinary subscription now.
     TRIAL_LOOKBACK_DAYS = 90
     RENEWAL_LOOKAHEAD_DAYS = 45
     PRICE_RISE_WINDOW_DAYS = 365
-    # Cycles of silence before an active subscription looks already cancelled.
-    SILENT_CYCLES = 1.5
-
     SAVINGS_SIGNALS = %i[duplicate trial_converted].freeze
 
     Finding = Data.define(:series, :signals, :monthly, :price_increase_annual) do
@@ -111,15 +113,20 @@ class RecurringTransaction
         end
       end
 
-      # Within a merchant, everything but the costliest plan is a candidate to
-      # drop: two active subscriptions to one service are usually an upgrade
-      # left behind or a second account. The identity is the merchant, else the
+      # Within a merchant, everything but the costliest live plan is a candidate
+      # to drop: two active subscriptions to one service are usually an upgrade
+      # left behind or a second account. Costs are compared in the family
+      # currency; a series that cannot be converted, or that nothing has
+      # charged lately (so is not what the user is paying for), neither
+      # competes nor is flagged. The identity is the merchant, else the
       # normalised name, so unrelated services never group.
       def duplicate_ids
-        subscriptions.group_by { |series| duplicate_group_key(series) }.values
-                     .select { |group| group.size > 1 }
-                     .flat_map do |group|
-          keep = group.max_by { |series| [ series.monthly_equivalent_amount.abs.amount, series.id ] }
+        comparable = subscriptions.select { |series| monthly_in_family_currency(series) && !no_recent_payment?(series) }
+
+        comparable.group_by { |series| duplicate_group_key(series) }.values
+                  .select { |group| group.size > 1 }
+                  .flat_map do |group|
+          keep = group.max_by { |series| [ monthly_in_family_currency(series).amount, series.id ] }
           (group - [ keep ]).map(&:id)
         end.to_set
       end
@@ -128,17 +135,22 @@ class RecurringTransaction
         series.merchant_id || Matcher.normalize_name(series.display_name)
       end
 
+      # Ended before today and charged since: a trial ending today has not
+      # billed yet, and one with no charge after it may still be free.
       def trial_converted?(series)
         ended = series.trial_ends_on
-        ended.present? && ended <= as_of && ended >= as_of - TRIAL_LOOKBACK_DAYS
+        return false if ended.blank? || ended >= as_of || ended < as_of - TRIAL_LOOKBACK_DAYS
+
+        last_charge_on(series) >= ended
       end
 
       def renewal_soon?(series)
         series.renews_on.present? && series.renews_on.between?(as_of, as_of + RENEWAL_LOOKAHEAD_DAYS)
       end
 
-      # Annualised size of the price rises recorded in the window. Memoised per
-      # series: the price rows are preloaded, so this costs no queries.
+      # Annualised net movement of the prices recorded in the window, so a rise
+      # that was later reversed nets out. Nil unless the net is a rise. Memoised
+      # per series: the price rows are preloaded, so this costs no queries.
       def price_increase_annual(series)
         @price_increase_annual ||= {}
         return @price_increase_annual[series.id] if @price_increase_annual.key?(series.id)
@@ -147,31 +159,45 @@ class RecurringTransaction
       end
 
       def compute_price_increase_annual(series)
-        rises = series.recurring_price_changes.select do |change|
-          change.effective_on >= as_of - PRICE_RISE_WINDOW_DAYS && change.new_amount > change.previous_amount
-        end
-        return nil if rises.empty?
+        in_window = series.recurring_price_changes.select { |change| change.effective_on >= as_of - PRICE_RISE_WINDOW_DAYS }
+        net = in_window.sum { |change| change.new_amount - change.previous_amount }
+        return nil unless net.positive?
 
-        increase = rises.sum { |change| change.new_amount - change.previous_amount }
-        Money.new(increase * series.schedule.occurrences_per_year, series.currency)
-             .exchange_to(family.currency)
+        Money.new(net * series.schedule.occurrences_per_year, series.currency).exchange_to(family.currency)
       rescue Money::ConversionError
         nil
       end
 
-      # A subscription whose last matched charge is further back than its own
-      # cadence explains, and which has existed long enough to have been
-      # charged since: likely cancelled with the bank already, still listed.
+      # Nothing charged for as long as the Cleaner waits before retiring a
+      # series (RecurringTransaction#staleness_threshold_date), counting
+      # payments marked on its occurrences as well as the last bank match: a
+      # series paid by hand never advances last_occurrence_date. A series
+      # declared since then has had no chance to be charged.
       def no_recent_payment?(series)
-        cycle_days = 365.25 / series.schedule.occurrences_per_year
-        silent_for = cycle_days * SILENT_CYCLES
-        series.created_at.to_date < as_of - silent_for && series.last_occurrence_date < as_of - silent_for
+        threshold = series.staleness_threshold_date
+        series.created_at.to_date < threshold && last_charge_on(series) < threshold
+      end
+
+      def last_charge_on(series)
+        [ series.last_occurrence_date, last_paid_on[series.id] ].compact.max
+      end
+
+      def last_paid_on
+        @last_paid_on ||= RecurringOccurrence.paid
+                                             .where(recurring_transaction_id: subscriptions.map(&:id))
+                                             .group(:recurring_transaction_id)
+                                             .maximum(:due_on)
       end
 
       def monthly_in_family_currency(series)
-        series.monthly_equivalent_amount.abs.exchange_to(family.currency)
-      rescue Money::ConversionError
-        nil
+        @monthly ||= {}
+        return @monthly[series.id] if @monthly.key?(series.id)
+
+        @monthly[series.id] = begin
+          series.monthly_equivalent_amount.abs.exchange_to(family.currency)
+        rescue Money::ConversionError
+          nil
+        end
       end
 
       def sum(amounts)
