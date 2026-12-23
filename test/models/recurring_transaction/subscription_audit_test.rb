@@ -86,6 +86,19 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_empty Audit.new(@family).findings
   end
 
+  test "a declared bill has not been charged until a match or a payment says so" do
+    declared = create_subscription(name: "NEVER BILLED", amount: 8, trial_ends_on: Date.current - 10, day: 21,
+                                   occurrence_count: 0)
+    declared.update_columns(last_occurrence_date: Date.current - 12)
+    early = create_subscription(name: "PAID EARLY", amount: 8, trial_ends_on: Date.current - 10, day: 22,
+                                occurrence_count: 0)
+    early.update_columns(last_occurrence_date: Date.current + 15)
+    record_payment(early, due_on: Date.current + 15, paid_on: Date.current + 15)
+
+    assert_empty Audit.new(@family).findings
+    assert_equal Money.new(0, "USD"), Audit.new(@family).summary.savings_annual
+  end
+
   test "an annual plan renewing soon is listed but saves nothing" do
     create_subscription(name: "CLOUD YEARLY", amount: 120, renews_on: Date.current + 20, interval: :yearly)
 
@@ -146,12 +159,10 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_empty Audit.new(@family).findings
   end
 
-  test "a payment marked on an occurrence keeps a series from reading as silent" do
+  test "a payment recorded on an occurrence keeps a series from reading as silent" do
     series = create_subscription(name: "PAID BY HAND", amount: 10)
     series.update_columns(created_at: 12.months.ago, last_occurrence_date: 8.months.ago.to_date)
-    series.recurring_occurrences.create!(family: @family, original_due_on: 10.days.ago.to_date,
-                                         due_on: 10.days.ago.to_date, currency: "USD", status: "paid",
-                                         closed_at: Time.current, closed_source: "user")
+    record_payment(series, due_on: 7.months.ago.to_date, paid_on: 10.days.ago.to_date)
 
     assert_empty Audit.new(@family).findings
   end
@@ -210,13 +221,22 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
   end
 
   private
+    def record_payment(series, due_on:, paid_on:)
+      occurrence = series.recurring_occurrences.create!(family: @family, original_due_on: due_on, due_on: due_on,
+                                                        currency: series.currency, status: "paid",
+                                                        closed_at: Time.current, closed_source: "user")
+      occurrence.allocations.create!(allocated_amount: series.amount, currency: series.currency,
+                                     state: "confirmed", source: "user_created", paid_on: paid_on)
+    end
+
     def create_subscription(name:, amount:, merchant: nil, day: 12, interval: :monthly, currency: "USD",
                             bill_type: "subscription", status: "active", **attrs)
       due = Date.current + 15
       series = @family.recurring_transactions.create!(
         { name: name, merchant: merchant, account: @account, amount: amount, currency: currency,
           expected_day_of_month: day, anchor_date: due, last_occurrence_date: Date.current - 5,
-          next_expected_date: due, status: status, bill_type: bill_type, manual: true }.merge(attrs)
+          next_expected_date: due, status: status, bill_type: bill_type, manual: true,
+          occurrence_count: 3 }.merge(attrs)
       )
       if interval == :yearly
         series.recurrence_rules.destroy_all

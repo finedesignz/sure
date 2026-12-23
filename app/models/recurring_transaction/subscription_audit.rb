@@ -141,7 +141,8 @@ class RecurringTransaction
         ended = series.trial_ends_on
         return false if ended.blank? || ended >= as_of || ended < as_of - TRIAL_LOOKBACK_DAYS
 
-        last_charge_on(series) >= ended
+        charged = last_charge_on(series)
+        charged.present? && charged >= ended
       end
 
       def renewal_soon?(series)
@@ -175,18 +176,27 @@ class RecurringTransaction
       # declared since then has had no chance to be charged.
       def no_recent_payment?(series)
         threshold = series.staleness_threshold_date
-        series.created_at.to_date < threshold && last_charge_on(series) < threshold
+        charged = last_charge_on(series)
+        series.created_at.to_date < threshold && (charged.nil? || charged < threshold)
       end
 
+      # When the series was last actually paid: the bank match behind
+      # last_occurrence_date (for a declared series that is only its first due
+      # date until a match raises occurrence_count) or the date a payment was
+      # recorded on an occurrence. Dates after today are evidence of nothing:
+      # a bill can be marked paid ahead of its due date.
       def last_charge_on(series)
-        [ series.last_occurrence_date, last_paid_on[series.id] ].compact.max
+        matched = series.last_occurrence_date if !series.manual? || series.occurrence_count.positive?
+        [ matched, last_paid_on[series.id] ].compact.select { |date| date <= as_of }.max
       end
 
       def last_paid_on
-        @last_paid_on ||= RecurringOccurrence.paid
-                                             .where(recurring_transaction_id: subscriptions.map(&:id))
-                                             .group(:recurring_transaction_id)
-                                             .maximum(:due_on)
+        @last_paid_on ||= RecurringAllocation.confirmed
+                                             .joins(:recurring_occurrence)
+                                             .where(recurring_occurrences: { recurring_transaction_id: subscriptions.map(&:id) })
+                                             .where(paid_on: ..as_of)
+                                             .group("recurring_occurrences.recurring_transaction_id")
+                                             .maximum(:paid_on)
       end
 
       def monthly_in_family_currency(series)

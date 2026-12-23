@@ -91,7 +91,7 @@ class SubscriptionAuditsControllerTest < ActionDispatch::IntegrationTest
       @family.recurring_transactions.create!(
         name: name, account: accounts(:depository), amount: amount, currency: "USD", expected_day_of_month: 12,
         anchor_date: due, last_occurrence_date: Date.current - 5, next_expected_date: due,
-        status: "active", bill_type: "subscription", manual: true, **attrs
+        status: "active", bill_type: "subscription", manual: true, occurrence_count: 3, **attrs
       )
     end
 end
