@@ -1,0 +1,88 @@
+<%= content_for :page_title, t(".title") %>
+
+<% summary = @audit.summary %>
+<% findings = @audit.findings %>
+
+<div class="space-y-4 pb-6 lg:pb-12">
+  <header class="space-y-1">
+    <h1 class="text-xl text-primary font-medium"><%= t(".title") %></h1>
+    <p class="text-sm text-secondary"><%= t(".description") %></p>
+  </header>
+
+  <div class="grid grid-cols-1 sm:grid-cols-3 bg-container rounded-xl shadow-border-xs divide-y sm:divide-y-0 sm:divide-x divide-subdued">
+    <div class="p-4 space-y-1">
+      <p class="text-sm text-secondary"><%= t(".possible_savings") %></p>
+      <p class="text-primary font-medium text-xl privacy-sensitive"><%= format_money(summary.savings_annual) %></p>
+      <p class="text-xs text-secondary privacy-sensitive"><%= t(".per_month", amount: format_money(summary.savings_monthly)) %></p>
+    </div>
+    <div class="p-4 space-y-1">
+      <p class="text-sm text-secondary"><%= t(".price_creep") %></p>
+      <p class="text-primary font-medium text-xl privacy-sensitive"><%= format_money(summary.price_creep_annual) %></p>
+      <p class="text-xs text-secondary"><%= t(".price_creep_note") %></p>
+    </div>
+    <div class="p-4 space-y-1">
+      <p class="text-sm text-secondary"><%= t(".all_subscriptions") %></p>
+      <p class="text-primary font-medium text-xl privacy-sensitive"><%= format_money(summary.annual) %></p>
+      <p class="text-xs text-secondary"><%= t(".subscription_count", count: summary.subscription_count) %></p>
+    </div>
+  </div>
+
+  <% if summary.unconvertible.positive? %>
+    <%= render DS::Note.new do %>
+      <%= t("bills.index.unconvertible", count: summary.unconvertible) %>
+    <% end %>
+  <% end %>
+
+  <% if findings.empty? %>
+    <div class="bg-container rounded-xl shadow-border-xs">
+      <%= render DS::EmptyState.new(
+        icon: "check-circle-2",
+        title: t(".empty.title"),
+        description: t(".empty.description")
+      ) %>
+    </div>
+  <% else %>
+    <%= render DS::Section.new(title: t(".flagged"), count: findings.size) do %>
+      <% findings.each do |finding| %>
+        <% series = finding.series %>
+        <div class="flex items-start justify-between gap-3 px-4 py-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <%= render "bills/series_avatar", series: series %>
+            <div class="min-w-0 space-y-1">
+              <p class="text-sm text-primary font-medium truncate"><%= series.display_name %></p>
+              <div class="flex flex-wrap gap-1">
+                <% finding.signals.each do |signal| %>
+                  <%= render DS::Pill.new(
+                    label: t(".signals.#{signal}.label"),
+                    tone: RecurringTransaction::SubscriptionAudit::SAVINGS_SIGNALS.include?(signal) ? :warning : :neutral,
+                    marker: false
+                  ) %>
+                <% end %>
+              </div>
+              <% finding.signals.each do |signal| %>
+                <p class="text-xs text-secondary">
+                  <%= t(".signals.#{signal}.detail",
+                        date: series.trial_ends_on && l(series.trial_ends_on, format: :long),
+                        renews_on: series.renews_on && l(series.renews_on, format: :long),
+                        last_charged: l(series.last_occurrence_date, format: :long),
+                        increase: finding.price_increase_annual && format_money(finding.price_increase_annual)) %>
+                </p>
+              <% end %>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="text-right">
+              <p class="text-sm text-primary privacy-sensitive"><%= finding.monthly ? format_money(finding.monthly) : "–" %></p>
+              <p class="text-xs text-secondary"><%= t(".a_month") %></p>
+            </div>
+            <%= render "bills/series_menu", series: series %>
+          </div>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <%= render DS::Note.new(title: t(".how_title")) do %>
+    <p><%= t(".how_body") %></p>
+  <% end %>
+</div>

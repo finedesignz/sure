@@ -1,0 +1,37 @@
+---
+en:
+  subscription_audits:
+    show:
+      title: Subscription audit
+      description: Active subscriptions that look forgotten, doubled up or quietly dearer, and what dropping them would save.
+      possible_savings: Possible savings a year
+      per_month: "%{amount} a month"
+      price_creep: Price increases a year
+      price_creep_note: What this year's rises add up to
+      all_subscriptions: All subscriptions a year
+      subscription_count:
+        one: "%{count} active subscription"
+        other: "%{count} active subscriptions"
+      flagged: Worth a look
+      a_month: a month
+      empty:
+        title: Nothing stands out
+        description: No active subscription looks forgotten, doubled up or newly dearer.
+      signals:
+        duplicate:
+          label: Doubled up
+          detail: You have another active subscription to this merchant that costs more. Keep one.
+        trial_converted:
+          label: Trial ended
+          detail: The trial ended on %{date} and it is billing now. Cancel it if you did not mean to keep it.
+        renewal_soon:
+          label: Renews soon
+          detail: Renews on %{renews_on}. Cancel before then to skip the next charge.
+        price_rise:
+          label: Price rise
+          detail: The price went up in the last year, adding %{increase} a year.
+        no_recent_payment:
+          label: No recent charge
+          detail: Last charged on %{last_charged}. It may be cancelled already; pause it to clear it from your bills.
+      how_title: How this is worked out
+      how_body: Sure sees charges, not usage, so it cannot tell which subscriptions you open. It flags what the charges show, and counts only doubled-up subscriptions and recent trials towards the savings. Pausing a subscription here does not cancel it with the merchant.
