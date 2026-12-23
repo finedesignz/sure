@@ -53,6 +53,14 @@ class AccountStatement::ActivityLookupTest < ActiveSupport::TestCase
     assert_equal(-25, movement(statement_for(@account)))
   end
 
+  test "trades in a cash account count as movement" do
+    security = Security.create!(ticker: "ACTV", name: "Activity test security")
+    create_trade(security, account: @account, qty: 2, price: 10, date: @start + 4)
+    create_transaction(account: @account, date: @start + 6, amount: 5)
+
+    assert_equal(-25, movement(statement_for(@account)))
+  end
+
   test "transactions in another currency make the movement unavailable" do
     create_transaction(account: @account, date: @start + 6, amount: 25, currency: "EUR")
 

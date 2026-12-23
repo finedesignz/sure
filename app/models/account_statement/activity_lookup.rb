@@ -5,10 +5,10 @@
 # balance has to equal when every transaction on the statement is in Sure.
 #
 # Uses the entries the balance calculation uses (no pending or split-parent
-# entries, nothing dated after today). Valuations are left out: they reset a
-# balance rather than move it. Cash accounts only, and nil when any entry in the
-# range is in another currency, since a statement figure cannot be tied to
-# converted amounts to the cent.
+# entries, nothing dated after today). Transactions and trades both move cash;
+# valuations are left out: they reset a balance rather than move it. Cash
+# accounts only, and nil when any entry in the range is in another currency,
+# since a statement figure cannot be tied to converted amounts to the cent.
 class AccountStatement::ActivityLookup
   def initialize(account, statements)
     @account = account
@@ -45,7 +45,7 @@ class AccountStatement::ActivityLookup
         account.entries
           .excluding_pending
           .excluding_split_parents
-          .where(entryable_type: "Transaction", date: window.begin..[ window.end, Date.current ].min)
+          .where(entryable_type: %w[Transaction Trade], date: window.begin..[ window.end, Date.current ].min)
           .group(:date, :currency)
           .sum(:amount)
       else
