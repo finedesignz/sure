@@ -10,21 +10,22 @@
   </header>
 
   <div class="grid grid-cols-1 sm:grid-cols-3 bg-container rounded-xl shadow-border-xs divide-y sm:divide-y-0 sm:divide-x divide-subdued">
-    <div class="p-4 space-y-1">
-      <p class="text-sm text-secondary"><%= t(".possible_savings") %></p>
-      <p class="text-primary font-medium text-xl privacy-sensitive"><%= format_money(summary.savings_annual) %></p>
-      <p class="text-xs text-secondary privacy-sensitive"><%= t(".per_month", amount: format_money(summary.savings_monthly)) %></p>
-    </div>
-    <div class="p-4 space-y-1">
-      <p class="text-sm text-secondary"><%= t(".price_creep") %></p>
-      <p class="text-primary font-medium text-xl privacy-sensitive"><%= format_money(summary.price_creep_annual) %></p>
-      <p class="text-xs text-secondary"><%= t(".price_creep_note") %></p>
-    </div>
-    <div class="p-4 space-y-1">
-      <p class="text-sm text-secondary"><%= t(".all_subscriptions") %></p>
-      <p class="text-primary font-medium text-xl privacy-sensitive"><%= format_money(summary.annual) %></p>
-      <p class="text-xs text-secondary"><%= t(".subscription_count", count: summary.subscription_count) %></p>
-    </div>
+    <%= render DS::StatTile.new(
+      label: t(".possible_savings"),
+      value: format_money(summary.savings_annual),
+      note: t(".per_month", amount: format_money(summary.savings_monthly)),
+      mask_note: true
+    ) %>
+    <%= render DS::StatTile.new(
+      label: t(".price_creep"),
+      value: format_money(summary.price_creep_annual),
+      note: t(".price_creep_note")
+    ) %>
+    <%= render DS::StatTile.new(
+      label: t(".all_subscriptions"),
+      value: format_money(summary.annual),
+      note: t(".subscription_count", count: summary.subscription_count)
+    ) %>
   </div>
 
   <% if summary.unconvertible.positive? %>

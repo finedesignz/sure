@@ -7,11 +7,13 @@ class RecurringTransaction
   #
   #   * savings signals count towards the saving, because dropping the series
   #     is the natural response: :duplicate (another live subscription to the
-  #     same merchant that costs more; two plans of one service look the same
-  #     as two services of one merchant, so this is a prompt to check, not a
-  #     verdict) and :trial_converted (a trial that ended recently and has
-  #     been charged since).
-  #   * attention signals are listed but not counted: :renewal_soon (decide
+  #     same merchant under the same name that costs more) and
+  #     :trial_converted (a trial that ended recently and has been charged
+  #     since).
+  #   * attention signals are listed but not counted: :same_merchant (live
+  #     subscriptions to one merchant under different names, which may be
+  #     tiers of one service or separate services, such as iCloud and Apple
+  #     Music; Sure cannot tell, so it asks and counts nothing), :renewal_soon (decide
   #     before an annual plan renews), :price_rise (see PriceChangeDetector
   #     for how the change is found), :no_recent_payment (nothing charged for
   #     as long as the Cleaner would wait; probably cancelled already, so
@@ -95,10 +97,12 @@ class RecurringTransaction
 
       def build_findings
         duplicates = duplicate_ids
+        same_merchant = same_merchant_ids
 
         subscriptions.map do |series|
           signals = []
           signals << :duplicate if duplicates.include?(series.id)
+          signals << :same_merchant if same_merchant.include?(series.id) && !duplicates.include?(series.id)
           signals << :trial_converted if trial_converted?(series)
           signals << :renewal_soon if renewal_soon?(series)
           signals << :price_rise if price_increase_annual(series)
@@ -113,26 +117,37 @@ class RecurringTransaction
         end
       end
 
-      # Within a merchant, everything but the costliest live plan is a candidate
-      # to drop: two active subscriptions to one service are usually an upgrade
-      # left behind or a second account. Costs are compared in the family
-      # currency; a series that cannot be converted, or that nothing has
-      # charged lately (so is not what the user is paying for), neither
-      # competes nor is flagged. The identity is the merchant, else the
-      # normalised name, so unrelated services never group.
-      def duplicate_ids
-        comparable = subscriptions.select { |series| monthly_in_family_currency(series) && !no_recent_payment?(series) }
+      # Live subscriptions Sure can price and that are still being charged; a
+      # series that cannot be converted, or that nothing has charged lately (so
+      # is not what the user is paying for), neither competes nor is flagged.
+      def comparable_subscriptions
+        @comparable_subscriptions ||= subscriptions.select do |series|
+          monthly_in_family_currency(series) && !no_recent_payment?(series)
+        end
+      end
 
-        comparable.group_by { |series| duplicate_group_key(series) }.values
-                  .select { |group| group.size > 1 }
-                  .flat_map do |group|
+      # The same service twice: one merchant (or none) under one name. All but
+      # the costliest, compared in the family currency, are candidates to drop,
+      # usually an upgrade left behind or a second account.
+      def duplicate_ids
+        comparable_subscriptions.group_by { |series| [ series.merchant_id, normalised_name(series) ] }.values
+                                .select { |group| group.size > 1 }
+                                .flat_map do |group|
           keep = group.max_by { |series| [ monthly_in_family_currency(series).amount, series.id ] }
           (group - [ keep ]).map(&:id)
         end.to_set
       end
 
-      def duplicate_group_key(series)
-        series.merchant_id || Matcher.normalize_name(series.display_name)
+      # One merchant under several names: tiers of one service or different
+      # services? The data cannot say, so every member is only listed.
+      def same_merchant_ids
+        comparable_subscriptions.select(&:merchant_id).group_by(&:merchant_id).values
+                                .select { |group| group.map { |series| normalised_name(series) }.uniq.size > 1 }
+                                .flatten.map(&:id).to_set
+      end
+
+      def normalised_name(series)
+        Matcher.normalize_name(series.display_name)
       end
 
       # Ended before today and charged since: a trial ending today has not

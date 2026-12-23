@@ -20,9 +20,9 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), audit.summary.savings_annual
   end
 
-  test "two subscriptions to one merchant flag the cheaper one and save its cost" do
-    create_subscription(name: "STREAMFLIX Premium", amount: 22, merchant: merchants(:netflix))
-    basic = create_subscription(name: "STREAMFLIX Basic", amount: 9, merchant: merchants(:netflix), day: 20)
+  test "one service paid for twice under one name flags the cheaper one and saves its cost" do
+    create_subscription(name: "STREAMFLIX", amount: 22, merchant: merchants(:netflix))
+    basic = create_subscription(name: "streamflix ", amount: 9, merchant: merchants(:netflix), day: 20)
 
     audit = Audit.new(@family)
 
@@ -32,24 +32,14 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal Money.new(9, "USD"), audit.summary.savings_monthly
   end
 
-  test "plans are ranked by cost in the family currency, not by their face amounts" do
-    ExchangeRate.create!(from_currency: "JPY", to_currency: "USD", date: Date.current, rate: 0.0067)
-    create_subscription(name: "Svc USD", amount: 20, merchant: merchants(:netflix))
-    jpy = create_subscription(name: "Svc JPY", amount: 1500, currency: "JPY", merchant: merchants(:netflix), day: 20)
+  test "different names under one merchant are listed to check and never counted" do
+    first = create_subscription(name: "iCloud", amount: 3, merchant: merchants(:netflix))
+    second = create_subscription(name: "Apple Music", amount: 11, merchant: merchants(:netflix), day: 20)
 
     audit = Audit.new(@family)
 
-    assert_equal [ jpy ], audit.findings.select { |finding| finding.signals.include?(:duplicate) }.map(&:series)
-  end
-
-  test "a dead costliest plan neither hides nor is kept over the live cheaper one" do
-    dead = create_subscription(name: "Svc Pro", amount: 30, merchant: merchants(:netflix))
-    dead.update_columns(created_at: 12.months.ago, last_occurrence_date: 8.months.ago.to_date)
-    create_subscription(name: "Svc Basic", amount: 10, merchant: merchants(:netflix), day: 20)
-
-    audit = Audit.new(@family)
-
-    assert_equal [ :no_recent_payment ], audit.findings.sole.signals
+    assert_equal [ second, first ], audit.findings.map(&:series)
+    assert audit.findings.all? { |finding| finding.signals == [ :same_merchant ] }
     assert_equal Money.new(0, "USD"), audit.summary.savings_annual
   end
 

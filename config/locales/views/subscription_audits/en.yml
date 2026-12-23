@@ -20,7 +20,10 @@ en:
       signals:
         duplicate:
           label: Doubled up
-          detail: Another live subscription to this merchant costs more. Check they are not two different services, then keep the one you need.
+          detail: You pay for this service twice and the other one costs more. Keep the one you need.
+        same_merchant:
+          label: Same merchant
+          detail: You have several subscriptions to this merchant under different names. They may be plans of one service or separate services, so check them. They are not counted in the savings.
         trial_converted:
           label: Trial ended
           detail: The trial ended on %{date} and it has been charged since. Cancel it if you did not mean to keep it.
@@ -34,4 +37,4 @@ en:
           label: No recent charge
           detail: Last charged on %{last_charged}. It may be cancelled already; pause it to clear it from your bills.
       how_title: How this is worked out
-      how_body: Sure sees charges, not usage, so it cannot tell which subscriptions you open. It flags what the charges show, and counts only doubled-up subscriptions and recent trials towards the savings. Pausing a subscription here does not cancel it with the merchant.
+      how_body: Sure sees charges, not usage, so it cannot tell which subscriptions you open. It flags what the charges show, and counts only a service paid for twice under one name and recent trials towards the savings. Pausing a subscription here does not cancel it with the merchant.
