@@ -137,7 +137,53 @@ class IifExportTest < ActiveSupport::TestCase
     names = parse(build_export.to_iif).select { |r| r.first == "TRNS" }.map { |r| r[3] }
 
     assert_equal 2, names.uniq.size
-    assert names.all? { |name| name.start_with?("Checking Account (") }
+    assert_includes names, "Checking Account"
+    assert_equal 1, names.count { |name| name.start_with?("Checking Account (") }
+  end
+
+  test "never lets an account take a name the export reserves for its own accounts" do
+    synthetic = create_account("Uncategorized Expense")
+    clearing = create_account("Transfers")
+    create_transaction(account: synthetic, name: "Dep", amount: -5, date: @day)
+    create_transaction(account: @checking, name: "Mystery", amount: 10, date: @day)
+    create_transfer(from_account: clearing, to_account: create_account("Elsewhere", owner: users(:family_member)), amount: 3, date: @day)
+
+    rows = export_rows
+    accounts = rows.select { |r| r.first == "ACCNT" }.map { |r| r[1] }
+
+    assert_equal accounts.map(&:downcase).uniq.size, accounts.size
+    assert_includes rows, [ "ACCNT", "Uncategorized Expense", "EXP" ]
+    assert_equal "BANK", rows.find { |r| r.first == "ACCNT" && r[1].start_with?("Uncategorized Expense (") }.last
+  end
+
+  test "resolves a suffix that another account already uses" do
+    first = create_account("Savings")
+    second = create_account("Savings")
+    third = create_account("Savings (#{second.id.first(6)})")
+    [ first, second, third ].each_with_index { |account, i| create_transaction(account: account, name: "t#{i}", amount: 1, date: @day) }
+
+    names = parse(build_export.to_iif).select { |r| r.first == "TRNS" }.map { |r| r[3] }
+
+    assert_equal 3, names.uniq.size
+    assert_equal 3, names.map(&:downcase).uniq.size
+  end
+
+  test "keeps an existing name when a later duplicate is added" do
+    @family.categories.create!(name: "Twin")
+    create_transaction(account: @checking, name: "a", amount: 1, date: @day, category: @family.categories.find_by!(name: "Twin"))
+    before = parse(build_export.to_iif).find { |r| r.first == "SPL" }[3]
+
+    @family.categories.create!(name: "twin")
+    after = parse(build_export.to_iif).find { |r| r.first == "SPL" }[3]
+
+    assert_equal before, after
+  end
+
+  test "books a transfer from its outflow leg even when an entry amount was edited" do
+    create_transfer(from_account: @checking, to_account: @card, amount: 20, date: @day)
+    Entry.where(account: @checking, name: "Transfer to Credit Card").update_all(amount: -10)
+
+    assert_equal 1, export_rows.count { |r| r.first == "TRNS" }
   end
 
   test "skips accounts that are pending deletion or excluded from reports" do

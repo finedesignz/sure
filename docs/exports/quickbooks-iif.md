@@ -34,9 +34,15 @@ member's transactions. It is built by [`IifExport`](../../app/models/iif_export.
 - An `!ACCNT` block defines every account and category used, so QuickBooks can
   create the ones it does not have yet. Names follow Sure; `:` in a name becomes
   `-`, since IIF reads it as a parent/child separator. QuickBooks keeps accounts
-  and categories in one chart, so a category named like an account gets
-  ` (Category)`, and any other name clash gets a short id suffix. These rules
-  depend only on the family's accounts and categories, so names stay stable
+  and categories in one chart, so every name is allocated once, case-insensitively,
+  in creation order. `Uncategorized Expense`, `Uncategorized Income` and
+  `Transfers` are reserved. The first holder of a name keeps it; a later account
+  gets a short id suffix, and a later category gets ` (Category)` or a suffix.
+  Names depend only on the family's accounts and categories, so they stay stable
   between exports. A parent category is an expense if any child is.
+- A transfer's memo is the transfer entry's own name, which Sure generates from
+  the other account's name. The member can already see it on their own entry.
+- A transfer is booked on its outflow leg's date. Exporting only the period
+  that holds the inflow leg does not include it, so import consecutive periods.
 - IIF has no duplicate detection. Import a date range once, or import into a
   copy of the company file first.

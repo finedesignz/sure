@@ -10,11 +10,13 @@
 # family's own currency. Pending, excluded and split-parent entries are left
 # out. A pending transfer suggestion is an ordinary transaction until confirmed.
 #
-# QuickBooks keeps accounts and categories in one chart, so names are made
-# unique across both: a category that shares an account's name gets
-# " (Category)", and names that still collide get a short id suffix. Both rules
+# QuickBooks keeps accounts and categories in one chart, so every name is
+# allocated from one case-insensitive namespace, in creation order: the first
+# holder keeps the plain name, a later account gets a short id suffix, and a
+# later category gets " (Category)" when an account has the name, else a suffix.
+# The synthetic Uncategorized and Transfers names are reserved first. Names
 # depend only on the family's accounts and categories, never on the date range,
-# so a name stays the same from one export to the next.
+# so they stay the same from one export to the next.
 class IifExport
   ACCOUNTABLE_TYPES = %w[Depository CreditCard].freeze
   UNCATEGORIZED_EXPENSE = "Uncategorized Expense".freeze
@@ -121,7 +123,7 @@ class IifExport
         # A confirmed transfer between two exportable legs is booked once, from
         # its outflow leg, whichever dates the legs fall on, so consecutive
         # exports never book it twice.
-        next if counterpart && entry.amount.negative? && exportable_leg?(counterpart)
+        next if counterpart && inflow_leg?(transaction) && exportable_leg?(counterpart)
 
         cents = (entry.amount * 100).round.to_i
         next if cents.zero?
@@ -147,6 +149,10 @@ class IifExport
       return unless transfer&.confirmed?
 
       transfer.inflow_transaction_id == transaction.id ? transfer.outflow_transaction : transfer.inflow_transaction
+    end
+
+    def inflow_leg?(transaction)
+      transaction.transfer.inflow_transaction_id == transaction.id
     end
 
     # Whether the other leg of a transfer is itself in the file's scope, so it
@@ -191,16 +197,27 @@ class IifExport
       cents.positive? ? UNCATEGORIZED_EXPENSE : UNCATEGORIZED_INCOME
     end
 
-    # One name per account, unique among the member's accounts regardless of
-    # case, so two accounts never merge into one QuickBooks account.
-    def account_names
-      @account_names ||= begin
-        base_names = accessible_accounts.transform_values { |account| clean(account.name).tr(":", "-").presence || "Account" }
-        duplicated = base_names.values.group_by(&:downcase).select { |_name, names| names.size > 1 }.keys.to_set
+    # One shared namespace for accounts and categories, so no two ledger
+    # accounts resolve to the same QuickBooks name.
+    def name_registry
+      @name_registry ||= Set.new([ UNCATEGORIZED_EXPENSE, UNCATEGORIZED_INCOME, TRANSFER_CLEARING ].map(&:downcase))
+    end
 
-        base_names.to_h do |id, base|
-          [ id, duplicated.include?(base.downcase) ? "#{base} (#{id.first(6)})" : base ]
-        end
+    def allocate_name(base, id, category_suffix: false)
+      candidates = [ base ]
+      candidates << "#{base} (Category)" if category_suffix
+      candidates << "#{base} (#{id.first(6)})"
+
+      name = candidates.find { |candidate| !name_registry.include?(candidate.downcase) }
+      name ||= (2..).lazy.map { |n| "#{candidates.last.delete_suffix(')')}-#{n})" }.find { |candidate| !name_registry.include?(candidate.downcase) }
+
+      name_registry << name.downcase
+      name
+    end
+
+    def account_names
+      @account_names ||= accessible_accounts.values.sort_by { |account| [ account.created_at, account.id ] }.to_h do |account|
+        [ account.id, allocate_name(clean(account.name).tr(":", "-").presence || "Account", account.id) ]
       end
     end
 
@@ -208,26 +225,19 @@ class IifExport
       account_names.fetch(account_id)
     end
 
-    # One path per category, parents first. A category sharing an account's name
-    # (or one of the synthetic names) is renamed, and so is the later of two
-    # categories that clean up to the same path.
+    # One path per category, parents first. A child's path extends its parent's
+    # final name, so renaming a parent renames the whole branch consistently.
     def category_names
       @category_names ||= begin
+        account_names # accounts claim their names before any category does
         categories = family.categories.to_a
         by_id = categories.index_by(&:id)
-        reserved = (account_names.values + [ UNCATEGORIZED_EXPENSE, UNCATEGORIZED_INCOME, TRANSFER_CLEARING ]).to_set(&:downcase)
-        taken = Set.new
         names = {}
 
-        categories.sort_by { |category| [ depth(category, by_id), category.id ] }.each do |category|
+        categories.sort_by { |category| [ depth(category, by_id), category.created_at, category.id ] }.each do |category|
           leaf = clean(category.name).tr(":", "-").presence || "Unnamed"
           parent_name = names[category.parent_id]
-          path = parent_name ? "#{parent_name}:#{leaf}" : leaf
-          path += " (Category)" if parent_name.nil? && reserved.include?(path.downcase)
-          path += " (#{category.id.first(6)})" if taken.include?(path.downcase)
-
-          taken << path.downcase
-          names[category.id] = path
+          names[category.id] = allocate_name(parent_name ? "#{parent_name}:#{leaf}" : leaf, category.id, category_suffix: parent_name.nil?)
         end
 
         names
