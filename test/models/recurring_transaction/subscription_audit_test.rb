@@ -44,6 +44,25 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), audit.summary.savings_annual
   end
 
+  test "a yearly and a monthly plan of the same cost tie despite float noise" do
+    create_subscription(name: "Plan", amount: 10, merchant: merchants(:netflix))
+    create_subscription(name: "Plan", amount: 120, merchant: merchants(:netflix), day: 20, interval: :yearly)
+
+    audit = Audit.new(@family)
+
+    assert_equal 2, audit.findings.size
+    assert audit.findings.all? { |finding| finding.signals == [ :same_merchant ] }
+    assert_equal Money.new(0, "USD"), audit.summary.savings_annual
+  end
+
+  test "price changes recorded in another currency than the series' are left out" do
+    series = create_subscription(name: "STREAMFLIX", amount: 10)
+    series.recurring_price_changes.create!(effective_on: 2.months.ago.to_date, previous_amount: 10,
+                                           new_amount: 15, currency: "EUR", source: "detected")
+
+    assert_empty Audit.new(@family).findings
+  end
+
   test "different names under one merchant are listed to check and never counted" do
     first = create_subscription(name: "iCloud", amount: 3, merchant: merchants(:netflix))
     second = create_subscription(name: "Apple Music", amount: 11, merchant: merchants(:netflix), day: 20)

@@ -154,14 +154,20 @@ class RecurringTransaction
           comparable_subscriptions.group_by { |series| [ series.merchant_id, normalised_name(series) ] }.values
                                   .select { |group| group.size > 1 }
                                   .each do |group|
-            top = group.map { |series| monthly_in_family_currency(series).amount }.max
-            at_top, cheaper = group.partition { |series| monthly_in_family_currency(series).amount == top }
+            # To the cent: a yearly and a monthly plan of the same cost differ
+            # by float noise in their monthly equivalents.
+            top = group.map { |series| monthly_cost(series) }.max
+            at_top, cheaper = group.partition { |series| monthly_cost(series) == top }
             duplicates.concat(cheaper.map(&:id))
             tied.concat(at_top.map(&:id)) if at_top.size > 1
           end
 
           [ duplicates.to_set, tied ]
         end
+      end
+
+      def monthly_cost(series)
+        monthly_in_family_currency(series).amount.round(2)
       end
 
       def normalised_name(series)
@@ -184,7 +190,10 @@ class RecurringTransaction
 
       # Annualised net movement of the price over the window: from what the
       # earliest recorded change replaced to where the latest one landed, so a
-      # rise that was later reversed nets out. (Summing each change's own size
+      # rise that was later reversed and recorded nets out. (The detector does
+      # not record a return to a declared amount, so for a declared series the
+      # rise can outlive its reversal.) Changes in another currency than the
+      # series' are left out, since their amounts are not comparable. (Summing each change's own size
       # overstates a declared series, whose changes all start from its
       # declared amount.) Nil unless the net is a rise. Memoised per series:
       # the price rows are preloaded, so this costs no queries.
@@ -197,7 +206,8 @@ class RecurringTransaction
 
       def compute_price_increase_annual(series)
         window = (as_of - PRICE_RISE_WINDOW_DAYS)..as_of
-        in_window = series.recurring_price_changes.select { |change| window.cover?(change.effective_on) }
+        in_window = series.recurring_price_changes
+                          .select { |change| window.cover?(change.effective_on) && change.currency == series.currency }
                           .sort_by { |change| [ change.effective_on, change.created_at ] }
         return nil if in_window.empty?
 
