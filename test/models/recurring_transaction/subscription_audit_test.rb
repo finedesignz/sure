@@ -135,6 +135,24 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_empty Audit.new(@family).findings
   end
 
+  test "a declared series whose changes all start from its declared amount is not overcounted" do
+    series = create_subscription(name: "STREAMFLIX", amount: 10)
+    series.recurring_price_changes.create!(effective_on: 3.months.ago.to_date, previous_amount: 10,
+                                           new_amount: 15, currency: "USD", source: "detected")
+    series.recurring_price_changes.create!(effective_on: 1.month.ago.to_date, previous_amount: 10,
+                                           new_amount: 20, currency: "USD", source: "detected")
+
+    assert_equal Money.new(120, "USD"), Audit.new(@family).summary.price_creep_annual
+  end
+
+  test "a price change dated in the future is not a rise yet" do
+    series = create_subscription(name: "STREAMFLIX", amount: 10)
+    series.recurring_price_changes.create!(effective_on: Date.current + 10, previous_amount: 10,
+                                           new_amount: 15, currency: "USD", source: "detected")
+
+    assert_empty Audit.new(@family).findings
+  end
+
   test "a price cut is not a rise" do
     series = create_subscription(name: "STREAMFLIX", amount: 15)
     series.recurring_price_changes.create!(effective_on: 2.months.ago.to_date, previous_amount: 20,
@@ -150,6 +168,7 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     finding = Audit.new(@family).findings.sole
 
     assert_includes finding.signals, :no_recent_payment
+    assert_equal series.last_occurrence_date, finding.last_charged_on
     assert_not finding.savings?, "a series nobody charges saves nothing"
     assert_equal Money.new(0, "USD"), Audit.new(@family).summary.savings_annual
   end
@@ -174,6 +193,16 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     series.update_columns(created_at: 8.months.ago, last_occurrence_date: Date.current + 30)
 
     assert_empty Audit.new(@family).findings
+  end
+
+  test "a declared subscription never charged reports no charge date" do
+    series = create_subscription(name: "NEVER", amount: 10, occurrence_count: 0)
+    series.update_columns(created_at: 12.months.ago, last_occurrence_date: 9.months.ago.to_date)
+
+    finding = Audit.new(@family).findings.sole
+
+    assert_equal [ :no_recent_payment ], finding.signals
+    assert_nil finding.last_charged_on
   end
 
   test "a subscription declared moments ago is not read as silent" do

@@ -36,5 +36,6 @@ en:
         no_recent_payment:
           label: No recent charge
           detail: Last charged on %{last_charged}. It may be cancelled already; pause it to clear it from your bills.
+          detail_never: No charge has been recorded for it. It may be cancelled already; pause it to clear it from your bills.
       how_title: How this is worked out
       how_body: Sure sees charges, not usage, so it cannot tell which subscriptions you open. It flags what the charges show, and counts only a service paid for twice under one name and recent trials towards the savings. Pausing a subscription here does not cancel it with the merchant.

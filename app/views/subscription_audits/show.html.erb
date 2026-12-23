@@ -62,10 +62,10 @@
               </div>
               <% finding.signals.each do |signal| %>
                 <p class="text-xs text-secondary">
-                  <%= t(".signals.#{signal}.detail",
+                  <%= t(".signals.#{signal}.detail#{"_never" if signal == :no_recent_payment && finding.last_charged_on.blank?}",
                         date: series.trial_ends_on && l(series.trial_ends_on, format: :long),
                         renews_on: series.renews_on && l(series.renews_on, format: :long),
-                        last_charged: l(series.last_occurrence_date, format: :long),
+                        last_charged: finding.last_charged_on && l(finding.last_charged_on, format: :long),
                         increase: finding.price_increase_annual && format_money(finding.price_increase_annual)) %>
                 </p>
               <% end %>

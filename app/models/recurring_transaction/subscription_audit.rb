@@ -30,7 +30,7 @@ class RecurringTransaction
     PRICE_RISE_WINDOW_DAYS = 365
     SAVINGS_SIGNALS = %i[duplicate trial_converted].freeze
 
-    Finding = Data.define(:series, :signals, :monthly, :price_increase_annual) do
+    Finding = Data.define(:series, :signals, :monthly, :price_increase_annual, :last_charged_on) do
       # A series nothing has charged lately saves nothing by being dropped.
       def savings?
         signals.intersect?(SAVINGS_SIGNALS) && !signals.include?(:no_recent_payment)
@@ -112,7 +112,8 @@ class RecurringTransaction
             series: series,
             signals: signals,
             monthly: monthly_in_family_currency(series),
-            price_increase_annual: price_increase_annual(series)
+            price_increase_annual: price_increase_annual(series),
+            last_charged_on: last_charge_on(series)
           )
         end
       end
@@ -181,9 +182,12 @@ class RecurringTransaction
         series.renews_on.present? && series.renews_on.between?(as_of, as_of + RENEWAL_LOOKAHEAD_DAYS)
       end
 
-      # Annualised net movement of the prices recorded in the window, so a rise
-      # that was later reversed nets out. Nil unless the net is a rise. Memoised
-      # per series: the price rows are preloaded, so this costs no queries.
+      # Annualised net movement of the price over the window: from what the
+      # earliest recorded change replaced to where the latest one landed, so a
+      # rise that was later reversed nets out. (Summing each change's own size
+      # overstates a declared series, whose changes all start from its
+      # declared amount.) Nil unless the net is a rise. Memoised per series:
+      # the price rows are preloaded, so this costs no queries.
       def price_increase_annual(series)
         @price_increase_annual ||= {}
         return @price_increase_annual[series.id] if @price_increase_annual.key?(series.id)
@@ -192,8 +196,12 @@ class RecurringTransaction
       end
 
       def compute_price_increase_annual(series)
-        in_window = series.recurring_price_changes.select { |change| change.effective_on >= as_of - PRICE_RISE_WINDOW_DAYS }
-        net = in_window.sum { |change| change.new_amount - change.previous_amount }
+        window = (as_of - PRICE_RISE_WINDOW_DAYS)..as_of
+        in_window = series.recurring_price_changes.select { |change| window.cover?(change.effective_on) }
+                          .sort_by { |change| [ change.effective_on, change.created_at ] }
+        return nil if in_window.empty?
+
+        net = in_window.last.new_amount - in_window.first.previous_amount
         return nil unless net.positive?
 
         Money.new(net * series.schedule.occurrences_per_year, series.currency).exchange_to(family.currency)

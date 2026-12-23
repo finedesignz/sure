@@ -46,6 +46,16 @@ class SubscriptionAuditsControllerTest < ActionDispatch::IntegrationTest
     assert_match "$96.00", response.body
   end
 
+  test "says so when a silent subscription has no recorded charge" do
+    series = create_subscription(name: "NEVER BILLED", amount: 8, occurrence_count: 0)
+    series.update_columns(created_at: 12.months.ago, last_occurrence_date: 9.months.ago.to_date)
+
+    get subscription_audit_url
+
+    assert_response :success
+    assert_select "p", text: I18n.t("subscription_audits.show.signals.no_recent_payment.detail_never")
+  end
+
   test "never shows another family's subscriptions" do
     other_account = families(:empty).accounts.create!(
       name: "Theirs", balance: 0, currency: "USD", accountable: Depository.new
