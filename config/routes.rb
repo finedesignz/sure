@@ -343,6 +343,8 @@ Rails.application.routes.draw do
     end
   end
 
+  get "iif_export", to: "iif_exports#show", as: :iif_export
+
   resources :family_exports, only: %i[new create index destroy] do
     member do
       get :download
