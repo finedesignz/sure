@@ -1,0 +1,87 @@
+require "test_helper"
+
+class BooksReadinessTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup do
+    @family = families(:dylan_family)
+    @user = users(:family_admin)
+    @checking = accounts(:depository)
+    @card = accounts(:credit_card)
+    @day = Date.new(2020, 3, 14)
+  end
+
+  test "is ready when the period is categorized, posted and in the family currency" do
+    create_transaction(account: @checking, name: "Pizza", amount: 20, date: @day, category: categories(:food_and_drink))
+
+    assert readiness.ready?
+    assert_equal [ 0, 0, 0, 0 ], readiness.checks.map(&:count)
+  end
+
+  test "counts uncategorized transactions in the period only" do
+    create_transaction(account: @checking, name: "Mystery", amount: 5, date: @day)
+    create_transaction(account: @card, name: "Refund", amount: -5, date: @day)
+    create_transaction(account: @checking, name: "Before", amount: 5, date: @day - 40)
+    create_transaction(account: @checking, name: "Excluded", amount: 5, date: @day, excluded: true)
+
+    assert_equal 2, count(:uncategorized)
+    assert_not readiness.ready?
+  end
+
+  test "counts the parts of a split, not its parent" do
+    entry = create_transaction(account: @checking, name: "Big shop", amount: 100, date: @day, category: categories(:food_and_drink))
+    entry.split!([
+      { name: "Groceries", amount: 60, category_id: categories(:food_and_drink).id },
+      { name: "Household", amount: 40, category_id: nil }
+    ])
+
+    assert_equal 1, count(:uncategorized)
+  end
+
+  test "counts pending transactions separately from uncategorized ones" do
+    create_transaction(account: @checking, name: "Hold", amount: 9, date: @day, category: categories(:food_and_drink)).transaction
+      .update!(extra: { "plaid" => { "pending" => true } })
+
+    assert_equal 1, count(:pending)
+    assert_equal 0, count(:uncategorized)
+  end
+
+  test "counts transactions in another currency" do
+    create_transaction(account: @checking, name: "Foreign", amount: 4, date: @day, currency: "EUR", category: categories(:food_and_drink))
+
+    assert_equal 1, count(:foreign_currency)
+  end
+
+  test "counts a pending transfer match by its outflow leg's date" do
+    out = create_transaction(account: @checking, name: "Move", amount: 50, date: @day, category: categories(:food_and_drink))
+    inflow = create_transaction(account: @card, name: "Payment", amount: -50, date: @day + 3, category: categories(:food_and_drink))
+    Transfer.create!(outflow_transaction: out.entryable, inflow_transaction: inflow.entryable, status: "pending", amount: 50)
+
+    assert_equal 1, count(:unconfirmed_transfers)
+    assert_equal 0, count(:unconfirmed_transfers, start_date: @day + 1, end_date: @day + 10)
+  end
+
+  test "does not count a confirmed transfer" do
+    create_transfer(from_account: @checking, to_account: @card, amount: 75, date: @day)
+
+    assert_equal 0, count(:unconfirmed_transfers)
+  end
+
+  test "ignores accounts the user cannot open and accounts excluded from reports" do
+    private_account = @family.accounts.create!(name: "Admin only", balance: 0, currency: "USD", accountable: Depository.new, owner: @user)
+    create_transaction(account: private_account, name: "Secret", amount: 5, date: @day)
+    hidden = @family.accounts.create!(name: "Hidden", balance: 0, currency: "USD", accountable: Depository.new, owner: users(:family_member), exclude_from_reports: true)
+    create_transaction(account: hidden, name: "Hidden spend", amount: 5, date: @day)
+
+    assert_equal 0, BooksReadiness.new(@family, user: users(:family_member), start_date: @day - 1, end_date: @day + 1).checks.find { |c| c.key == :uncategorized }.count
+  end
+
+  private
+    def readiness(**options)
+      BooksReadiness.new(@family, user: @user, start_date: @day - 1, end_date: @day + 1, **options)
+    end
+
+    def count(key, start_date: @day - 1, end_date: @day + 1)
+      BooksReadiness.new(@family, user: @user, start_date: start_date, end_date: end_date).checks.find { |c| c.key == key }.count
+    end
+end

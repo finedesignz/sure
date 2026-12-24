@@ -1,0 +1,26 @@
+---
+en:
+  books_readinesses:
+    show:
+      title: Books check
+      subtitle: What to settle before sending %{start_date} to %{end_date} to your accountant.
+      invalid_range: The end date must be on or after the start date.
+      from: From
+      to: To
+      update: Update
+      ready_title: Nothing to settle
+      ready_message: Every transaction in this period is categorized, posted and in your currency, and no transfer match is waiting.
+      review: Review
+      checks:
+        uncategorized:
+          title: Uncategorized transactions
+          description: Exports book these to Uncategorized Expense or Uncategorized Income.
+        pending:
+          title: Pending transactions
+          description: Exports leave these out until the bank posts them.
+        foreign_currency:
+          title: Transactions in another currency
+          description: Exports skip these, because the books are kept in one currency.
+        unconfirmed_transfers:
+          title: Unconfirmed transfer matches
+          description: Until confirmed, both sides are exported as ordinary transactions.
