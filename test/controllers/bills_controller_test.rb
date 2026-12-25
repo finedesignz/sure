@@ -66,6 +66,21 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, "12.50 XQZ (unknown currency)"
 
+    current = series.current_occurrence
+    { "Oldcoin Box" => 12.5, "Oldcoin Extra" => 40 }.each do |name, amount|
+      create_transaction_entry(name: name, amount: amount, date: today).update!(currency: "XQZ")
+    end
+    current.allocations.create!(entry: @family.entries.find_by!(name: "Oldcoin Extra"), allocated_amount: 12.5, currency: "XQZ",
+                                state: "suggested", source: "auto_matched", match_signals: { amount: true, date: true })
+    get recurring_occurrence_url(current)
+    assert_response :success
+    assert_includes response.body, "27.50 XQZ (unknown currency)"
+    assert_includes response.body, "Oldcoin Box"
+
+    get bills_feed_url(token: @family.bills_feed_token_for(@user), format: :ics)
+    assert_response :success
+    assert_includes response.body.gsub("\r\n ", ""), "12.50 XQZ (unknown currency)"
+
     get edit_recurring_transaction_url(series)
     assert_response :success
     assert_select "select[disabled] option[selected][value=XQZ]"

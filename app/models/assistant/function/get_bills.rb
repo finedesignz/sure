@@ -208,7 +208,7 @@ class Assistant::Function::GetBills < Assistant::Function
       spend = rows.select { |series| series.active? && spend_series?(series) }
 
       monthly = spend.group_by(&:currency).to_h do |currency, group|
-        total = group.sum(Money.new(0, currency)) { |series| series.monthly_equivalent_amount.abs }
+        total = group.sum(Money.new(0, Money::Currency.for_stored_code(currency))) { |series| series.monthly_equivalent_amount.abs }
         [ currency, total.format ]
       end
 

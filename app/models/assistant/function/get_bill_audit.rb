@@ -104,8 +104,8 @@ class Assistant::Function::GetBillAudit < Assistant::Function
           bill: change.recurring_transaction.display_name,
           bill_id: change.recurring_transaction_id,
           effective_on: change.effective_on.iso8601,
-          previous_amount: Money.new(change.previous_amount, change.currency).abs.format,
-          new_amount: Money.new(change.new_amount, change.currency).abs.format,
+          previous_amount: Money.new(change.previous_amount, change.money_currency).abs.format,
+          new_amount: Money.new(change.new_amount, change.money_currency).abs.format,
           percent_change: percent_change(change.previous_amount, change.new_amount)
         }.compact
       end
