@@ -61,7 +61,7 @@
                 <% end %>
               </div>
               <% finding.signals.each do |signal| %>
-                <p class="text-xs text-secondary">
+                <p class="<%= class_names("text-xs text-secondary", "privacy-sensitive": signal == :price_rise) %>">
                   <%= t(".signals.#{signal}.detail#{"_never" if signal == :no_recent_payment && finding.last_charged_on.blank?}",
                         date: series.trial_ends_on && l(series.trial_ends_on, format: :long),
                         renews_on: series.renews_on && l(series.renews_on, format: :long),

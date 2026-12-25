@@ -71,7 +71,8 @@ class RecurringTransaction
           annual: sum(all_findings.filter_map(&:annual)),
           savings_monthly: sum(saving.filter_map(&:monthly)),
           savings_annual: sum(saving.filter_map(&:annual)),
-          price_creep_annual: sum(findings.filter_map(&:price_increase_annual)),
+          price_creep_annual: sum(findings.reject { |finding| finding.signals.include?(:no_recent_payment) }
+                                          .filter_map(&:price_increase_annual)),
           subscription_count: all_findings.size,
           flagged_count: findings.size,
           unconvertible: unconvertible
@@ -88,7 +89,13 @@ class RecurringTransaction
                              .typed_subscription
                              .includes(:recurrence_rules, :recurring_price_changes, merchant: { logo_attachment: :blob })
                              .to_a
-                             .reject(&:one_off?)
+                             .reject { |series| series.one_off? || cancelled?(series) }
+      end
+
+      # Already cancelled with the merchant, so there is nothing left to decide,
+      # though its schedule runs on until the series is paused.
+      def cancelled?(series)
+        series.cancelled_on.present? && series.cancelled_on <= as_of
       end
 
       def all_findings
@@ -118,16 +125,18 @@ class RecurringTransaction
         end
       end
 
-      # Live subscriptions Sure can price and that are still being charged; a
-      # series that cannot be converted, or that nothing has charged lately (so
-      # is not what the user is paying for), neither competes nor is flagged.
+      # Live subscriptions Sure can price and that are being charged; a series
+      # that cannot be converted, or that has never been charged or not lately
+      # (so is not what the user is paying for), neither competes nor is flagged.
       def comparable_subscriptions
         @comparable_subscriptions ||= subscriptions.select do |series|
-          monthly_in_family_currency(series) && !no_recent_payment?(series)
+          monthly_in_family_currency(series) && last_charge_on(series) && !no_recent_payment?(series)
         end
       end
 
-      # The same service twice: one merchant (or none) under one name. Plans
+      # The same service twice: one merchant (or none) under one name of its
+      # own. A detected series has only its merchant's name, which its other
+      # tiers share, so it is never taken for a second copy. Plans
       # strictly cheaper than the costliest, compared in the family currency,
       # are candidates to drop, usually an upgrade left behind or a second
       # account. Plans tied at the top price cannot be told apart by cost, so
@@ -136,14 +145,20 @@ class RecurringTransaction
         duplicate_analysis.first
       end
 
-      # One merchant under several names (tiers of one service or different
-      # services?) or tied plans: the data cannot say, so every member is only
-      # listed.
+      # One merchant under several names or none (tiers of one service or
+      # different services?) or tied plans: the data cannot say, so every member
+      # is only listed.
       def same_merchant_ids
         by_merchant = comparable_subscriptions.select(&:merchant_id).group_by(&:merchant_id).values
-                                              .select { |group| group.map { |series| normalised_name(series) }.uniq.size > 1 }
+                                              .select { |group| distinct_or_unnamed?(group) }
                                               .flatten.map(&:id)
         (by_merchant + duplicate_analysis.last).to_set
+      end
+
+      def distinct_or_unnamed?(group)
+        return false if group.one?
+
+        group.any? { |series| series.name.blank? } || group.map { |series| normalised_name(series) }.uniq.size > 1
       end
 
       def duplicate_analysis
@@ -151,7 +166,8 @@ class RecurringTransaction
           duplicates = []
           tied = []
 
-          comparable_subscriptions.group_by { |series| [ series.merchant_id, normalised_name(series) ] }.values
+          comparable_subscriptions.select { |series| series.name.present? }
+                                  .group_by { |series| [ series.merchant_id, normalised_name(series) ] }.values
                                   .select { |group| group.size > 1 }
                                   .each do |group|
             # To the cent: a yearly and a monthly plan of the same cost differ

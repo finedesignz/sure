@@ -74,6 +74,66 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), audit.summary.savings_annual
   end
 
+  test "detected series known only by their merchant are listed to check and never counted" do
+    first = create_subscription(name: nil, amount: 3, merchant: merchants(:netflix))
+    second = create_subscription(name: nil, amount: 11, merchant: merchants(:netflix), day: 20)
+
+    audit = Audit.new(@family)
+
+    assert_equal [ second, first ], audit.findings.map(&:series)
+    assert audit.findings.all? { |finding| finding.signals == [ :same_merchant ] }
+    assert_equal Money.new(0, "USD"), audit.summary.savings_annual
+  end
+
+  test "a named plan and one known only by the same merchant are listed to check" do
+    create_subscription(name: "Netflix", amount: 22, merchant: merchants(:netflix))
+    create_subscription(name: nil, amount: 9, merchant: merchants(:netflix), day: 20)
+
+    audit = Audit.new(@family)
+
+    assert_equal [ [ :same_merchant ], [ :same_merchant ] ], audit.findings.map(&:signals)
+    assert_equal Money.new(0, "USD"), audit.summary.savings_annual
+  end
+
+  test "a subscription already cancelled is left out and does not compete with a live one" do
+    create_subscription(name: "STREAMFLIX", amount: 20, merchant: merchants(:netflix), cancelled_on: Date.current)
+    create_subscription(name: "STREAMFLIX", amount: 10, merchant: merchants(:netflix), day: 20)
+
+    audit = Audit.new(@family)
+
+    assert_empty audit.findings
+    assert_equal 1, audit.summary.subscription_count
+    assert_equal Money.new(10, "USD"), audit.summary.monthly
+  end
+
+  test "a plan declared but never charged does not compete with the one being paid" do
+    create_subscription(name: "STREAMFLIX", amount: 9, merchant: merchants(:netflix))
+    create_subscription(name: "STREAMFLIX", amount: 22, merchant: merchants(:netflix), day: 20, occurrence_count: 0)
+
+    audit = Audit.new(@family)
+
+    assert_empty audit.findings
+    assert_equal Money.new(0, "USD"), audit.summary.savings_annual
+  end
+
+  test "a price rise on a subscription nothing charges any more is not price creep" do
+    series = create_subscription(name: "GONE", amount: 20)
+    series.update_columns(created_at: 12.months.ago, last_occurrence_date: 8.months.ago.to_date)
+    series.recurring_price_changes.create!(effective_on: 9.months.ago.to_date, previous_amount: 10,
+                                           new_amount: 20, currency: "USD", source: "detected")
+
+    audit = Audit.new(@family)
+
+    assert_includes audit.findings.sole.signals, :no_recent_payment
+    assert_equal Money.new(0, "USD"), audit.summary.price_creep_annual
+  end
+
+  test "a subscription cancelled from a later date still counts until then" do
+    create_subscription(name: "STREAMFLIX", amount: 20, cancelled_on: Date.current + 10)
+
+    assert_equal 1, Audit.new(@family).summary.subscription_count
+  end
+
   test "same name without a merchant groups by normalised name, other names stay apart" do
     create_subscription(name: "Gym Club", amount: 30)
     dup = create_subscription(name: "gym   club", amount: 12, day: 21)
