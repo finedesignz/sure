@@ -50,11 +50,13 @@ class AccountStatement::ActivityLookupTest < ActiveSupport::TestCase
     assert_nil movement(statement_for(@account, currency: "EUR"))
   end
 
-  test "a period that has not started yet is unavailable, not zero" do
-    tomorrow = Date.current + 1
-    create_transaction(account: @account, date: tomorrow, amount: 40)
+  test "a period that is not over yet is unavailable, not a partial sum" do
+    today = Date.current
+    create_transaction(account: @account, date: today, amount: 40)
 
-    assert_nil movement(statement_for(@account, period_start_on: tomorrow, period_end_on: tomorrow + 30))
+    assert_nil movement(statement_for(@account, period_start_on: today + 1, period_end_on: today + 30))
+    assert_nil movement(statement_for(@account, period_start_on: today, period_end_on: today + 1))
+    assert_equal(-40, movement(statement_for(@account, period_start_on: today, period_end_on: today)))
   end
 
   test "valuations do not count as movement" do
