@@ -138,6 +138,29 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), audit.summary.price_creep_annual
   end
 
+  test "detected series sharing one bank text and no merchant are only listed" do
+    [ 3, 11 ].each_with_index do |amount, index|
+      create_subscription(name: "APPLE.COM/BILL", amount: amount, day: 12 + index,
+                          matcher_hints: { "detected_name" => "APPLE.COM/BILL" })
+    end
+
+    audit = Audit.new(@family)
+
+    assert_equal [ [ :same_merchant ], [ :same_merchant ] ], audit.findings.map(&:signals)
+    assert_equal Money.new(0, "USD"), audit.summary.savings_annual
+  end
+
+  test "a subscription charged well after its cancellation is still being paid" do
+    series = create_subscription(name: "GYM", amount: 40, cancelled_on: Date.current - 70)
+    assert_equal 1, Audit.new(@family).summary.subscription_count
+
+    series.update_columns(last_occurrence_date: Date.current - 50)
+    assert_equal 0, Audit.new(@family).summary.subscription_count, "a final bill within the month is not a sign of life"
+
+    record_payment(series, due_on: Date.current - 3, paid_on: Date.current - 3)
+    assert_equal 1, Audit.new(@family).summary.subscription_count
+  end
+
   test "a subscription cancelled from a later date still counts until then" do
     create_subscription(name: "STREAMFLIX", amount: 20, cancelled_on: Date.current + 10)
 

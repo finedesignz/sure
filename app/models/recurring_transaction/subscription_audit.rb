@@ -28,6 +28,8 @@ class RecurringTransaction
     TRIAL_LOOKBACK_DAYS = 90
     RENEWAL_LOOKAHEAD_DAYS = 45
     PRICE_RISE_WINDOW_DAYS = 365
+    # A charge this soon after a cancellation can be the final bill.
+    FINAL_BILL_DAYS = 31
     SAVINGS_SIGNALS = %i[duplicate trial_converted].freeze
 
     Finding = Data.define(:series, :signals, :monthly, :price_increase_annual, :last_charged_on) do
@@ -82,20 +84,29 @@ class RecurringTransaction
 
     private
       def subscriptions
-        @subscriptions ||= @series_scope
+        @subscriptions ||= active_series.reject { |series| cancelled?(series) }
+      end
+
+      def active_series
+        @active_series ||= @series_scope
                              .where(family_id: family.id)
                              .active
                              .outflows
                              .typed_subscription
                              .includes(:recurrence_rules, :recurring_price_changes, merchant: { logo_attachment: :blob })
                              .to_a
-                             .reject { |series| series.one_off? || cancelled?(series) }
+                             .reject(&:one_off?)
       end
 
       # Already cancelled with the merchant, so there is nothing left to decide,
-      # though its schedule runs on until the series is paused.
+      # though its schedule runs on until the series is paused. One charged long
+      # after its cancellation is still being paid for, whatever its date says.
       def cancelled?(series)
-        series.cancelled_on.present? && series.cancelled_on <= as_of
+        cancelled_on = series.cancelled_on
+        return false if cancelled_on.nil? || cancelled_on > as_of
+
+        charged = last_charge_on(series)
+        charged.nil? || charged <= cancelled_on + FINAL_BILL_DAYS
       end
 
       def all_findings
@@ -143,11 +154,11 @@ class RecurringTransaction
         duplicate_analysis.first
       end
 
-      # One merchant under several names or none (tiers of one service or
-      # different services?) or tied plans: the data cannot say, so every member
-      # is only listed.
+      # One merchant (or one bank text, without a merchant) under several plan
+      # names or none (tiers of one service or different services?) or tied
+      # plans: the data cannot say, so every member is only listed.
       def same_merchant_ids
-        by_merchant = comparable_subscriptions.select(&:merchant_id).group_by(&:merchant_id).values
+        by_merchant = comparable_subscriptions.group_by { |series| series.merchant_id || Matcher.normalize_name(series.name) }.values
                                               .select { |group| distinct_or_unnamed?(group) }
                                               .flatten.map(&:id)
         (by_merchant + duplicate_analysis.last).to_set
@@ -184,10 +195,12 @@ class RecurringTransaction
       end
 
       # What tells a merchant's plans apart, or nil when nothing does: a detected
-      # series has no name, and the edit form saves the merchant's as its own.
+      # series has no name or only the bank's text, and the edit form saves the
+      # merchant's name as the series' own.
       def plan_name(series)
-        name = Matcher.normalize_name(series.name.to_s)
-        name unless name.blank? || (series.merchant && name == Matcher.normalize_name(series.merchant.name))
+        name = Matcher.normalize_name(series.name)
+        shared = [ series.merchant&.name, series.matcher_hints["detected_name"] ].compact.map { |text| Matcher.normalize_name(text) }
+        name unless name.blank? || shared.include?(name)
       end
 
       # Ended before today and charged since: a trial ending today has not
@@ -262,7 +275,7 @@ class RecurringTransaction
       def last_paid_on
         @last_paid_on ||= RecurringAllocation.confirmed
                                              .joins(:recurring_occurrence)
-                                             .where(recurring_occurrences: { recurring_transaction_id: subscriptions.map(&:id) })
+                                             .where(recurring_occurrences: { recurring_transaction_id: active_series.map(&:id) })
                                              .where(paid_on: ..as_of)
                                              .group("recurring_occurrences.recurring_transaction_id")
                                              .maximum(:paid_on)
