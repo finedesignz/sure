@@ -70,6 +70,17 @@
       <% end %>
     <% end %>
 
+    <% if sidebar_aware && quickbooks_sign_in_lapsed? %>
+      <% content_for :system_alerts do %>
+        <div class="mx-auto w-full max-w-2xl pb-4">
+          <%= render DS::Alert.new(variant: :warning) do %>
+            <%= t("quickbooks_connections.lapsed_banner.message") %>
+            <%= render DS::Link.new(text: t("quickbooks_connections.lapsed_banner.cta"), href: quickbooks_connection_path) %>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+
     <%= yield %>
 
     <%# `left-1/2 -translate-x-1/2` centers on the viewport by default, correct

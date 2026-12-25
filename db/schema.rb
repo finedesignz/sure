@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2144,6 +2144,65 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["status"], name: "index_questrade_items_on_status"
   end
 
+  create_table "quickbooks_connections", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "user_id"
+    t.string "status", default: "disconnected", null: false
+    t.string "environment", null: false
+    t.string "realm_id"
+    t.string "company_name"
+    t.text "access_token"
+    t.text "refresh_token"
+    t.datetime "access_token_expires_at"
+    t.date "start_on"
+    t.uuid "account_ids", default: [], null: false, array: true
+    t.boolean "multicurrency", default: false, null: false
+    t.boolean "send_uncategorized", default: false, null: false
+    t.jsonb "remote_accounts", default: [], null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["environment", "realm_id"], name: "index_quickbooks_connections_on_environment_and_realm_id", unique: true, where: "(realm_id IS NOT NULL)"
+    t.index ["family_id", "environment"], name: "index_quickbooks_connections_on_family_id_and_environment", unique: true
+    t.index ["user_id"], name: "index_quickbooks_connections_on_user_id"
+  end
+
+  create_table "quickbooks_ledger_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "quickbooks_connection_id", null: false
+    t.string "source_key", null: false
+    t.string "remote_id", null: false
+    t.string "remote_name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["quickbooks_connection_id", "source_key"], name: "index_quickbooks_ledger_accounts_on_source", unique: true
+  end
+
+  create_table "quickbooks_postings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "quickbooks_connection_id", null: false
+    t.uuid "entry_id", null: false
+    t.uuid "account_id", null: false
+    t.jsonb "legs", default: [], null: false
+    t.string "status", null: false
+    t.uuid "request_id", null: false
+    t.string "resource", null: false
+    t.string "kind", null: false
+    t.jsonb "payload", default: {}, null: false
+    t.string "digest", null: false
+    t.string "description"
+    t.date "date", null: false
+    t.decimal "amount", precision: 19, scale: 4, null: false
+    t.string "remote_id"
+    t.integer "attempts", default: 0, null: false
+    t.text "error"
+    t.datetime "posted_at"
+    t.datetime "changed_at"
+    t.string "current_digest"
+    t.string "corrected_digest"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["quickbooks_connection_id", "entry_id"], name: "index_quickbooks_postings_on_entry", unique: true
+    t.index ["quickbooks_connection_id", "status"], name: "index_quickbooks_postings_on_status"
+  end
+
   create_table "recurrence_rules", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.integer "day_of_month"
@@ -3437,6 +3496,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "push_subscriptions", "users"
   add_foreign_key "questrade_accounts", "questrade_items"
   add_foreign_key "questrade_items", "families"
+  add_foreign_key "quickbooks_connections", "families", on_delete: :cascade
+  add_foreign_key "quickbooks_connections", "users", on_delete: :nullify
+  add_foreign_key "quickbooks_ledger_accounts", "quickbooks_connections", on_delete: :cascade
+  add_foreign_key "quickbooks_postings", "quickbooks_connections", on_delete: :cascade
   add_foreign_key "recurrence_rules", "recurring_transactions", on_delete: :cascade
   add_foreign_key "recurring_allocations", "entries", on_delete: :nullify
   add_foreign_key "recurring_allocations", "recurring_occurrences", column: ["recurring_occurrence_id", "currency"], primary_key: ["id", "currency"], name: "fk_recurring_allocations_currency_matches_occurrence", on_delete: :cascade

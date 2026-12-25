@@ -1,0 +1,121 @@
+<%= content_for :page_title, t(".title") %>
+
+<%= turbo_stream_from @connection if @connection.persisted? %>
+
+<div class="space-y-4">
+  <%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+    <div class="space-y-4">
+      <%= render DS::Alert.new(variant: :warning, title: t(".untested_title"), message: t(".untested")) %>
+
+      <% if !Provider::QuickbooksOnline.configured? %>
+        <%= render DS::Alert.new(variant: :info, title: t(".not_configured_title"), message: t(".not_configured", callback_url: callback_quickbooks_connection_url)) %>
+      <% elsif @connection.requires_update? %>
+        <%= render DS::Alert.new(variant: :warning, message: t(".requires_update")) %>
+      <% end %>
+
+      <% if @connection.connected? %>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1">
+            <p class="text-sm font-medium text-primary"><%= @connection.company_name.presence || t(".unnamed_company") %></p>
+            <p class="text-xs text-secondary"><%= t(".posted", count: @posted_count) %></p>
+            <% unless own_connection? %>
+              <p class="text-xs text-secondary"><%= @connection.user ? t(".connected_by", name: @connection.user.display_name) : t(".connected_by_nobody") %></p>
+            <% end %>
+          </div>
+          <div class="flex items-center gap-2">
+            <% if @connection.sandbox? %>
+              <%= render DS::Pill.new(label: t(".sandbox"), tone: :neutral, marker: false) %>
+            <% end %>
+            <%= render DS::Button.new(text: t(".send_now"), href: sync_quickbooks_connection_path, method: :post, variant: :primary, size: :sm, disabled: !@connection.ready? || @connection.syncing?) %>
+            <%= render DS::Button.new(text: t(".disconnect"), href: quickbooks_connection_path, method: :delete, variant: :outline, size: :sm, confirm: CustomConfirm.new(title: t(".disconnect_title"), body: t(".disconnect_body"), btn_text: t(".disconnect"))) %>
+          </div>
+        </div>
+      <% elsif Provider::QuickbooksOnline.configured? %>
+        <%= render DS::Button.new(text: @connection.realm_id ? t(".reconnect", company: @connection.company_name) : t(".connect"), href: connect_quickbooks_connection_path, method: :post, variant: :primary) %>
+      <% end %>
+
+      <% if @connection.connected? && !@connection.ready? %>
+        <p class="text-sm text-secondary"><%= @connection.sender_allowed? ? t(".not_ready") : t(".sender_not_allowed") %></p>
+      <% elsif @preview %>
+        <%= render DS::Alert.new(variant: :info, title: t(".preview_title", count: @preview.lines.size), message: quickbooks_preview(@preview)) %>
+      <% end %>
+
+      <p class="text-xs text-secondary"><%= t(".one_way") %></p>
+    </div>
+  <% end %>
+
+  <% if @connection.connected? && own_connection? %>
+    <%= settings_section title: t(".setup_title"), subtitle: t(".setup_subtitle") do %>
+      <%= styled_form_with model: @connection, url: quickbooks_connection_path, method: :patch, class: "space-y-4" do |form| %>
+        <%= form.date_field :start_on, label: t(".start_on"), help_text: t(".start_on_help"), required: true, max: Date.current %>
+
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium text-primary"><%= t(".accounts") %></legend>
+          <%= hidden_field_tag "quickbooks_connection[account_ids][]", "", id: nil %>
+          <% @connection.selectable_accounts.alphabetically.each do |account| %>
+            <label class="flex items-center gap-2 text-sm text-primary">
+              <%= check_box_tag "quickbooks_connection[account_ids][]", account.id, @connection.account_ids.include?(account.id), id: "quickbooks_account_#{account.id}", class: "checkbox checkbox--light" %>
+              <%= account.name %>
+            </label>
+          <% end %>
+        </fieldset>
+
+        <label class="flex items-start gap-2 text-sm text-primary">
+          <%= form.check_box :send_uncategorized, class: "checkbox checkbox--light" %>
+          <span><%= t(".send_uncategorized") %></span>
+        </label>
+
+        <%= render DS::Disclosure.new(title: t(".mapping_title")) do %>
+          <div class="space-y-3 pt-3">
+            <p class="text-xs text-secondary"><%= t(".mapping_help") %></p>
+            <% mapped = @connection.ledger_accounts.index_by(&:source_key) %>
+            <% @connection.mappable.each do |source_key, name, types| %>
+              <% choices = @connection.remote_accounts.select { |account| types.include?(account["AccountType"]) }.map { |account| [ account["FullyQualifiedName"] || account["Name"], account["Id"] ] }.sort %>
+              <%= form.select "remote_ids[#{source_key}]", options_for_select(choices, mapped[source_key]&.remote_id), { label: name, include_blank: t(".match_by_name") } %>
+            <% end %>
+          </div>
+        <% end %>
+
+        <%= form.submit t(".save") %>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <% @postings.to_h.each do |key, postings| %>
+    <% next if postings.empty? %>
+    <%= settings_section title: t(".#{key}_title"), subtitle: t(".#{key}_subtitle"), collapsible: key == :sent, open: key != :sent do %>
+      <ul class="divide-y divide-subdued">
+        <% postings.each do |posting| %>
+          <li class="flex items-start justify-between gap-4 py-3">
+            <div class="min-w-0 space-y-1">
+              <p class="text-sm text-primary truncate"><%= posting.description %></p>
+              <p class="text-xs text-secondary"><%= [ l(posting.date, format: :long), posting.error, (t(".gone") if key == :changed && posting.gone?) ].compact_blank.join(" · ") %></p>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <p class="text-sm text-primary privacy-sensitive"><%= format_money(posting.money.abs) %></p>
+              <% if key == :changed %>
+                <%= render DS::Button.new(text: t(".mark_corrected"), href: corrected_posting_quickbooks_connection_path(posting), method: :patch, variant: :outline, size: :sm) %>
+              <% end %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+
+  <% if @syncs.present? %>
+    <%= settings_section title: t(".log_title") do %>
+      <ul class="divide-y divide-subdued">
+        <% @syncs.each do |sync| %>
+          <li class="flex items-start justify-between gap-4 py-3">
+            <div class="min-w-0 space-y-1">
+              <p class="text-sm text-primary"><%= l(sync.created_at, format: :long) %></p>
+              <p class="text-xs text-secondary"><%= quickbooks_sync_summary(sync) %></p>
+            </div>
+            <%= render DS::Pill.new(label: t(".statuses.#{sync.status}"), tone: quickbooks_sync_tone(sync), marker: false) %>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+</div>

@@ -69,6 +69,7 @@ en:
     profiles: Profile Info
     properties: Properties
     providers: Providers
+    quickbooks_connections: QuickBooks
     recurring_transactions: Recurring
     redbark_items: Redbark
     registrations: Sign up

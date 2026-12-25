@@ -273,6 +273,13 @@ Rails.application.routes.draw do
       post :new_connection
     end
   end
+  resource :quickbooks_connection, only: %i[show update destroy] do
+    post :connect
+    get :callback
+    post :sync
+    patch "postings/:posting_id/corrected", action: :corrected, as: :corrected_posting
+  end
+
   resources :truelayer_items, only: [ :create, :update, :destroy ] do
     collection do
       get :callback

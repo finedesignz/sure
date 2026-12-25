@@ -74,6 +74,13 @@ clean_data:
   queue: "scheduled"
   description: "Cleans up old data (e.g., expired merchant associations, expired archived exports)"
 
+send_to_quickbooks:
+  cron: "30 6 * * *" # daily at 6:30 AM UTC, after the night's bank syncs
+  class: "QuickbooksSyncJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Sends new transactions to connected QuickBooks companies"
+
 clean_debug_log_entries:
   cron: "30 3 * * *" # daily at 3:30 AM
   class: "DebugLogCleanupJob"

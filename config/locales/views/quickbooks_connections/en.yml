@@ -1,0 +1,93 @@
+---
+en:
+  quickbooks_connections:
+    show:
+      title: QuickBooks
+      subtitle: Send your transactions to a QuickBooks Online company.
+      not_configured_title: This installation is not set up for QuickBooks
+      not_configured: "Set QUICKBOOKS_CLIENT_ID and QUICKBOOKS_CLIENT_SECRET to the keys of an Intuit developer app that has this redirect address: %{callback_url}"
+      untested_title: Not tried with a real company yet
+      untested: This was built from Intuit's documentation and has never run against a real or a test QuickBooks company. Start with a copy or a test company, and check in QuickBooks what the first run booked.
+      connected_by: "Connected by %{name}. What is sent are the accounts they chose. To change that, disconnect and connect it yourself."
+      connected_by_nobody: The admin who connected this is gone, so nothing is sent. Disconnect and connect it yourself to go on.
+      not_ready: Choose a first day and at least one account below to start.
+      sender_not_allowed: Nothing is sent, because the member who connected this is no longer an admin with preview features on.
+      preview_title:
+        one: "%{count} transaction is ready to send"
+        other: "%{count} transactions are ready to send"
+      requires_update: QuickBooks no longer accepts this connection. Connect again to go on from where it stopped.
+      connect: Connect QuickBooks
+      reconnect: "Reconnect %{company}"
+      disconnect: Disconnect
+      disconnect_title: Disconnect QuickBooks?
+      disconnect_body: Sure stops sending. What is already in QuickBooks stays there, and Sure keeps its record of it, so reconnecting does not send anything twice.
+      send_now: Send now
+      sandbox: Test company
+      unnamed_company: QuickBooks company
+      posted:
+        one: "%{count} transaction sent so far"
+        other: "%{count} transactions sent so far"
+      one_way: Sending goes one way, when you ask and, after the first time, every night. Sure never changes or deletes anything in QuickBooks, so a transaction you edit after it was sent has to be corrected there too.
+      setup_title: What to send
+      setup_subtitle: Settled transactions of these accounts, from the first day on.
+      start_on: First day
+      start_on_help: Leave out days QuickBooks already covers, for example through its own bank feed.
+      accounts: Accounts
+      send_uncategorized: Also send transactions without a category. Otherwise they wait until you give them one.
+      mapping_title: Match accounts and categories
+      mapping_help: Sure uses the QuickBooks account of the same name and creates it if there is none. Pick another one here. A choice applies to what is sent from now on.
+      match_by_name: Match by name
+      save: Save
+      failed_title: Refused by QuickBooks
+      failed_subtitle: These are tried again with the next run.
+      changed_title: Changed since they were sent
+      changed_subtitle: Sure and QuickBooks no longer agree on these. Correct them in QuickBooks, then mark them here.
+      gone: No longer in Sure as it was sent
+      mark_corrected: Mark corrected
+      sent_title: Last sent
+      sent_subtitle: The latest transactions QuickBooks accepted.
+      log_title: Recent runs
+      statuses:
+        pending: Waiting
+        syncing: Sending
+        completed: Done
+        failed: Stopped
+        stale: Stopped
+    preview:
+      period: "From %{from} to %{to}"
+      start: Nothing goes out until you press Send now. After that it runs every night.
+    lapsed_banner:
+      message: Nothing is sent to QuickBooks any more, because its sign-in lapsed.
+      cta: Connect again
+    counts:
+      posted: "%{count} sent"
+      failed: "%{count} refused"
+      blocked: "%{count} held back, already in QuickBooks another way"
+      uncategorized: "%{count} waiting for a category"
+      unconfirmed_transfer: "%{count} waiting for a transfer match to be confirmed"
+      foreign_currency: "%{count} in another currency, not sent"
+      nothing_new: Nothing new to send
+    errors:
+      not_connected: QuickBooks is not connected.
+      not_ready: Choose a first day and at least one account first.
+      currency: "The QuickBooks company keeps its books in %{company}, but yours are in %{family}."
+      start_on_moved_back: cannot move back once transactions were sent
+    connect:
+      not_configured: This installation is not set up for QuickBooks.
+      already_connected: QuickBooks is already connected. Disconnect it first.
+    corrected:
+      success: Marked as corrected
+    callback:
+      success: QuickBooks is connected. Choose what to send.
+      not_authorized: QuickBooks was not connected.
+      failed: QuickBooks could not be reached. Try again.
+      different_company: "This connection belongs to %{company}. Choose the same company to go on."
+      company_taken: That QuickBooks company is already connected in Sure.
+    update:
+      success: Saved
+      connect_first: Only the admin who connected QuickBooks can change what is sent.
+    sync:
+      started: Sending to QuickBooks
+      not_ready: Choose a first day and at least one account first.
+    destroy:
+      success: QuickBooks is disconnected.
