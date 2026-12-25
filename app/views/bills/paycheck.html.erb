@@ -43,7 +43,7 @@
         <% end %>
       <% end %>
     </div>
-  <% elsif @plan_unconvertible.to_i.zero? && @plan.none? { |period| period.items.any? } %>
+  <% elsif @plan_unconvertible_bills.empty? && @plan.none? { |period| period.items.any? } %>
     <div class="bg-container rounded-xl shadow-border-xs p-4">
       <%= render DS::EmptyState.new(
             icon: "circle-check",

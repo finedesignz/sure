@@ -95,8 +95,9 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   test "the income plan does not say nothing is due when it could not convert what is" do
     @family.accounts.where(accountable_type: "Depository").update_all(balance: 5_000)
     declare_income(name: "Frito Lay", amount: -3000, payday: Date.current + 5)
+    import_series(id: "income", name: "Oldcoin Pay", amount: "-77", bill_type: "income", manual: true, anchor_date: Date.current + 5)
     get bills_url(view: "paycheck")
-    assert_includes response.body, I18n.t("bills.paycheck.all_clear.title")
+    assert_includes response.body, I18n.t("bills.paycheck.all_clear.title"), "an income without a rate is not a bill"
 
     import_series(id: "series", name: "Oldcoin Box", amount: "12.5", bill_type: "subscription")
     get bills_url(view: "paycheck")
