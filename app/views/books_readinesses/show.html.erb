@@ -26,11 +26,13 @@
         </div>
         <div class="flex items-center gap-3">
           <%= render DS::Pill.new(label: number_with_delimiter(check.count), tone: check.clear? ? :success : :warning, marker: false) %>
-          <% if !check.clear? && (path = books_readiness_review_path(check.key, @start_date, @end_date)) %>
+          <% if !check.clear? && (path = books_readiness_review_path(@readiness, check.key)) %>
             <%= render DS::Link.new(text: t(".review"), href: path, variant: :subtle) %>
           <% end %>
         </div>
       </div>
     <% end %>
   </div>
+
+  <p class="text-xs text-secondary"><%= t(".scope_note") %></p>
 </div>

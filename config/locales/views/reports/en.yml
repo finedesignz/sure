@@ -6,6 +6,7 @@ en:
       subtitle: Comprehensive insights into your financial health
       export: Export CSV
       print_report: Print Report
+      check_books: Check the books
       tag_filter:
         all: All tags
         selected:

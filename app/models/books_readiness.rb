@@ -3,8 +3,7 @@
 # a currency other than the family's, and transfer matches nobody confirmed.
 #
 # It looks only at accounts the member can open, that reports include and that
-# are not pending deletion, the same accounts the QuickBooks export reads, so a
-# count here is a count of rows that export would carry or skip. Excluded
+# are not pending deletion; a disabled account's history still counts. Excluded
 # entries and the parents of split transactions are never counted; the parts of
 # a split are.
 class BooksReadiness
@@ -33,6 +32,13 @@ class BooksReadiness
     checks.all?(&:clear?)
   end
 
+  # The accounts a transaction list has to be narrowed to so that it shows what
+  # is counted here, or nil when the member can open no others.
+  def account_ids_to_filter
+    counted = accounts.pluck(:id)
+    counted if family.accounts.accessible_by(user).where.not(id: counted).exists?
+  end
+
   private
     attr_reader :family, :user
 
@@ -51,8 +57,14 @@ class BooksReadiness
         .excluding_split_parents
     end
 
+    # The transaction list's Uncategorized filter: the legs of a transfer have
+    # nothing to categorize.
     def uncategorized_count
-      period_entries.excluding_pending.uncategorized_transactions.count
+      period_entries.excluding_pending
+        .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
+        .where(transactions: { category_id: nil })
+        .where.not(transactions: { kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS })
+        .count
     end
 
     def pending_count
@@ -63,12 +75,11 @@ class BooksReadiness
       period_entries.excluding_pending.where.not(currency: family.currency).count
     end
 
-    # A pending match leaves both legs as ordinary transactions until it is
-    # confirmed, so the outflow leg's date decides the period, as it does when
-    # the export books a transfer.
+    # A match belongs to the period its outflow leg is dated in, so one that
+    # straddles two periods is counted once.
     def unconfirmed_transfers_count
       accessible_transaction_ids = Transaction
-        .where(id: Entry.where(account_id: accounts.select(:id), entryable_type: "Transaction").select(:entryable_id))
+        .where(id: Entry.where(account_id: accounts.select(:id), entryable_type: "Transaction", excluded: false).select(:entryable_id))
         .select(:id)
 
       Transfer.pending

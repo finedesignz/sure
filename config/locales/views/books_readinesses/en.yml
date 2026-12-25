@@ -11,16 +11,17 @@ en:
       ready_title: Nothing to settle
       ready_message: Every transaction in this period is categorized, posted and in your currency, and no transfer match is waiting.
       review: Review
+      scope_note: Counts leave out excluded transactions and accounts left out of reports. A transaction list can still show excluded rows.
       checks:
         uncategorized:
           title: Uncategorized transactions
-          description: Exports book these to Uncategorized Expense or Uncategorized Income.
+          description: Nobody else can tell what these were for.
         pending:
           title: Pending transactions
-          description: Exports leave these out until the bank posts them.
+          description: The bank has not posted these yet, so they can still change or disappear.
         foreign_currency:
           title: Transactions in another currency
-          description: Exports skip these, because the books are kept in one currency.
+          description: Reports convert these at an exchange rate, so check the converted amounts.
         unconfirmed_transfers:
           title: Unconfirmed transfer matches
-          description: Until confirmed, both sides are exported as ordinary transactions.
+          description: Until you confirm a match, both sides count as ordinary spending and income. The list shows every waiting match, whatever its date.

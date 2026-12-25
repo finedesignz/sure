@@ -27,10 +27,48 @@ class BooksReadinessesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("books_readinesses.show.ready_title")
   end
 
-  test "defaults to this year and ignores an unreadable date" do
-    get books_readiness_url(start_date: "not-a-date")
+  test "defaults to this year and ignores dates it cannot use" do
+    [ "not-a-date", "1" * 200, "-9999-01-01", "99999-01-01", [ "2020-01-01" ], { a: "1" } ].each do |bad|
+      get books_readiness_url(start_date: bad)
+
+      assert_response :success, "start_date=#{bad.inspect}"
+      assert_select "input[name=start_date][value=?]", Date.current.beginning_of_year.iso8601
+    end
+  end
+
+  test "each review link lists the rows its check counts" do
+    left_out = accounts(:credit_card).tap { |account| account.update!(exclude_from_reports: true) }
+    closed = accounts(:other_asset).tap { |account| account.update!(status: "disabled") }
+    pending = { "plaid" => { "pending" => true } }
+    create_transaction(account: accounts(:depository), name: "Counted plain", amount: 5, date: @day)
+    create_transaction(account: closed, name: "Counted closed", amount: 5, date: @day)
+    create_transaction(account: left_out, name: "Not in reports", amount: 5, date: @day)
+    create_transaction(account: accounts(:depository), name: "On hold", amount: 5, date: @day).transaction.update!(extra: pending)
+
+    { uncategorized: [ "Counted plain", "Counted closed" ], pending: [ "On hold" ] }.each do |key, names|
+      get books_readiness_url(start_date: @day - 1, end_date: @day + 1)
+      assert_select "#books_check_#{key}", text: /#{names.size}/
+      get css_select("#books_check_#{key} a").first["href"]
+
+      assert_response :success
+      shown = [ "Counted plain", "Counted closed", "Not in reports", "On hold" ].select { |name| response.body.include?(name) }
+      assert_equal names.sort, shown.sort, key.to_s
+    end
+  end
+
+  test "reports link to the check for the period shown" do
+    get reports_path(period_type: :custom, start_date: "2020-03-01", end_date: "2020-03-31")
 
     assert_response :success
+    assert_select "a[href=?]", books_readiness_path(start_date: "2020-03-01", end_date: "2020-03-31")
+  end
+
+  test "asks a signed-out visitor to sign in" do
+    reset!
+
+    get books_readiness_url
+
+    assert_redirected_to new_session_url
   end
 
   test "an end date before the start date goes back to the default period" do

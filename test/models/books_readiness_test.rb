@@ -76,6 +76,30 @@ class BooksReadinessTest < ActiveSupport::TestCase
     assert_equal 0, BooksReadiness.new(@family, user: users(:family_member), start_date: @day - 1, end_date: @day + 1).checks.find { |c| c.key == :uncategorized }.count
   end
 
+  test "counts a disabled account's history" do
+    closed = @family.accounts.create!(name: "Closed", balance: 0, currency: "USD", accountable: Depository.new, owner: @user, status: "disabled")
+    create_transaction(account: closed, name: "Old", amount: 5, date: @day)
+
+    assert_equal 1, count(:uncategorized)
+  end
+
+  test "does not count a transfer match with an excluded leg" do
+    out = create_transaction(account: @checking, name: "Move", amount: 50, date: @day, excluded: true)
+    inflow = create_transaction(account: @card, name: "Payment", amount: -50, date: @day)
+    Transfer.create!(outflow_transaction: out.entryable, inflow_transaction: inflow.entryable, status: "pending", amount: 50)
+
+    assert_equal 0, count(:unconfirmed_transfers)
+  end
+
+  test "names the accounts to filter by only when the user can open others" do
+    @family.accounts.update_all(exclude_from_reports: false, status: "active")
+    assert_nil readiness.account_ids_to_filter
+
+    @card.update!(exclude_from_reports: true)
+    assert_not_includes readiness.account_ids_to_filter, @card.id
+    assert_includes readiness.account_ids_to_filter, @checking.id
+  end
+
   private
     def readiness(**options)
       BooksReadiness.new(@family, user: @user, start_date: @day - 1, end_date: @day + 1, **options)
