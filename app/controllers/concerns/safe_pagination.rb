@@ -3,13 +3,22 @@
 module SafePagination
   extend ActiveSupport::Concern
 
+  MAX_PAGE = 1_000_000
+
   private
+    # Pagy raises on a page that is not a positive integer, which a hand-edited
+    # URL can send. A page past the last one shows the last.
+    def pagy_get_page(vars, force_integer: true)
+      params[vars[:page_param] || Pagy::DEFAULT[:page_param]].to_s.to_i.clamp(1, MAX_PAGE)
+    end
+
     def safe_per_page(default = 10)
       allowed_values = [ 10, 20, 30, 50, 100 ]
-      default = default.to_i
+      # The default can be a page size remembered from an earlier request.
+      default = default.to_s.to_i
       default = 10 unless allowed_values.include?(default)
 
-      per_page = params[:per_page].to_i
+      per_page = params[:per_page].to_s.to_i
 
       return default if per_page <= 0
 
