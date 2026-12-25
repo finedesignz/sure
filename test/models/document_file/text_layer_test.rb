@@ -39,4 +39,36 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
   test "raises for content that is not a PDF" do
     assert_raises(PDF::Reader::MalformedPDFError) { DocumentFile::TextLayer.pages("not a pdf") }
   end
+
+  test "refuses a small PDF that unpacks to more than the reader allows" do
+    stream = Zlib::Deflate.deflate("q Q " * 60_000_000)
+
+    assert_raises(PDF::Reader::MalformedPDFError) { DocumentFile::TextLayer.pages(pdf(stream)) }
+  end
+
+  test "refuses a PDF whose object table claims billions of entries" do
+    content = pdf(Zlib::Deflate.deflate("q Q ")).sub("xref\n0 5\n", "xref\n0 99999999999\n")
+
+    Timeout.timeout(20) do
+      assert_raises(PDF::Reader::MalformedPDFError) { DocumentFile::TextLayer.pages(content) }
+    end
+  end
+
+  private
+    # A one-page PDF with the given compressed page content.
+    def pdf(stream)
+      objects = [
+        "<</Type/Catalog/Pages 2 0 R>>",
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<<>>>>",
+        "<</Length #{stream.bytesize}/Filter/FlateDecode>>stream\n".b + stream + "\nendstream".b
+      ]
+      out = "%PDF-1.5\n".b
+      offsets = objects.each_with_index.map do |object, index|
+        out.bytesize.tap { out << "#{index + 1} 0 obj\n" << object << "\nendobj\n" }
+      end
+      table = out.bytesize
+      out << "xref\n0 5\n0000000000 65535 f \n" << offsets.map { |offset| format("%010d 00000 n \n", offset) }.join
+      out << "trailer<</Size 5/Root 1 0 R>>\nstartxref\n#{table}\n%%EOF\n"
+    end
 end
