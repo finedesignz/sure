@@ -43,7 +43,8 @@ module QuickbooksItem::Online
     # Guessing it could enter amounts in the wrong currency.
     raise CurrencyUnknown if currency.nil?
 
-    transaction do
+    # Two sign-ins could otherwise each find the company free.
+    family.with_lock do
       earlier = family.quickbooks_items.online.where.not(id: id).lock.find_by(company_key: key)
       raise CompanyMismatch if earlier&.sender && earlier.sender != user
 

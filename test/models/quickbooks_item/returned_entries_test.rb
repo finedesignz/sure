@@ -85,6 +85,19 @@ class QuickbooksItem::ReturnedEntriesTest < ActiveSupport::TestCase
     assert_equal 1, @item.postings.relinked.count
   end
 
+  test "a split said to be different still accounts for one transaction only" do
+    entry = create_settled_transaction(amount: 100)
+    split_settled(entry, 60, 40)
+    send_all
+    entry.reload.destroy!
+    create_settled_transaction(amount: 100)
+    assert_empty send_all
+    @item.outbox.unlink!(@item.postings.relinked.first)
+    2.times { create_settled_transaction(amount: 100) }
+
+    assert_equal 2, send_all.size
+  end
+
   test "keeps the wording of a member who left to themselves" do
     entry = create_settled_transaction(amount: 30, name: "Private")
     send_all

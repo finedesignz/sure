@@ -170,6 +170,18 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert_not posting.reload.handed_over?
   end
 
+  test "hands nothing over that the settings leave out since it was claimed" do
+    posting = outbox.next_postings(limit: 1).sole
+    QuickbooksItem.find(@item.id).update!(start_date: Date.tomorrow)
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+
+    @entry.entryable.update!(category: nil)
+    QuickbooksItem.find(@item.id).update!(start_date: 30.days.ago.to_date, send_uncategorized: true)
+    posting = outbox.next_postings(limit: 1).sole
+    QuickbooksItem.find(@item.id).update!(send_uncategorized: false)
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+  end
+
   test "hands nothing over that was edited since it was claimed" do
     posting = outbox.next_postings(limit: 1).sole
     @entry.update!(amount: 20)
