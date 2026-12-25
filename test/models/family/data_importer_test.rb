@@ -66,6 +66,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     own, match = deposit.split!([ { name: "Own", amount: -300 }, { name: "Match", amount: -200 } ])
     own.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
     match.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employer")
+    bonus = ira.entries.create!(date: Date.new(2026, 3, 4), amount: -900, name: "Bonus", currency: "USD",
+                                entryable: Transaction.new(investment_activity_label: "Contribution"))
+    _, cleared = bonus.split!([ { name: "Kept", amount: -100 }, { name: "Cleared", amount: -800 } ])
+    cleared.entryable.update!(investment_activity_label: "")
 
     Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
 
@@ -73,6 +77,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Contribution", entries["Labeled"].entryable.investment_activity_label
     assert_equal "employee", entries["Own"].entryable.contribution["source"]
     assert_equal "employer", entries["Match"].entryable.contribution["source"]
+    assert_equal "Contribution", entries["Kept"].entryable.investment_activity_label
+    assert_nil entries["Cleared"].entryable.investment_activity_label.presence
   end
 
   test "round trips loan terms through full export" do

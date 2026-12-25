@@ -1118,6 +1118,7 @@ class Family::DataImporter
           tag_ids_provided: row.key?("tag_ids"),
           kind: row["kind"],
           investment_activity_label: activity_label_from(row),
+          investment_activity_label_provided: row.key?("investment_activity_label"),
           extra: row["extra"]
         }
       end
@@ -1140,7 +1141,7 @@ class Family::DataImporter
         transaction.update!(
           merchant_id: row[:merchant_id_provided] ? row[:merchant_id] : transaction.merchant_id,
           kind: row[:kind].presence || transaction.kind,
-          investment_activity_label: row[:investment_activity_label] || transaction.investment_activity_label,
+          investment_activity_label: row[:investment_activity_label_provided] ? row[:investment_activity_label] : transaction.investment_activity_label,
           extra: row[:extra].is_a?(Hash) ? transaction.extra.merge(row[:extra]) : transaction.extra
         )
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
