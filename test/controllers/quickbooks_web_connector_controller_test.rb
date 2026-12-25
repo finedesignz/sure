@@ -106,12 +106,26 @@ class QuickbooksWebConnectorControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "refuses a body that is too large" do
-    stub_const(QuickbooksWebConnectorController, :MAX_BODY_SIZE, 10) do
-      post_soap("serverVersion", envelope("serverVersion"))
-    end
+  test "reads a long body only for a run under way" do
+    long = "x" * 100.kilobytes
 
+    post_soap("authenticate", envelope("authenticate", strUserName: long, strPassword: ""))
     assert_response :content_too_large
+    post_soap("receiveResponseXML", envelope("receiveResponseXML", ticket: SecureRandom.uuid, response: long))
+    assert_response :content_too_large
+
+    ticket = sign_in_web_connector
+    assert_equal "-1", call("receiveResponseXML", ticket: ticket, response: long).text
+    stub_const(QuickbooksWebConnectorController, :MAX_BODY_SIZE, 90.kilobytes) do
+      post_soap("receiveResponseXML", envelope("receiveResponseXML", ticket: ticket, response: long))
+    end
+    assert_response :content_too_large
+  end
+
+  test "reads only the arguments an operation declares" do
+    body = envelope("authenticate", strUserName: "name", strPassword: "password", ticket: "x", extra: "y")
+
+    assert_equal({ "strUserName" => "name", "strPassword" => "password" }, soap.parse(body, action: "#{soap::NAMESPACE}authenticate").arguments)
   end
 
   test "an error inside Sure tells the caller nothing" do
@@ -145,6 +159,17 @@ class QuickbooksWebConnectorControllerTest < ActionDispatch::IntegrationTest
     assert_equal "203.0.113.5", throttle.call(request.call(%("#{soap::NAMESPACE}authenticate")))
     assert_equal "203.0.113.5", throttle.call(request.call("#{soap::NAMESPACE}authenticate"))
     assert_nil throttle.call(request.call(%("#{soap::NAMESPACE}sendRequestXML")))
+  end
+
+  test "all calls are throttled by address, generously" do
+    throttle = Rack::Attack.throttles["quickbooks_web_connector/calls"]
+    request = ->(path) { Rack::Attack::Request.new(Rack::MockRequest.env_for("http://example.com", "REMOTE_ADDR" => "203.0.113.5").merge("PATH_INFO" => path)) }
+
+    [ "/quickbooks/web_connector", "/quickbooks/web_connector/", "//quickbooks//web_connector" ].each do |path|
+      assert_equal "203.0.113.5", throttle.block.call(request.call(path))
+    end
+    assert_nil throttle.block.call(request.call("/quickbooks_items"))
+    assert_operator throttle.limit, :>=, 1000
   end
 
   private

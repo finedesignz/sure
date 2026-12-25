@@ -216,6 +216,14 @@ class Rack::Attack
     request.ip if request.post? && request.get_header("HTTP_SOAPACTION").to_s.match?(%r{/authenticate"*\s*\z})
   end
 
+  # Everything else on that address, answered or not, still parses XML. A run of 100
+  # postings makes some 250 calls within minutes, and an office may run several
+  # companies from one address. Rails takes doubled and trailing slashes for the
+  # same path, so they count too.
+  throttle("quickbooks_web_connector/calls", limit: 1500, period: 5.minutes) do |request|
+    request.ip if ActionDispatch::Journey::Router::Utils.normalize_path(request.path) == "/quickbooks/web_connector"
+  end
+
   # The background jobs console lives under /settings (so its polling GET
   # isn't throttled), but its mutation is destructive and super-admin only —
   # rate limit it independently.

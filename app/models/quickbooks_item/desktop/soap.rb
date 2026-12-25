@@ -16,9 +16,16 @@ module QuickbooksItem::Desktop::Soap
         QuickbooksItem::Desktop::WebService::OPERATIONS.key?(element.name)
       raise Malformed, "SOAPAction does not match the request" unless action.to_s.match?(/\A\s*"?#{Regexp.escape(NAMESPACE + element.name)}"?\s*\z/)
 
-      Call.new(operation: element.name, arguments: element.elements.to_h { |argument| [ argument.name, argument.text ] })
+      parameters = QuickbooksItem::Desktop::WebService::OPERATIONS.fetch(element.name).parameters
+      Call.new(operation: element.name, arguments: parameters.to_h { |name| [ name, element.at_xpath("./intuit:#{name}", intuit: NAMESPACE)&.text ] })
     rescue QuickbooksItem::Desktop::SafeXml::Invalid => error
       raise Malformed, error.message
+    end
+
+    # The ticket of a body that is not all there yet, to decide whether to read on.
+    # Only a hint: the whole body is parsed, and its ticket checked, afterwards.
+    def ticket_in(beginning)
+      beginning.scrub[%r{<(?:[\w.-]+:)?ticket(?:\s[^<>]*)?>\s*([\w-]{1,64})\s*</}, 1]
     end
 
     def response(operation, result)

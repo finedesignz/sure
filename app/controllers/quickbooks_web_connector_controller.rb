@@ -6,15 +6,17 @@ class QuickbooksWebConnectorController < ApplicationController
   skip_before_action :verify_authenticity_token
   skip_authentication
 
+  # QuickBooks' answers can be long, but only a run under way gets any.
   MAX_BODY_SIZE = 5.megabytes
+  MAX_BODY_SIZE_WITHOUT_TICKET = 64.kilobytes
 
   def show
     render formats: :xml, content_type: "text/xml"
   end
 
   def create
-    body = request.body.read(MAX_BODY_SIZE + 1).to_s
-    return render_fault("Client", "Request too large", status: :content_too_large) if body.bytesize > MAX_BODY_SIZE
+    body = read_body
+    return render_fault("Client", "Request too large", status: :content_too_large) unless body
 
     call = QuickbooksItem::Desktop::Soap.parse(body, action: request.headers["SOAPAction"])
     result = QuickbooksItem::Desktop::WebService.new.call(call.operation, call.arguments)
@@ -27,6 +29,16 @@ class QuickbooksWebConnectorController < ApplicationController
   end
 
   private
+    # @return [String, nil] nil when it is too large
+    def read_body
+      body = request.body.read(MAX_BODY_SIZE_WITHOUT_TICKET + 1).to_s
+      return body if body.bytesize <= MAX_BODY_SIZE_WITHOUT_TICKET
+      return unless QuickbooksWebConnectorSession.find_by_ticket(QuickbooksItem::Desktop::Soap.ticket_in(body))
+
+      body << request.body.read(MAX_BODY_SIZE + 1 - body.bytesize).to_s
+      body if body.bytesize <= MAX_BODY_SIZE
+    end
+
     # SOAP 1.1 sends faults with status 500.
     def render_fault(code, message, status: :internal_server_error)
       render body: QuickbooksItem::Desktop::Soap.fault(code, message), content_type: "text/xml", status: status
