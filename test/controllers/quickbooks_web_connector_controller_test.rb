@@ -36,7 +36,7 @@ class QuickbooksWebConnectorControllerTest < ActionDispatch::IntegrationTest
     end
     assert_equal "OK", call("closeConnection", ticket: ticket).text
 
-    assert_equal "Café & bar", quickbooks.transactions.sole.at_xpath(".//Memo").text
+    assert_match(/\ACafé & bar \[Sure \h{20}\]\z/, quickbooks.transactions.sole.at_xpath(".//Memo").text)
     assert @item.postings.sole.sent?
     assert @item.reload.web_connector_seen_at
   end

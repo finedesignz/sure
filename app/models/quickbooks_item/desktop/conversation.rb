@@ -185,18 +185,20 @@ class QuickbooksItem::Desktop::Conversation
     # @return [String, nil] nil when the posting was turned down here
     def request_for(posting)
       # QuickBooks may hold it already, so nothing but its answer may settle it.
-      return transmit(posting, posting.request_body) if posting.handed_over?
+      return repeat(posting) if posting.handed_over?
       return turn_down(posting, "closing_date", problem(:closing_date, date: I18n.l(closing_date, format: :long))) if closing_date && posting.date <= closing_date
 
       account, counter = posting.account_mapping, posting.counter_mapping
       account_request([ account, counter ].reject(&:remote_id)) ||
-        transmit(posting, qbxml.posting(posting, account: account, counter: counter, answered_request_id: item.answered_request_id))
+        transmit(posting, account, counter)
     rescue QuickbooksItem::Desktop::Accounts::Unusable => error
       hold_back(posting, error.mapping, error.message)
     end
 
-    def transmit(posting, body)
-      ask("posting", outbox.attempt!(posting, body))
+    def transmit(posting, account, counter)
+      body = outbox.attempt!(posting, qbxml.posting(posting, account: account, counter: counter, answered_request_id: item.answered_request_id))
+      item.update!(answered_request_id: nil)
+      ask("posting", body, first_time: true)
     rescue ActiveRecord::RecordNotFound
       # The claim was released in the meantime, so the transaction is not ours to send.
       session.update!(posting: nil)
@@ -204,6 +206,31 @@ class QuickbooksItem::Desktop::Conversation
     end
 
     # Goes on with whatever does not need this account.
+    # QuickBooks repeats its answer to a request it remembers, but only the company
+    # file itself tells for sure. So look there first, which counts as an attempt.
+    def repeat(posting)
+      return ask("posting", posting.request_body) if state["absent"] == posting.id
+
+      outbox.attempt!(posting, posting.request_body)
+      ask("lookup", qbxml.posting_query(posting))
+    end
+
+    def receive_lookup(posting, answer)
+      type = qbxml.type_in(posting.request_body)
+      result = answer.result("#{type}Query")
+
+      # Status 1 says that nothing matched.
+      if result.nil? || !result.about?(posting) || !(result.ok? || result.code == "1")
+        postpone(posting, *(result ? [ result.code, result.message ] : answer.message_set_status))
+      elsif (remote_id = result.transaction_id_by_memo(type, qbxml.tag(posting)))
+        session.update!(posting: nil)
+        outbox.confirm!(posting, remote_type: type, remote_id: remote_id)
+      else
+        state["absent"] = posting.id
+        session.save!
+      end
+    end
+
     def hold_back(posting, mapping, message)
       session.update!(posting: nil)
       outbox.hold!(posting, mapping, problem: message)
@@ -224,6 +251,7 @@ class QuickbooksItem::Desktop::Conversation
       type = qbxml.type_in(posting.request_body)
       result = answer.result("#{type}Add")
       return postpone(posting, *answer.message_set_status) if result.nil?
+      return postpone(posting, "unclear_answer", problem(:unexpected_answer)) unless result.about?(posting)
 
       # Repeating an earlier answer, QuickBooks may leave out the transaction.
       if (remote_id = result.transaction_id(type)) || result.ok?
@@ -252,12 +280,15 @@ class QuickbooksItem::Desktop::Conversation
 
     def postpone(posting, code, message)
       message = message.presence || problem(:unclear_answer)
+      session.update!(posting: nil)
       outbox.postpone!(posting, code: code.presence || "unclear_answer", message: message)
       raise Stop.new(message, logged: true)
     end
 
+    # Lets QuickBooks forget the request, but only one that was sent once: an earlier
+    # sending of it could still be under way.
     def answered(posting)
-      item.update!(answered_request_id: posting.request_id)
+      item.update!(answered_request_id: posting.request_id) if state["first_time"]
     end
 
     # --- Accounts ---
@@ -327,6 +358,7 @@ class QuickbooksItem::Desktop::Conversation
       when "currency" then receive_currency(answer)
       when "accounts" then receive_accounts(posting, answer)
       when "add_account" then receive_added_account(posting, answer)
+      when "lookup" then receive_lookup(posting, answer) if posting&.sending?
       when "posting" then receive_posting(posting, answer) if posting&.sending?
       end
     rescue QuickbooksItem::Desktop::SafeXml::Invalid
@@ -337,8 +369,9 @@ class QuickbooksItem::Desktop::Conversation
     def receive_failure(step, posting, code:, message:)
       unreadable = code.downcase.delete_prefix("0x") == UNREADABLE
 
-      if posting&.sending? && step == "posting"
-        return postpone(posting, code, message) unless unreadable
+      if posting&.sending? && step.in?(%w[lookup posting])
+        # On a repeat it says nothing about how the first sending ended.
+        return postpone(posting, code, message) unless unreadable && step == "posting" && state["first_time"]
 
         answered(posting)
         turn_down(posting, code, message)
@@ -352,7 +385,7 @@ class QuickbooksItem::Desktop::Conversation
     def finished_after?(step)
       case step
       when "idle" then true
-      when "posting" then pick_posting.nil?
+      when "lookup", "posting" then session.posting.nil? && pick_posting.nil?
       else false
       end
     end
@@ -362,7 +395,7 @@ class QuickbooksItem::Desktop::Conversation
     end
 
     def ask(step, request, **details)
-      state.merge!("names" => nil, "mapping_id" => nil, **details.stringify_keys)
+      state.merge!("names" => nil, "mapping_id" => nil, "first_time" => nil, **details.stringify_keys)
       session.update!(step: step)
       request
     end

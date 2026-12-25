@@ -116,32 +116,117 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     assert_held_back "Food & Drink"
   end
 
-  test "after a lost answer, repeats the same bytes and posts nothing twice" do
-    create_settled_transaction
+  test "finds a posting whose answer was lost, even after QuickBooks forgot the request" do
+    entry = create_settled_transaction
     ticket, request = reach_posting(@quickbooks)
     @quickbooks.process(request)
+    @quickbooks.forget_message_sets
     close(ticket)
 
     posting = @item.postings.sole
     assert_equal [ "sending", "no_answer", 1 ], [ posting.status, posting.error_code, posting.attempts ]
 
-    create_settled_transaction(name: "Newer", date: 6.days.ago.to_date)
+    create_settled_transaction(name: "Newer", date: entry.date)
     assert_equal "none", authenticate.last, "nothing goes before the unanswered posting"
+
+    travel(10.minutes) { assert_equal 100, run_session(@quickbooks) }
+
+    assert_equal 2, @quickbooks.transactions.size
+    assert_equal [ "sent", "Check", "T1" ], posting.reload.then { |found| [ found.status, found.remote_type, found.remote_id ] }
+    assert_equal 2, @item.postings.sent.count
+  end
+
+  test "repeats the same bytes when QuickBooks does not have the posting" do
+    entry = create_settled_transaction
+    ticket, request = reach_posting(@quickbooks)
+    close(ticket)
 
     travel 10.minutes do
       _, repeated = reach_posting(@quickbooks)
+
       assert_equal request, repeated
-      assert_equal 100, run_after_restart
+      query = @quickbooks.requests.last
+      assert_match "<CheckQueryRq", query
+      assert_includes query, "<FromTxnDate>#{entry.date.iso8601}</FromTxnDate><ToTxnDate>#{entry.date.iso8601}</ToTxnDate>"
+      assert_equal 2, @item.postings.sole.attempts
     end
-    assert_equal 2, @quickbooks.transactions.size
-    assert_equal [ 2, 0 ], [ @item.postings.sent.count, @item.postings.where.not(status: "sent").count ]
+  end
+
+  test "sends nothing again unless QuickBooks says it does not have it" do
+    create_settled_transaction
+    close(reach_posting.first)
+    answers = [
+      result_answer("CheckQuery", code: 3260, message: "Insufficient permission"),
+      result_answer("CheckQuery", code: 1, severity: "Info", request_id: "another"),
+      result_answer("DepositQuery"), "<QBXML>"
+    ]
+
+    answers.each_with_index do |response, index|
+      travel_to((index + 1).days.from_now) do
+        ticket = sign_in_web_connector
+        assert_equal(-1, look_up(ticket, response))
+        assert_equal "", next_request(ticket)
+        close(ticket)
+      end
+    end
+    travel_to 9.days.from_now do
+      ticket = sign_in_web_connector
+      next_request(ticket, host_answer: company_answer)
+      assert_equal(-1, answer(ticket, "", hresult: "0x80040400", message: "Parse error"))
+    end
+
+    assert_equal [ "sending", 6 ], @item.postings.sole.then { |posting| [ posting.status, posting.attempts ] }
+  end
+
+  test "an unreadable repeat says nothing about the first sending" do
+    create_settled_transaction
+    close(reach_posting.first)
+
+    travel 10.minutes do
+      ticket, = reach_posting
+      assert_equal(-1, answer(ticket, "", hresult: "0x80040400", message: "Parse error"))
+      assert @item.postings.sole.sending?
+    end
+  end
+
+  test "an answer about another posting settles nothing" do
+    create_settled_transaction
+    late = [
+      result_answer("CheckAdd", request_id: "another", content: "<CheckRet><TxnID>9</TxnID></CheckRet>"),
+      result_answer("CheckAdd", code: 3171, message: "Closed", request_id: "another"),
+      result_answer("CheckAdd").sub(/requestID="\h+"/, ""),
+      result_answer("CheckAdd").sub("<QBXMLMsgsRs", '<QBXMLMsgsRs newMessageSetID="another"')
+    ]
+
+    late.each_with_index do |response, index|
+      response = response.gsub("0" * 20) { @item.postings.sole.request_id }
+      travel_to((index + 1).days.from_now) do
+        ticket, = reach_posting
+        assert_equal(-1, answer(ticket, response))
+        assert @item.postings.sole.sending?
+        close(ticket)
+      end
+    end
+  end
+
+  test "lets QuickBooks forget only what was sent once" do
+    3.times { |index| create_settled_transaction(name: "Transaction #{index}", date: (9 - index).days.ago.to_date) }
+    ticket, first = reach_posting(@quickbooks)
+    close(ticket)
+
+    travel(10.minutes) { run_session(@quickbooks) }
+
+    sent = @quickbooks.requests.grep(/newMessageSetID/)
+    assert_equal first, sent.first
+    assert_no_match(/oldMessageSetID/, sent.second)
+    assert_includes sent.third, %(oldMessageSetID="#{sent.second[/newMessageSetID="(\h+)"/, 1]}")
   end
 
   test "a repeated answer without the transaction still confirms it" do
     create_settled_transaction
     ticket, = reach_posting
 
-    assert_equal 100, answer(ticket, file_fixture("quickbooks/check_replayed.xml").read)
+    assert_equal 100, answer(ticket, posting_answer("check_replayed"))
 
     posting = @item.postings.sole
     assert_equal [ "sent", "Check", nil ], [ posting.status, posting.remote_type, posting.remote_id ]
@@ -151,7 +236,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     create_settled_transaction
     ticket, = reach_posting
 
-    answer(ticket, file_fixture("quickbooks/check_added.xml").read)
+    answer(ticket, posting_answer("check_added"))
 
     assert_equal "1A2B-1071531489", @item.postings.sole.remote_id
   end
@@ -194,17 +279,17 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
   test "an unclear answer never counts as a refusal" do
     create_settled_transaction
     unclear = {
-      file_fixture("quickbooks/checksum_differs.xml").read => "9001",
-      result_answer("CheckAdd", code: 3231, message: "The request has not been processed") => "3231",
-      result_answer("CheckAdd", code: 1000, message: "Internal error") => "1000",
-      result_answer("DepositAdd") => "unclear_answer",
-      "<QBXML>" => "unclear_answer"
+      -> { posting_answer("checksum_differs") } => "9001",
+      -> { result_answer("CheckAdd", code: 3231, message: "The request has not been processed") } => "3231",
+      -> { result_answer("CheckAdd", code: 1000, message: "Internal error") } => "1000",
+      -> { result_answer("DepositAdd") } => "unclear_answer",
+      -> { "<QBXML>" } => "unclear_answer"
     }
 
     unclear.each_with_index do |(response, code), index|
       travel_to((index + 1).days.from_now) do
         ticket, = reach_posting
-        assert_equal(-1, answer(ticket, response))
+        assert_equal(-1, answer(ticket, response.call))
         assert_equal [ "sending", code ], @item.postings.sole.then { |posting| [ posting.status, posting.error_code ] }
         close(ticket)
       end
@@ -387,7 +472,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     old_ticket, = reach_posting
     assert_equal "none", authenticate.last
 
-    assert_equal(-1, answer(old_ticket, file_fixture("quickbooks/check_added.xml").read))
+    assert_equal(-1, answer(old_ticket, posting_answer("check_added")))
     assert_equal "", next_request(old_ticket)
     assert @item.postings.sole.sending?
   end
@@ -415,7 +500,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     create_settled_transaction
     ticket = sign_in_web_connector
 
-    assert_equal(-1, answer(ticket, file_fixture("quickbooks/check_added.xml").read))
+    assert_equal(-1, answer(ticket, posting_answer("check_added")))
     assert_empty @item.postings
   end
 
@@ -435,9 +520,4 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
       assert_equal 1, @item.reload.planner.waiting[:account_problem]
     end
 
-    # Carries on after reach_posting left a session open.
-    def run_after_restart
-      travel 1.hour
-      run_session(@quickbooks)
-    end
 end

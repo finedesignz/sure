@@ -54,8 +54,18 @@ module QuickbooksDesktopTestHelper
     xml
   end
 
-  def result_answer(request, code: 0, severity: code.zero? ? "Info" : "Error", message: "Status OK", content: "")
-    %(<?xml version="1.0" ?><QBXML><QBXMLMsgsRs><#{request}Rs statusCode="#{code}" statusSeverity="#{severity}" ) +
+  # The recorded answer, made out to the posting under way.
+  def posting_answer(name)
+    file_fixture("quickbooks/#{name}.xml").read.gsub("REQUEST", request_id_under_way)
+  end
+
+  def request_id_under_way
+    (@item.reload.web_connector_session&.posting || @item.postings.recent.first)&.request_id || "0" * 20
+  end
+
+  def result_answer(request, code: 0, severity: code.zero? ? "Info" : "Error", message: "Status OK", content: "", request_id: nil)
+    request_id ||= request_id_under_way if request.match?(/\A(Check|Deposit)/)
+    %(<?xml version="1.0" ?><QBXML><QBXMLMsgsRs><#{request}Rs #{%(requestID="#{request_id}") if request_id} statusCode="#{code}" statusSeverity="#{severity}" ) +
       %(statusMessage="#{message}">#{content}</#{request}Rs></QBXMLMsgsRs></QBXML>)
   end
 
@@ -75,14 +85,20 @@ module QuickbooksDesktopTestHelper
       @answers = {}
     end
 
+    # QuickBooks keeps only so many of them.
+    def forget_message_sets
+      @answers.clear
+    end
+
     def process(request)
       requests << request
       message_set = Nokogiri::XML(request) { |config| config.strict }.at_xpath("/QBXML/QBXMLMsgsRq")
       id = message_set["newMessageSetID"]
+      @answers.delete(message_set["oldMessageSetID"])
       return @answers.fetch(id).gsub(/<(\w+)Ret>.*<\/\1Ret>/m, "") if @answers.key?(id)
 
       content = message_set.elements.map { |element| respond(element) }.join
-      answer = %(<?xml version="1.0" ?><QBXML><QBXMLMsgsRs messageSetStatusCode="0">#{content}</QBXMLMsgsRs></QBXML>)
+      answer = %(<?xml version="1.0" ?><QBXML><QBXMLMsgsRs#{%( newMessageSetID="#{id}") if id} messageSetStatusCode="0">#{content}</QBXMLMsgsRs></QBXML>)
       @answers[id] = answer if id
       answer
     end
@@ -95,7 +111,9 @@ module QuickbooksDesktopTestHelper
         when "AccountAddRq" then add_account(element)
         when /\A(\w+)AddRq\z/
           transactions << element
-          result("#{$1}Add", "<#{$1}Ret><TxnID>T#{transactions.size}</TxnID></#{$1}Ret>")
+          result("#{$1}Add", "<#{$1}Ret><TxnID>T#{transactions.size}</TxnID></#{$1}Ret>", id: element["requestID"])
+        when /\A(\w+)QueryRq\z/
+          find_transactions($1, element)
         end
       end
 
@@ -116,8 +134,15 @@ module QuickbooksDesktopTestHelper
         "<AccountRet><ListID>ID-#{name}</ListID><FullName>#{name}</FullName><IsActive>true</IsActive><AccountType>#{type}</AccountType></AccountRet>"
       end
 
-      def result(request, content, code: 0, severity: "Info")
-        %(<#{request}Rs statusCode="#{code}" statusSeverity="#{severity}" statusMessage="Status">#{content}</#{request}Rs>)
+      def find_transactions(type, query)
+        date = query.at_xpath("./TxnDateRangeFilter/FromTxnDate").text
+        found = transactions.each_with_index.select { |element, _| element.name == "#{type}AddRq" && element.at_xpath(".//TxnDate").text == date }
+        records = found.map { |element, index| "<#{type}Ret><TxnID>T#{index + 1}</TxnID>#{element.at_xpath(".//Memo").to_xml}</#{type}Ret>" }
+        result("#{type}Query", records.join, code: records.any? ? 0 : 1, id: query["requestID"])
+      end
+
+      def result(request, content, code: 0, severity: "Info", id: nil)
+        %(<#{request}Rs #{%(requestID="#{id}") if id} statusCode="#{code}" statusSeverity="#{severity}" statusMessage="Status">#{content}</#{request}Rs>)
       end
   end
 
@@ -135,6 +160,12 @@ module QuickbooksDesktopTestHelper
     end
     close(ticket)
     progress
+  end
+
+  # Goes through the look for a posting that was sent before.
+  def look_up(ticket, response)
+    assert_match "QueryRq requestID", next_request(ticket, host_answer: company_answer)
+    answer(ticket, response)
   end
 
   # Takes a session up to the request for the first posting.

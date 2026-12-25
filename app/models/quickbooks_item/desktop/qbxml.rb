@@ -53,15 +53,38 @@ module QuickbooksItem::Desktop::Qbxml
       ids = { newMessageSetID: posting.request_id, oldMessageSetID: answered_request_id }.compact
 
       message_set(**ids) do |xml|
-        xml.public_send(:"#{type}AddRq") do
+        xml.public_send(:"#{type}AddRq", requestID: posting.request_id) do
           xml.public_send(:"#{type}Add") { write_transaction(xml, type, posting, account.remote_id, counter.remote_id) }
+        end
+      end
+    end
+
+    # Every transaction of a posting's kind on its day, to look for its #tag.
+    # Not narrowed to the account: a filter that leaves out too much would have the
+    # posting sent again.
+    def posting_query(posting)
+      type = type_in(posting.request_body)
+      message_set do |xml|
+        xml.public_send(:"#{type}QueryRq", requestID: posting.request_id) do
+          xml.TxnDateRangeFilter do
+            xml.FromTxnDate posting.date.iso8601
+            xml.ToTxnDate posting.date.iso8601
+          end
+          # A journal entry has its memos on its lines only.
+          xml.IncludeLineItems true if type == "JournalEntry"
         end
       end
     end
 
     # The transaction type a request asks QuickBooks to add.
     def type_in(request)
-      request[/<(\w+)AddRq>/, 1]
+      request[/<(\w+)AddRq\b/, 1]
+    end
+
+    # Ends every memo, so a posting can be found in QuickBooks even after it has
+    # forgotten the message set.
+    def tag(posting)
+      "[Sure #{posting.request_id}]"
     end
 
     # QuickBooks Desktop stores neither control characters nor ones beyond the
@@ -147,7 +170,8 @@ module QuickbooksItem::Desktop::Qbxml
       # The payee goes in the memo: as a payee, QuickBooks accepts only names that
       # are already on its lists.
       def memo_for(posting)
-        [ posting.payee, posting.memo ].map { |part| text(part) }.compact_blank.uniq(&:downcase).join(" - ").first(MEMO_LIMIT)
+        [ posting.payee, posting.memo ].map { |part| text(part) }.compact_blank.uniq(&:downcase).join(" - ")
+          .then { |memo| [ memo.first(MEMO_LIMIT - tag(posting).length - 1).rstrip, tag(posting) ].compact_blank.join(" ") }
       end
   end
 end

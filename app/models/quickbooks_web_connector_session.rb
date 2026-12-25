@@ -4,8 +4,9 @@ class QuickbooksWebConnectorSession < ApplicationRecord
   # Between two calls. QuickBooks can take minutes over one request.
   LIFETIME = 30.minutes
   # What the Web Connector was asked last: about the company, its currency or its
-  # accounts, to add an account, to store a posting, or nothing in particular.
-  STEPS = %w[company currency accounts add_account posting idle].freeze
+  # accounts, to add an account, whether a posting is there already, to store one, or
+  # nothing in particular.
+  STEPS = %w[company currency accounts add_account lookup posting idle].freeze
 
   belongs_to :quickbooks_item
   belongs_to :posting, class_name: "QuickbooksPosting", optional: true
@@ -37,7 +38,7 @@ class QuickbooksWebConnectorSession < ApplicationRecord
   # left to be repeated. One that never left goes back to the planner.
   def finish!
     with_lock do
-      if step == "posting" && posting&.sending?
+      if step.in?(%w[lookup posting]) && posting&.sending?
         quickbooks_item.outbox.postpone!(posting, code: "no_answer", message: I18n.t("quickbooks_desktop.problems.no_answer"))
       end
       quickbooks_item.outbox.release_unsent!

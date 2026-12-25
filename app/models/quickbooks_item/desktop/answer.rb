@@ -1,7 +1,7 @@
 # QuickBooks' qbXML answer to one message set.
 class QuickbooksItem::Desktop::Answer
   # What QuickBooks says about one request.
-  Result = Data.define(:code, :severity, :message, :node) do
+  Result = Data.define(:code, :severity, :message, :node, :request_id, :message_set_id) do
     def ok?
       code == "0"
     end
@@ -19,6 +19,15 @@ class QuickbooksItem::Desktop::Answer
       refused? && code.in?(%w[3175 3176 3260 3261 3263])
     end
 
+    # Whether this is about the posting asked about, not a late or mixed-up answer.
+    # QuickBooks repeats the requestID. Should a repeated answer lack it, the message
+    # set still names the posting, because each posting is sent in one of its own.
+    # With neither, nothing says which posting it is about.
+    def about?(posting)
+      ids = [ request_id, message_set_id ].compact_blank
+      ids.any? && ids.all?(posting.request_id)
+    end
+
     def reference_missing?
       code.in?(%w[3120 3130 3140])
     end
@@ -29,6 +38,12 @@ class QuickbooksItem::Desktop::Answer
 
     def transaction_id(type)
       records(type).first&.at_xpath("./TxnID")&.text.presence
+    end
+
+    # @return [String, nil] the id of the transaction with this in a memo
+    def transaction_id_by_memo(type, tag)
+      record = records(type).find { |candidate| candidate.xpath(".//Memo").any? { |memo| memo.text.include?(tag) } }
+      record&.at_xpath("./TxnID")&.text.presence
     end
   end
 
@@ -44,7 +59,8 @@ class QuickbooksItem::Desktop::Answer
     node = @document.at_xpath("/QBXML/QBXMLMsgsRs/#{request}Rs")
     return unless node
 
-    Result.new(code: node["statusCode"].to_s, severity: node["statusSeverity"].to_s, message: node["statusMessage"].to_s, node: node)
+    Result.new(code: node["statusCode"].to_s, severity: node["statusSeverity"].to_s, message: node["statusMessage"].to_s, node: node,
+               request_id: node["requestID"], message_set_id: node.parent["newMessageSetID"])
   end
 
   # Why QuickBooks did not get to the requests at all.

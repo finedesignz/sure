@@ -1,7 +1,7 @@
 <?xml version="1.0" ?>
 <QBXML>
 <QBXMLMsgsRs newMessageSetID="REQUEST" messageSetStatusCode="0">
-<CheckAddRs statusCode="0" statusSeverity="Info" statusMessage="Status OK">
+<CheckAddRs requestID="REQUEST" statusCode="0" statusSeverity="Info" statusMessage="Status OK">
 <CheckRet>
 <TxnID>1A2B-1071531489</TxnID>
 <TimeCreated>2026-12-20T10:18:09-08:00</TimeCreated>
@@ -14,7 +14,7 @@
 </AccountRef>
 <TxnDate>2026-12-15</TxnDate>
 <Amount>12.34</Amount>
-<Memo>Office chairs</Memo>
+<Memo>Office chairs [Sure REQUEST]</Memo>
 </CheckRet>
 </CheckAddRs>
 </QBXMLMsgsRs>
