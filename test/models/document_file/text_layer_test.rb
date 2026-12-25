@@ -54,10 +54,12 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
     end
   end
 
-  test "returns raised and lowered letters and signs as plain characters, and digits as drawn" do
+  test "returns raised and lowered text as plain characters and leaves marks and cents" do
     {
       "1st April 2026" => [ [ 12, 0, "1" ], [ 7, 5, "st" ], [ 12, 0, " April 2026" ] ],
-      "Period ₀₁-₀₄-₂₀₂₆" => [ [ 14, 0, "Period " ], [ 8, -2, "01-04-2026" ] ],
+      "Period 01-04-2026" => [ [ 14, 0, "Period " ], [ 8, -2, "01-04-2026" ] ],
+      "Period 1 avril 2026" => [ [ 14, 0, "Period " ], [ 8, -2, "1 avril 2026" ] ],
+      "Opening balance¹ on 1 April 2026²" => [ [ 12, 0, "Opening balance" ], [ 7, 5, "1" ], [ 12, 0, " on 1 April 2026" ], [ 7, 5, "2" ] ],
       "1,234.56¹²" => [ [ 12, 0, "1,234.56" ], [ 7, 5, "12" ] ],
       "¹1,234.56" => [ [ 7, 5, "1" ], [ 12, 0, "1,234.56" ] ],
       "-1,234.56" => [ [ 7, 5, "-" ], [ 12, 0, "1,234.56" ] ],
