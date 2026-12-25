@@ -32,6 +32,7 @@ back what is likely to change, because a sent transaction can't be taken back:
 | Currency | Never sent: it is not in the company's home currency |
 | Split | Never sent: QuickBooks already holds this money under a different split |
 | Transfer changed | Never sent: its other leg was edited since it was sent, or sent as part of a different transfer |
+| Transfer unconfirmed | QuickBooks confirms the other leg, which may still be refused |
 | Transfer refused | QuickBooks took the other leg after all: it was refused, so there is nothing to cancel out |
 | Sent elsewhere | Never sent: it, or the other leg of its transfer, looks like one another connection sent to this company |
 | Account problem | QuickBooks can use the account it posts to. Checked again after a day, after a rename, or when the member presses Sync |
@@ -44,7 +45,9 @@ under "Changed after sending" for the member to correct in QuickBooks.
 
 [`QuickbooksItem::ChartOfAccounts`](../../app/models/quickbooks_item/chart_of_accounts.rb)
 gives every account and category a QuickBooks account name once and stores it as
-a `QuickbooksMapping`, so a rename in Sure doesn't start a second account. The
+a `QuickbooksMapping`, so a rename in Sure doesn't start a second account. A category
+is an income account if nothing was ever spent in it, else an expense account, and
+stays one: refunds and later spending post to the same account. The
 member can point a mapping at an account QuickBooks already has.
 
 ## Nothing is posted twice

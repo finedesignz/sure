@@ -114,6 +114,8 @@ class QuickbooksItem::Planner
       other = (outflow ? transfer.inflow_transaction : transfer.outflow_transaction)&.entry
       return :split_changed if other && split_changed?(other)
       return :transfer_sent_elsewhere if other && sent_elsewhere?(other)
+      # Sure matches only equal amounts, so one side was edited since.
+      return :transfer_changed if other && other.currency == entry.currency && amount_of(other) != amount_of(entry)
       return classify_second_leg(entry, other, claims[other.id]) if other && claims.key?(other.id)
       return draft(entry, QuickbooksMapping::TRANSFER_CLEARING, transfer_leg: true) unless sent_together?(entry, other)
       return :settling if settling?(other) || other.entryable.pending? || other.date > Date.current
@@ -127,6 +129,7 @@ class QuickbooksItem::Planner
     def classify_second_leg(entry, other, claim)
       # QuickBooks holds nothing to cancel out.
       return :transfer_refused if claim.status == "rejected"
+      return :transfer_unconfirmed if claim.status == "sending"
       return :transfer_changed if claim.kind == "transfer" || !chart.known?(claim.counter_key)
       return :transfer_changed if claim.amount != other.amount || claim.account_id != other.account_id
 
@@ -149,8 +152,7 @@ class QuickbooksItem::Planner
         enabled_account_ids.include?(other.account_id) &&
         !other.excluded? &&
         other.date >= item.start_date &&
-        other.currency == entry.currency &&
-        amount_of(other) == amount_of(entry)
+        other.currency == entry.currency
     end
 
     def one_sided_transfer?(transaction)
