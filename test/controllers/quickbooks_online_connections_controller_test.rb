@@ -8,7 +8,7 @@ class QuickbooksOnlineConnectionsControllerTest < ActionDispatch::IntegrationTes
     @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => true))
     Provider::QuickbooksOnline.any_instance.stubs(
       exchange_code: { access_token: "a", refresh_token: "r", expires_in: 3600 },
-      company_info: { "CompanyName" => "Fresh Books" }, preferences: {}
+      company_info: { "CompanyName" => "Fresh Books" }, preferences: { "CurrencyPrefs" => { "HomeCurrency" => { "value" => "CAD" } } }
     )
   end
 
@@ -31,6 +31,9 @@ class QuickbooksOnlineConnectionsControllerTest < ActionDispatch::IntegrationTes
     item = QuickbooksItem.find_by!(company_key: "sandbox:77")
     assert_redirected_to quickbooks_item_path(item)
     assert_not item.sending?
+    assert_equal "CAD", item.currency
+    get quickbooks_items_url
+    assert_select "a[href=?]", quickbooks_item_path(item)
     get quickbooks_item_url(item)
     assert_response :success
   end
@@ -61,6 +64,15 @@ class QuickbooksOnlineConnectionsControllerTest < ActionDispatch::IntegrationTes
     assert_redirected_to quickbooks_items_path
     assert_empty QuickbooksItem.connected
     assert_empty QuickbooksItem.listed
+  end
+
+  test "connects no company whose currency is unknown" do
+    Provider::QuickbooksOnline.any_instance.stubs(preferences: {})
+
+    get callback_quickbooks_online_connections_url(code: "c", realmId: "77", state: start_connecting)
+
+    assert_equal I18n.t("quickbooks_online_connections.callback.currency_unknown"), flash[:alert]
+    assert_empty QuickbooksItem.connected
   end
 
   test "reports a failure at Intuit" do

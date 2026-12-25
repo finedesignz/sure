@@ -8,6 +8,9 @@ module QuickbooksItem::Online
   # The authorized company is not the one this connection belongs to.
   class CompanyMismatch < StandardError; end
 
+  # Intuit didn't say what the company's home currency is.
+  class CurrencyUnknown < StandardError; end
+
   included do
     with_options if: :online? do
       validates :client_id, presence: true
@@ -36,7 +39,9 @@ module QuickbooksItem::Online
 
     tokens = online_provider.exchange_code(code: code, redirect_uri: redirect_uri)
     company = online_provider.company_info(tokens[:access_token], realm_id)
-    preferences = online_provider.preferences(tokens[:access_token], realm_id)
+    currency = online_provider.preferences(tokens[:access_token], realm_id).dig("CurrencyPrefs", "HomeCurrency", "value").presence
+    # Guessing it could enter amounts in the wrong currency.
+    raise CurrencyUnknown if currency.nil?
 
     transaction do
       earlier = family.quickbooks_items.online.where.not(id: id).lock.find_by(company_key: key)
@@ -47,7 +52,7 @@ module QuickbooksItem::Online
       connection.update!(
         client_id: client_id, client_secret: client_secret, company_key: key,
         name: company["CompanyName"].presence || connection.name,
-        home_currency: preferences.dig("CurrencyPrefs", "HomeCurrency", "value"),
+        home_currency: currency,
         connected_at: Time.current, status: :good, **token_attributes(tokens)
       )
       connection.log!("connected")
