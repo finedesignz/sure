@@ -217,7 +217,7 @@ class AccountsController < ApplicationController
   # The chart's range and view stay: clearing an activity date a chart drag
   # set must not also reset the chart.
   def clear_filter
-    redirect_to account_path(@account, q: without_cleared_filter(activity_search_params.to_h), tab: "activity", page: params[:page], per_page: params[:per_page],
+    redirect_to account_path(@account, q: without_cleared_filter(activity_search_params.to_h), tab: "activity", **carried_page_params,
                                        start_date: params[:start_date], end_date: params[:end_date],
                                        chart_view: params[:chart_view])
   end

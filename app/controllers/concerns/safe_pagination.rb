@@ -5,7 +5,17 @@ module SafePagination
 
   MAX_PAGE = 1_000_000
 
+  included do
+    helper_method :carried_page_params if respond_to?(:helper_method)
+  end
+
   private
+    # The page parameters safe to put in a link, a redirect or the session. A
+    # hand-edited hash cannot go in a URL, and a NUL byte cannot be stored.
+    def carried_page_params
+      { page: params[:page], per_page: params[:per_page] }.transform_values { |value| value.to_s[/\A\d{1,7}\z/] }
+    end
+
     # Pagy raises on a page that is not a positive integer, which a hand-edited
     # URL can send. A page past the last one shows the last.
     def pagy_get_page(vars, force_integer: true)
