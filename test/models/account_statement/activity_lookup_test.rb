@@ -46,6 +46,17 @@ class AccountStatement::ActivityLookupTest < ActiveSupport::TestCase
     assert_equal 0, movement(statement_for(@account))
   end
 
+  test "a statement in another currency than the account's is unavailable when the period is empty" do
+    assert_nil movement(statement_for(@account, currency: "EUR"))
+  end
+
+  test "a period that has not started yet is unavailable, not zero" do
+    tomorrow = Date.current + 1
+    create_transaction(account: @account, date: tomorrow, amount: 40)
+
+    assert_nil movement(statement_for(@account, period_start_on: tomorrow, period_end_on: tomorrow + 30))
+  end
+
   test "valuations do not count as movement" do
     create_valuation(account: @account, date: @start + 5, amount: 9_999)
     create_transaction(account: @account, date: @start + 6, amount: 25)

@@ -17,13 +17,17 @@ class AccountStatement::ActivityLookup
 
   # The signed movement from start_date through end_date, or nil when it cannot
   # be stated: a non-cash account, a range outside the statements this lookup
-  # was built for, or entries in a currency other than `currency`.
+  # was built for, one that has not started yet, or entries in a currency other
+  # than `currency`. No entries at all is a movement of zero, except on a
+  # statement in another currency than the account's, which nothing ties to it.
   def movement(start_date, end_date, currency)
     return unless account.balance_type == :cash && start_date.present? && end_date.present?
     return unless window&.cover?(start_date) && window.cover?(end_date)
+    return if start_date > Date.current
 
     in_range = sums_by_date_and_currency.select { |(date, _), _| date.between?(start_date, end_date) }
     return if in_range.keys.any? { |(_, entry_currency)| entry_currency != currency }
+    return if in_range.empty? && currency != account.currency
 
     total = in_range.values.sum(0.to_d)
     account.asset? ? -total : total
