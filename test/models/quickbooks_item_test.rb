@@ -32,7 +32,7 @@ class QuickbooksItemTest < ActiveSupport::TestCase
     courier.expects(:deliver).once
     @item.stubs(:courier).returns(courier)
 
-    assert_enqueued_with(job: QuickbooksFollowUpSyncJob, args: [ @item ]) do
+    assert_enqueued_jobs(1, only: QuickbooksFollowUpSyncJob) do
       QuickbooksItem::Syncer.new(@item).perform_sync(nil)
     end
   end
@@ -47,12 +47,24 @@ class QuickbooksItemTest < ActiveSupport::TestCase
     assert @item.mappings.exists?(key: QuickbooksMapping.key_for(categories(:food_and_drink)))
   end
 
-  test "a failed sync is logged and still fails" do
+  test "only the latest follow-up syncs" do
+    freeze_time
+    QuickbooksFollowUpSyncJob.schedule(@item, at: 5.minutes.from_now)
+    QuickbooksFollowUpSyncJob.schedule(@item, at: 10.minutes.from_now)
+
+    @item.expects(:sync_later).once
+    QuickbooksFollowUpSyncJob.new.perform(@item, 5.minutes.from_now.to_i)
+    QuickbooksFollowUpSyncJob.new.perform(@item, 10.minutes.from_now.to_i)
+  end
+
+  test "a failed sync is logged, tried again later and still fails" do
     courier = mock
     courier.expects(:deliver).raises(IOError, "unreachable")
     @item.stubs(:courier).returns(courier)
 
-    assert_raises(IOError) { QuickbooksItem::Syncer.new(@item).perform_sync(nil) }
+    assert_enqueued_jobs(1, only: QuickbooksFollowUpSyncJob) do
+      assert_raises(IOError) { QuickbooksItem::Syncer.new(@item).perform_sync(nil) }
+    end
 
     assert_equal [ "sync_failed", "unreachable" ], @item.logs.recent.first.then { |log| [ log.event, log.message ] }
   end

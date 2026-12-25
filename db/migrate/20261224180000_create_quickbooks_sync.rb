@@ -14,6 +14,7 @@ class CreateQuickbooksSync < ActiveRecord::Migration[8.1]
       t.boolean :sending_enabled, null: false, default: false
       t.boolean :send_uncategorized, null: false, default: false
       t.datetime :connected_at
+      t.datetime :follow_up_at, precision: 0
       t.timestamps
 
       t.index [ :family_id, :edition, :company_key ], unique: true, name: "index_quickbooks_items_on_company"

@@ -2145,83 +2145,84 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_180000) do
   end
 
   create_table "quickbooks_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.uuid "family_id", null: false
-    t.uuid "user_id"
-    t.string "edition", null: false
-    t.string "name", null: false
     t.string "company_key"
-    t.string "home_currency"
-    t.string "status", default: "good", null: false
-    t.date "start_date", null: false
-    t.boolean "sending_enabled", default: false, null: false
-    t.boolean "send_uncategorized", default: false, null: false
     t.datetime "connected_at"
     t.datetime "created_at", null: false
+    t.string "edition", null: false
+    t.uuid "family_id", null: false
+    t.datetime "follow_up_at", precision: 0
+    t.string "home_currency"
+    t.string "name", null: false
+    t.boolean "send_uncategorized", default: false, null: false
+    t.boolean "sending_enabled", default: false, null: false
+    t.date "start_date", null: false
+    t.string "status", default: "good", null: false
     t.datetime "updated_at", null: false
+    t.uuid "user_id"
     t.index ["family_id", "edition", "company_key"], name: "index_quickbooks_items_on_company", unique: true
     t.index ["family_id"], name: "index_quickbooks_items_on_family_id"
     t.index ["user_id"], name: "index_quickbooks_items_on_user_id"
   end
 
   create_table "quickbooks_logs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.uuid "quickbooks_item_id", null: false
-    t.uuid "quickbooks_posting_id"
+    t.string "code"
+    t.datetime "created_at", null: false
+    t.jsonb "details", default: {}, null: false
     t.string "event", null: false
     t.string "level", default: "info", null: false
-    t.string "code"
     t.text "message"
-    t.jsonb "details", default: {}, null: false
-    t.datetime "created_at", null: false
+    t.uuid "quickbooks_item_id", null: false
+    t.uuid "quickbooks_posting_id"
     t.index ["quickbooks_item_id", "created_at"], name: "index_quickbooks_logs_on_quickbooks_item_id_and_created_at"
     t.index ["quickbooks_posting_id"], name: "index_quickbooks_logs_on_quickbooks_posting_id"
   end
 
   create_table "quickbooks_mappings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.uuid "quickbooks_item_id", null: false
+    t.datetime "created_at", null: false
+    t.boolean "enabled", default: true, null: false
     t.string "key", null: false
     t.string "kind", null: false
-    t.string "remote_name", null: false
+    t.uuid "quickbooks_item_id", null: false
     t.string "remote_id"
-    t.boolean "enabled", default: true, null: false
-    t.datetime "created_at", null: false
+    t.string "remote_name", null: false
     t.datetime "updated_at", null: false
     t.index ["quickbooks_item_id", "key"], name: "index_quickbooks_mappings_on_quickbooks_item_id_and_key", unique: true
   end
 
   create_table "quickbooks_posting_entries", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.decimal "amount", precision: 19, scale: 4, null: false
+    t.uuid "category_id"
+    t.datetime "created_at", null: false
+    t.date "date", null: false
+    t.uuid "entry_id", null: false
     t.uuid "quickbooks_item_id", null: false
     t.uuid "quickbooks_posting_id", null: false
-    t.uuid "entry_id", null: false
     t.uuid "root_entry_id", null: false
-    t.uuid "account_id", null: false
-    t.uuid "category_id"
-    t.date "date", null: false
-    t.decimal "amount", precision: 19, scale: 4, null: false
-    t.datetime "created_at", null: false
     t.index ["quickbooks_item_id", "entry_id"], name: "index_quickbooks_posting_entries_on_item_and_entry", unique: true
     t.index ["quickbooks_item_id", "root_entry_id"], name: "index_quickbooks_posting_entries_on_item_and_root"
     t.index ["quickbooks_posting_id"], name: "index_quickbooks_posting_entries_on_quickbooks_posting_id"
   end
 
   create_table "quickbooks_postings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.uuid "quickbooks_item_id", null: false
-    t.string "kind", null: false
-    t.string "status", default: "sending", null: false
-    t.date "date", null: false
     t.decimal "amount", precision: 19, scale: 4, null: false
-    t.string "currency", null: false
-    t.jsonb "document", default: {}, null: false
-    t.string "request_id", null: false
-    t.text "request_body"
     t.integer "attempts", default: 0, null: false
-    t.datetime "last_attempt_at"
-    t.datetime "next_attempt_at"
+    t.datetime "created_at", null: false
+    t.string "currency", null: false
+    t.date "date", null: false
+    t.jsonb "document", default: {}, null: false
     t.string "error_code"
     t.text "error_message"
-    t.string "remote_type"
+    t.string "kind", null: false
+    t.datetime "last_attempt_at"
+    t.datetime "next_attempt_at"
+    t.uuid "quickbooks_item_id", null: false
     t.string "remote_id"
+    t.string "remote_type"
+    t.text "request_body"
+    t.string "request_id", null: false
     t.datetime "sent_at"
-    t.datetime "created_at", null: false
+    t.string "status", default: "sending", null: false
     t.datetime "updated_at", null: false
     t.index ["quickbooks_item_id", "status", "created_at"], name: "idx_on_quickbooks_item_id_status_created_at_98e53616d0"
     t.index ["request_id"], name: "index_quickbooks_postings_on_request_id", unique: true

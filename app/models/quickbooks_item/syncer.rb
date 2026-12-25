@@ -1,4 +1,6 @@
 class QuickbooksItem::Syncer
+  RETRY_FAILED_SYNC_AFTER = 1.hour
+
   def initialize(quickbooks_item)
     @quickbooks_item = quickbooks_item
   end
@@ -10,9 +12,10 @@ class QuickbooksItem::Syncer
     return unless quickbooks_item.sending? && quickbooks_item.courier
 
     quickbooks_item.courier.deliver
-    follow_up
+    follow_up_at(quickbooks_item.outbox.next_send_at)
   rescue => error
     quickbooks_item.log!("sync_failed", level: "error", code: error.class.name.demodulize, message: error.message)
+    follow_up_at(RETRY_FAILED_SYNC_AFTER.from_now)
     raise
   end
 
@@ -23,10 +26,9 @@ class QuickbooksItem::Syncer
   private
     attr_reader :quickbooks_item
 
-    def follow_up
-      next_send_at = quickbooks_item.outbox.next_send_at
-      return if next_send_at.nil? || !quickbooks_item.sending?
+    def follow_up_at(time)
+      return if time.nil? || !quickbooks_item.sending?
 
-      QuickbooksFollowUpSyncJob.set(wait_until: [ next_send_at, 1.minute.from_now ].max).perform_later(quickbooks_item)
+      QuickbooksFollowUpSyncJob.schedule(quickbooks_item, at: [ time, 1.minute.from_now ].max)
     end
 end
