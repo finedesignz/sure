@@ -40,10 +40,11 @@ class Contribution::TrackerTest < ActiveSupport::TestCase
     assert_equal [ 2027 ], Contribution::Tracker.tax_years_for(contribute(@ira, 1, date: Date.new(2027, 4, 16)))
   end
 
-  test "employer money uses the HSA limit but not the 401(k) deferral limit" do
+  test "employer money uses the HSA and 457(b) limits but not the 401(k) deferral limit" do
     plan = investment("401k")
     hsa = investment("hsa")
-    [ plan, hsa ].each do |account|
+    deferred_comp = investment("457b")
+    [ plan, hsa, deferred_comp ].each do |account|
       contribute(account, 1000)
       contribute(account, 300).entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employer")
     end
@@ -51,6 +52,7 @@ class Contribution::TrackerTest < ActiveSupport::TestCase
     assert_equal 24_500 - 1000, summary_for("workplace").remaining
     assert_equal 1300, summary_for("workplace").combined
     assert_equal 4400 - 1300, summary_for("hsa").remaining
+    assert_equal 24_500 - 1300, summary_for("457b").remaining
   end
 
   test "catch-up follows the age reached in the year and HSA coverage" do
