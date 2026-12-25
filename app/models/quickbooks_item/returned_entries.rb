@@ -36,7 +36,7 @@ class QuickbooksItem::ReturnedEntries
     # Claims by transaction, for those with no entry left.
     def gone_transactions
       item.posting_entries.includes(:quickbooks_posting).joins(:quickbooks_posting)
-        .where(refused_root_id: nil).where.not(quickbooks_postings: { status: "rejected" })
+        .where.not(quickbooks_postings: { status: "rejected" })
         .where(<<~SQL.squish)
           NOT EXISTS (
             SELECT 1 FROM entries

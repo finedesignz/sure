@@ -117,6 +117,22 @@ class QuickbooksItem::ReturnedEntriesTest < ActiveSupport::TestCase
     assert_empty @item.postings.relinked
   end
 
+  test "an entry the member told apart does not hide the original when it returns" do
+    first = create_settled_transaction(amount: 5)
+    sent = send_all.sole
+    first.destroy!
+    second = create_settled_transaction(amount: 5)
+    assert_empty send_all
+    @item.outbox.unlink!(sent)
+    assert_equal 1, send_all.size
+
+    second.reload.destroy!
+    2.times { create_settled_transaction(amount: 5) }
+
+    assert_empty send_all
+    assert_empty send_all
+  end
+
   test "stays quick with thousands of returned transactions" do
     posting = @item.postings.create!(kind: "expense", date: Date.current, amount: 1, currency: "USD", request_id: "x", request_body: "x", status: "sent")
     rows = Array.new(3000) do |index|
