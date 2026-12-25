@@ -176,7 +176,7 @@ The page offers "Check accounts again" instead when an account has a problem.
   memory, but remembers only so many. So every memo ends in `[Sure <request_id>]`,
   and before a repeat Sure asks for the transactions of that type and day. Tag
   found: confirmed. Not found: the same bytes go again, unless the member no longer
-  sends the account. Then the posting is parked, and later ones go on. Any other answer: nothing is
+  sends the account or three days have passed. Then the posting is parked, and later ones go on. Any other answer: nothing is
   sent. A memo edited in QuickBooks no longer gives the posting away; then only the
   message set does. The next new posting names the last one that was settled at the
   first sending as `oldMessageSetID`, which lets QuickBooks forget it.
@@ -184,8 +184,8 @@ The page offers "Check accounts again" instead when an account has a problem.
   nothing to do. Once it is out of attempts, it no longer holds up the rest.
 - **What an answer means.** Status 0 confirms. A status in the 3000s, or HRESULT
   `0x80040400` (unreadable request) at the first sending, means nothing was stored.
-  Records in use (3175, 3176) and missing permissions (3260, 3261, 3263) hold back
-  one of the two accounts for an hour, taking turns. Everything else,
+  Records in use (3175, 3176) hold back one of the two accounts for an hour, and
+  missing permissions (3260, 3261, 3263) for a day, taking turns. Everything else,
   including 3231 and message set errors such as 9001, is open.
 - **Accounts** are looked up by name before anything is added. A bank or card must
   be that type; a category may be any type except bank, card, receivable, payable

@@ -205,8 +205,13 @@ class QuickbooksItem::Desktop::Conversation
       account, counter = posting.account_mapping, posting.counter_mapping
       request = account_request(posting, [ account, counter ].reject(&:remote_id))
       return request if request || session.posting.nil?
+      # One was renamed just now, so start over with its new name.
+      return request_for(posting) unless account.remote_id && counter.remote_id
       # QuickBooks takes a transfer from an account to itself, which moves nothing.
       return hold_back(posting, counter, problem(:same_account, name: counter.remote_name)) if account.remote_id == counter.remote_id
+
+      # Looking the accounts up may have taken a while.
+      return set_aside(posting) { outbox.release_unsent! } unless self.class.chosen?(item, posting)
 
       transmit(posting, account, counter)
     rescue QuickbooksItem::Desktop::Accounts::Unusable => error
@@ -227,7 +232,9 @@ class QuickbooksItem::Desktop::Conversation
     # file itself tells for sure. So look there first, which counts as an attempt.
     def repeat(posting)
       if state["absent"] == posting.id
-        return park(posting) unless self.class.chosen?(item, posting)
+        return set_aside(posting) { outbox.park!(posting, message: problem(:parked)) } unless self.class.chosen?(item, posting)
+        return set_aside(posting) { outbox.ask_member!(posting) } unless posting.repeatable?
+
         return ask("posting", posting.request_body)
       end
 
@@ -236,9 +243,9 @@ class QuickbooksItem::Desktop::Conversation
     end
 
     # Not found is no proof that QuickBooks doesn't have it: a memo can be edited.
-    def park(posting)
+    def set_aside(posting)
       session.update!(posting: nil)
-      outbox.park!(posting, message: problem(:parked))
+      yield
       nil
     end
 
@@ -287,7 +294,8 @@ class QuickbooksItem::Desktop::Conversation
         answered(posting)
       elsif result.refused_for_now?
         answered(posting)
-        outbox.release!(posting, busy_mapping(posting), problem: result.message, recheck_at: RECHECK_AFTER.from_now)
+        outbox.release!(posting, busy_mapping(posting), problem: result.message,
+                        recheck_at: (result.not_permitted? ? QuickbooksItem::Outbox::RECHECK_ACCOUNT_AFTER : RECHECK_AFTER).from_now)
       elsif result.refused?
         refuse(posting, result)
       else
@@ -356,8 +364,8 @@ class QuickbooksItem::Desktop::Conversation
 
     # Only while the mapping still has the name that was looked up.
     def assign(mapping, remote_id)
-      item.mappings.where(id: mapping.id, remote_name: mapping.remote_name).update_all(remote_id: remote_id, updated_at: Time.current)
-      mapping.remote_id = remote_id
+      updated = item.mappings.where(id: mapping.id, remote_name: mapping.remote_name).update_all(remote_id: remote_id, updated_at: Time.current)
+      mapping.remote_id = remote_id if updated.positive?
     end
 
     def known_accounts

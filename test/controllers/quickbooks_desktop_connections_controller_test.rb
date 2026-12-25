@@ -88,6 +88,15 @@ class QuickbooksDesktopConnectionsControllerTest < ActionDispatch::IntegrationTe
     assert QuickbooksItem.authenticate_web_connector(item.web_connector_username, css_select("code").sole.text)
   end
 
+  test "a new password ends the run under the old one" do
+    item = create_desktop_item
+    ticket = QuickbooksWebConnectorSession.start!(item, postings_total: 0)
+
+    patch quickbooks_desktop_connection_url(item)
+
+    assert_nil QuickbooksWebConnectorSession.find_by_ticket(ticket)
+  end
+
   test "reconnecting keeps the record of what was sent" do
     item = create_desktop_item
     create_settled_transaction

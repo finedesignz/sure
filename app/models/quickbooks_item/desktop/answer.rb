@@ -16,7 +16,11 @@ class QuickbooksItem::Desktop::Answer
     # The record is open somewhere, or the login QuickBooks runs under may not
     # change this company: nothing to do with the transaction itself.
     def refused_for_now?
-      refused? && code.in?(%w[3175 3176 3260 3261 3263])
+      refused? && (code.in?(%w[3175 3176]) || not_permitted?)
+    end
+
+    def not_permitted?
+      code.in?(%w[3260 3261 3263])
     end
 
     # Whether this is about the posting asked about, not a late or mixed-up answer.

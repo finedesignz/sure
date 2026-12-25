@@ -103,7 +103,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
       ticket = sign_in_web_connector
       request = next_request(ticket, host_answer: company_answer)
       progress = 0
-      until progress == 100
+      until progress.in?([ 100, -1 ])
         progress = request.include?("AccountAddRq") ? answer(ticket, response, hresult: hresult) : answer(ticket, @quickbooks.process(request))
         assert_not_equal(-1, progress)
         request = next_request(ticket) unless progress == 100
@@ -150,6 +150,64 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
       assert_includes query, "<FromTxnDate>#{entry.date.iso8601}</FromTxnDate><ToTxnDate>#{entry.date.iso8601}</ToTxnDate>"
       assert_equal 2, @item.postings.sole.attempts
     end
+  end
+
+  test "after a few days only the member has a request repeated" do
+    create_settled_transaction
+    ticket, = reach_posting(@quickbooks)
+    close(ticket)
+
+    travel 4.days do
+      assert_equal 100, run_session(@quickbooks)
+      posting = @item.postings.needs_attention.sole
+      assert_empty @quickbooks.transactions
+
+      @item.outbox.retry!(posting)
+      run_session(@quickbooks)
+      assert posting.reload.sent?
+      assert_equal 1, @quickbooks.transactions.size
+    end
+  end
+
+  test "an account switched off during the run is not sent" do
+    create_settled_transaction
+    ticket = authenticate.first
+    request = next_request(ticket, host_answer: company_answer)
+    assert_match "AccountQueryRq", request
+    @item.update_settings({}, account_ids: [])
+    progress = answer(ticket, @quickbooks.process(request))
+    progress = answer(ticket, @quickbooks.process(next_request(ticket))) until progress.in?([ 100, -1 ])
+
+    assert_empty @quickbooks.transactions
+    assert_empty @item.postings
+  end
+
+  test "an account renamed at the last moment is looked up under its new name" do
+    create_settled_transaction
+    accounts = QuickbooksItem::Desktop::Accounts
+    find = accounts.instance_method(:id_for)
+    renamed = false
+    accounts.define_method(:id_for) do |mapping|
+      QuickbooksMapping.find(mapping.id).update!(remote_name: "Other Bank") if mapping.bank? && !renamed
+      renamed ||= mapping.bank?
+      find.bind_call(self, mapping)
+    end
+
+    run_session(@quickbooks)
+    assert_includes @quickbooks.accounts.keys, "Other Bank"
+    assert_equal "ID-Other Bank", @quickbooks.transactions.sole.at_xpath(".//AccountRef/ListID").text
+  ensure
+    accounts.define_method(:id_for, find)
+  end
+
+  test "a missing permission is tried again once a day" do
+    create_settled_transaction
+    ticket, = reach_posting(@quickbooks)
+    answer(ticket, result_answer("CheckAdd", code: 3260, message: "Insufficient permission"))
+    close(ticket)
+
+    travel(2.hours) { assert_equal "none", authenticate.last }
+    travel(25.hours) { assert_equal "", authenticate.last }
   end
 
   test "sends nothing again unless QuickBooks says it does not have it" do

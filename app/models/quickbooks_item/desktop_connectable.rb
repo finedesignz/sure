@@ -50,11 +50,12 @@ module QuickbooksItem::DesktopConnectable
   #
   # The connection counts as connected from here on, before the Web Connector
   # first calls: the member has to choose accounts and check names first, and the
-  # page offers that only for a connected company.
+  # page offers that only for a connected company. A run under the old password ends.
   #
   # @return [String] the password, which is not stored
   def connect_web_connector!
     password = SecureRandom.base58(32)
+    web_connector_session&.finish!
 
     transaction do
       already_connected = connected?
