@@ -98,6 +98,8 @@ gem "websocket-driver", "~> 0.9"
 gem "activerecord-import"
 gem "rubyzip", "~> 3.4"
 gem "pdf-reader", "~> 2.12"
+# Declared so the app never falls back to the older psych bundled with Ruby.
+gem "psych", ">= 5.5.4"
 
 # OpenID Connect, OAuth & SAML authentication
 gem "omniauth", "~> 2.2"

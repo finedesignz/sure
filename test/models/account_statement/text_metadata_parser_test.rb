@@ -47,6 +47,25 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     Neuer Kontostand vom 30.04.2026          2.000,00 EUR
   TEXT
 
+  test "reads a French first of the month" do
+    result = AccountStatement::TextMetadataParser.parse("Période : 1er avril 2026 au 30 avril 2026")
+
+    assert_equal [ Date.new(2026, 4, 1), Date.new(2026, 4, 30) ], [ result.period_start_on, result.period_end_on ]
+  end
+
+  test "reads a statement with footnote marks as if they were not there" do
+    [
+      "Period: 1¹ April 2026² - 30 April 2026³\nOpening balance¹ 234.56\nClosing balance ² 734.56³",
+      "Period: 1 April 2026 - 30 April 2026\nOpening balanceᵃ ¹234.56\nClosing balance⁽ᵇ⁾ 734.56",
+      "Opening balance¹ on 01.04.2026 234.56\nClosing balance² on 30.04.2026 734.56"
+    ].each do |text|
+      result = AccountStatement::TextMetadataParser.parse(text)
+
+      assert_equal [ Date.new(2026, 4, 1), Date.new(2026, 4, 30) ], [ result.period_start_on, result.period_end_on ], text
+      assert_equal [ BigDecimal("234.56"), BigDecimal("734.56") ], balances(result).to_h.values_at(:opening_balance, :closing_balance), text
+    end
+  end
+
   test "reads period, balances and IBAN from a summary table" do
     result = AccountStatement::TextMetadataParser.parse(LAYOUT_TEXT)
 
