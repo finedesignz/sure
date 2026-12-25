@@ -36,6 +36,15 @@ class QuickbooksItem::OnlineDocument
       end
     end
 
+    # Whether a record could be the posting, though nothing marks it as any posting.
+    # A journal entry may come without a total, so its first line stands in.
+    def alike?(posting, record)
+      return false if record["DocNumber"].to_s.match?(/\A\h{20}\z/) || record["PrivateNote"].to_s.match?(/\[Sure \h{20}\]\z/)
+
+      amount = [ record["TotalAmt"], record["Amount"], record.dig("Line", 0, "Amount") ].find { |value| value.to_d.nonzero? }
+      amount.to_d == posting.amount.round(2)
+    end
+
     def tag(posting)
       "[Sure #{posting.request_id}]"
     end

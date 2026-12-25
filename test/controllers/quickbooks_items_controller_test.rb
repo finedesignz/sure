@@ -112,6 +112,19 @@ class QuickbooksItemsControllerTest < ActionDispatch::IntegrationTest
     assert_match "Taxi", response.body
   end
 
+  test "settles an unanswered posting the member found in QuickBooks" do
+    posting = @item.outbox.next_postings(limit: 1).sole
+    @item.outbox.attempt!(posting, "body")
+    @item.outbox.may_repeat?(posting, alike: true)
+
+    get quickbooks_item_url(@item)
+    assert_select "form[action=?]", settle_quickbooks_item_posting_path(@item, posting)
+
+    post settle_quickbooks_item_posting_url(@item, posting)
+    assert_redirected_to quickbooks_item_path(@item)
+    assert posting.reload.sent?
+  end
+
   test "retries a refused posting" do
     posting = @item.outbox.next_postings(limit: 1).sole
     @item.outbox.reject!(posting, code: "6210", message: "The books are closed")

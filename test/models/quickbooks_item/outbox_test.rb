@@ -126,21 +126,44 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
   end
 
   test "repeats on its own for a few days only, then asks the member" do
-    posting = outbox.next_postings(limit: 1).sole
-    outbox.attempt!(posting, "body")
-    assert posting.repeatable?
+    posting = unanswered_posting
+    assert outbox.may_repeat?(posting, alike: false)
 
     travel 4.days do
-      assert_not posting.repeatable?
-      outbox.attempt!(posting, "body")
-      assert_not posting.repeatable?
-      outbox.ask_member!(posting)
+      assert_not outbox.may_repeat?(posting, alike: false)
       assert_equal [ posting ], @item.postings.needs_attention
 
       outbox.retry!(posting)
-      assert posting.reload.repeatable?
       assert_empty @item.postings.needs_attention
+      assert outbox.may_repeat?(posting, alike: true)
+      assert_not outbox.may_repeat?(posting, alike: true), "cleared for one sending only"
     end
+  end
+
+  test "asks the member when QuickBooks holds one just like it" do
+    posting = unanswered_posting
+    assert_not outbox.may_repeat?(posting, alike: true)
+
+    outbox.settle!(posting)
+    assert posting.reload.sent?
+    assert_empty outbox.next_postings(limit: 5)
+  end
+
+  test "only an unanswered posting can be settled by hand" do
+    posting = outbox.next_postings(limit: 1).sole
+    outbox.settle!(posting)
+    assert posting.reload.sending?
+  end
+
+  test "repeats nothing the member no longer sends" do
+    posting = unanswered_posting
+    QuickbooksItem.find(@item.id).update!(sending_enabled: false)
+    assert_not outbox.may_repeat?(posting, alike: false)
+    assert_empty @item.postings.needs_attention
+
+    QuickbooksItem.find(@item.id).update_settings({ sending_enabled: true }, account_ids: [])
+    assert_not outbox.may_repeat?(posting, alike: false)
+    assert_equal [ posting ], @item.postings.needs_attention
   end
 
   test "a sent posting is never offered again" do
@@ -194,6 +217,10 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
   end
 
   private
+    def unanswered_posting
+      outbox.next_postings(limit: 1).sole.tap { |posting| outbox.attempt!(posting, "body") }
+    end
+
     # A fresh outbox each time, as every sync gets.
     def outbox
       @item.reload.outbox

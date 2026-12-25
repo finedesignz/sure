@@ -31,7 +31,8 @@ back what is likely to change, because a sent transaction can't be taken back:
 | Category | It has one, unless "Send transactions without a category" is on |
 | Currency | Never sent: it is not in the company's home currency |
 | Split | Never sent: QuickBooks already holds this money under a different split |
-| Transfer changed | Never sent: its other leg was sent as part of a different transfer |
+| Transfer changed | Never sent: its other leg was edited since it was sent, or sent as part of a different transfer |
+| Sent elsewhere | Never sent: it looks like one another connection sent to this company |
 | Account problem | QuickBooks can use the account it posts to. Checked again after a day, after a rename, or when the member presses Sync |
 
 A sent transaction that is later edited, excluded or deleted in Sure, or whose
@@ -62,15 +63,19 @@ way to send. An edition must keep to this order:
    - `reject!` **only** when QuickBooks says it stored nothing;
    - `postpone!` for anything else, including no answer. The same request is
      repeated under the same `request_id`, with growing delays, up to
-     `MAX_ATTEMPTS`. Look for the record first. Not finding it is no proof, so
-     once the posting is no longer `repeatable?` (three days), `ask_member!`
-     instead of repeating it.
+     `MAX_ATTEMPTS`.
+
+Before a repeat, look for the record in QuickBooks. Not finding it is no proof: its
+mark can be edited. So ask `may_repeat?` right before sending again. It says no, and
+leaves the posting to the member, when QuickBooks holds a record that looks like it,
+when three days have passed, or when the account was switched off. The member then
+says that it is there (`settle!`), or has it sent once more (`retry!`).
 
 Whether QuickBooks may hold a posting is `handed_over?`, never the attempt count,
 which a manual retry resets. Only a posting that wasn't handed over may be refused
 or dropped on Sure's side. An account QuickBooks can't use is `hold!`, which keeps
-back everything that posts to it, not `reject!`. An unanswered posting whose
-account was switched off is `park!`ed: neither repeated nor refused.
+back everything that posts to it, not `reject!`. An unanswered posting left to the
+member is `park!`ed: neither repeated nor refused.
 
 An account that is deleted and imported again comes back with new entry ids.
 [`ReturnedEntries`](../../app/models/quickbooks_item/returned_entries.rb) matches its
@@ -78,8 +83,8 @@ transactions to the sent ones whose entries are gone, and `relink_returned_entri
 passes the claims on. The page lists them, with a way to send one after all.
 
 Whether an entry was sent is asked of the company (`company_posting_entries`), not
-of one connection row. When such an entry comes back under a new id, the connection
-takes over a copy of the other one's posting.
+of one connection row. An entry that seems to be one another connection sent, back under
+a new id, is held back.
 
 Disconnecting keeps the connection row and its postings, and reconnecting the
 same company (`company_key`) must reuse that row. Resetting the family's financial
@@ -108,14 +113,15 @@ that touches a credit card becomes a `JournalEntry`, because Intuit documents
 `requestid`, which makes it return its first response to a repeat. Intuit doesn't
 publish how long it remembers one, so before repeating a request the courier also
 looks for the record: by `DocNumber`, or for a deposit or transfer by date and the
-`[Sure <id>]` tag at the end of its note. After three days it asks the member instead
-of repeating. Only a `ValidationFault` answer to a
+`[Sure <id>]` tag at the end of its note. An unmarked record of the same kind, day
+and amount might be it, edited, so then the member decides. Only a `ValidationFault` answer to a
 create rejects a posting. Timeouts, 5xx, 401, 403 and 429 leave it unanswered.
 
 **Accounts.** A mapping's account is matched by full name, inactive ones included,
 and created when missing. A category may point at any account that isn't a bank,
 credit card, receivable or payable account. An account that is inactive, of the
-wrong type or can't be created holds what posts to it, not the rest.
+wrong type or can't be created holds what posts to it, not the rest. When a create is
+refused because an account is gone, both of its accounts are looked up again.
 
 **Tested** against responses written from Intuit's documentation, not against a
 sandbox or live company. Check these in a sandbox first: a journal entry for a card

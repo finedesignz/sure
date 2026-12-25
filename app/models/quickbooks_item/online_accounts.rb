@@ -42,6 +42,12 @@ class QuickbooksItem::OnlineAccounts
     mapping.remote_id
   end
 
+  # Has these looked up again, in a chart read afresh.
+  def forget(mappings)
+    @chart = nil
+    mappings.each { |mapping| mapping.update!(remote_id: nil) }
+  end
+
   private
     attr_reader :item
 
