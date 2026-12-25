@@ -7,6 +7,7 @@ en:
       desktop: QuickBooks Desktop
       online: QuickBooks Online
     events:
+      account_problem: QuickBooks account can't be used
       connected: Connected
       disconnected: Disconnected
       needs_attention: Needs attention
@@ -87,6 +88,9 @@ en:
     update_mappings:
       success: Names saved.
     waiting:
+      account_problem:
+        one: 1 is held because its QuickBooks account can't be used. See Where things go.
+        other: "%{count} are held because their QuickBooks account can't be used. See Where things go."
       foreign_currency:
         one: 1 is in another currency and won't be sent
         other: "%{count} are in another currency and won't be sent"
@@ -96,6 +100,9 @@ en:
       split_changed:
         one: 1 was split differently after it was sent, so it is held back
         other: "%{count} were split differently after they were sent, so they are held back"
+      transfer_changed:
+        one: 1 belongs to a transfer that was matched differently after it was sent, so it is held back
+        other: "%{count} belong to transfers that were matched differently after they were sent, so they are held back"
       transfer_to_review:
         one: 1 is a suggested transfer you haven't confirmed
         other: "%{count} are suggested transfers you haven't confirmed"

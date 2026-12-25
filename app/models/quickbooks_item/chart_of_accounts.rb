@@ -41,14 +41,11 @@ class QuickbooksItem::ChartOfAccounts
     end
   end
 
-  def uncategorized(outflow:)
-    synthetic_mappings.fetch(outflow ? QuickbooksMapping::UNCATEGORIZED_EXPENSE : QuickbooksMapping::UNCATEGORIZED_INCOME)
-  end
-
-  # Holds one leg of a transfer whose other leg is not sent with it. When that
-  # leg follows on its own, the two cancel out here.
-  def transfer_clearing
-    synthetic_mappings.fetch(QuickbooksMapping::TRANSFER_CLEARING)
+  # A mapping that exists already, or one of the fixed ones. The clearing account
+  # holds one leg of a transfer whose other leg is not sent with it. When that
+  # leg follows on its own, the two cancel out there.
+  def for_key(key)
+    synthetic_mappings[key] || item.mappings.find_by!(key: key)
   end
 
   private

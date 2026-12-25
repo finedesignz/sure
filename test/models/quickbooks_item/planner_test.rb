@@ -119,6 +119,30 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
     assert_equal [ transfer.inflow_transaction.entry.id ], document.entries.map(&:id)
   end
 
+  test "a leg matched after the other was sent as an expense cancels it out there" do
+    @item.update!(send_uncategorized: true)
+    paid = create_settled_transaction(amount: 250, category: nil)
+    @item.outbox.claim(plan.documents.sole)
+    received = create_settled_transaction(account: @card, amount: -250, category: nil)
+    Transfer.create!(outflow_transaction: paid.entryable, inflow_transaction: received.entryable, status: "confirmed")
+
+    document = plan.documents.sole
+
+    assert_equal [ "card_credit", QuickbooksMapping::UNCATEGORIZED_EXPENSE ], [ document.kind, document.counter.key ]
+  end
+
+  test "holds a leg whose other leg was sent as part of a different transfer" do
+    transfer = create_settled_transfer
+    @item.outbox.claim(plan.documents.sole)
+    paid = transfer.outflow_transaction
+    transfer.destroy!
+    received = create_settled_transaction(account: @card, amount: -250, category: nil)
+    Transfer.create!(outflow_transaction: paid.reload, inflow_transaction: received.entryable, status: "confirmed")
+
+    assert_empty plan.documents
+    assert_equal({ transfer_changed: 1 }, plan.waiting)
+  end
+
   test "a card payment with no matching leg goes to the clearing account" do
     create_settled_transaction(category: nil, kind: "cc_payment")
 

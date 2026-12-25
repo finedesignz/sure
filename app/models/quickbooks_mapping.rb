@@ -25,7 +25,7 @@ class QuickbooksMapping < ApplicationRecord
   validates :remote_name, presence: true
   validate :segments_fit_quickbooks, if: :remote_name_changed?
 
-  before_update -> { self.remote_id = nil }, if: -> { remote_name_changed? && !remote_id_changed? }
+  before_update -> { self.remote_id = self.problem = nil }, if: -> { remote_name_changed? && !remote_id_changed? }
 
   class << self
     def key_for(record)

@@ -23,19 +23,25 @@ class QuickbooksItem::Outbox
     each_posting(limit: limit).to_a
   end
 
-  # The same postings, each new one claimed only when it is reached, so stopping
-  # early leaves the rest unclaimed and free to change.
+  # The same postings one at a time. Each new one is planned again and claimed
+  # only when it is reached, so it follows what the member changed meanwhile.
   def each_posting(limit:)
     return enum_for(:each_posting, limit: limit) unless block_given?
 
+    release_unsent!
     due = item.postings.due.where(attempts: ...MAX_ATTEMPTS).order(:created_at, :id).limit(limit).to_a
     due.each { |posting| yield posting }
-    return if due.size >= limit
 
-    item.planner.documents(limit: limit - due.size).each do |document|
-      posting = claim(document)
+    item.planner.ready_entry_ids(limit: limit - due.size).each do |entry_id|
+      document = QuickbooksItem.find(item.id).planner(only: [ entry_id ]).documents.first
+      posting = document && claim(document)
       yield posting if posting
     end
+  end
+
+  # Drops claims that never left Sure, so their entries are planned afresh.
+  def release_unsent!
+    item.postings.unsent.delete_all
   end
 
   # @return [QuickbooksPosting, nil] nil when another process holds an entry
@@ -53,16 +59,19 @@ class QuickbooksItem::Outbox
   end
 
   # Call right before sending. Returns the request to send: the one given the
-  # first time, and that same one on every repeat.
+  # first time, and that same one on every repeat. Raises RecordNotFound when the
+  # claim was released meanwhile, in which case nothing may be sent.
   def attempt!(posting, request_body)
-    attempts = posting.attempts + 1
-    posting.update!(
-      request_body: posting.request_body || request_body,
-      attempts: attempts,
-      last_attempt_at: Time.current,
-      # Holds even if this process dies before it hears back.
-      next_attempt_at: retry_delay(attempts).from_now
-    )
+    posting.with_lock do
+      attempts = posting.attempts + 1
+      posting.update!(
+        request_body: posting.request_body || request_body,
+        attempts: attempts,
+        last_attempt_at: Time.current,
+        # Holds even if this process dies before it hears back.
+        next_attempt_at: retry_delay(attempts).from_now
+      )
+    end
     posting.request_body
   end
 
@@ -108,11 +117,19 @@ class QuickbooksItem::Outbox
     end
   end
 
+  # QuickBooks can't use the account behind `mapping`. That is one thing to fix,
+  # not one per transaction, so everything that posts to it waits.
+  def hold!(posting, mapping, problem:)
+    mapping.update!(problem: problem)
+    item.log!("account_problem", level: "error", message: problem)
+    posting.delete unless posting.handed_over?
+  end
+
   # When there is next something to send, or nil.
   def next_send_at
     return Time.current if item.planner.ready_count.positive?
 
-    item.postings.sending.where(attempts: ...MAX_ATTEMPTS).minimum(Arel.sql("COALESCE(next_attempt_at, created_at)"))
+    item.postings.unanswered.where(attempts: ...MAX_ATTEMPTS).minimum(Arel.sql("COALESCE(next_attempt_at, created_at)"))
   end
 
   private

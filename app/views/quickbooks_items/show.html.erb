@@ -80,7 +80,8 @@
           <% @mappings.each do |mapping| %>
             <%= form.text_field "mappings[#{mapping.id}]", value: mapping.remote_name, name: "mappings[#{mapping.id}]",
                   id: dom_id(mapping, :name), required: true,
-                  label: t(".mappings.label", name: @quickbooks_item.label_for(mapping), kind: t("quickbooks_items.kinds.#{mapping.kind}")) %>
+                  label: t(".mappings.label", name: @quickbooks_item.label_for(mapping), kind: t("quickbooks_items.kinds.#{mapping.kind}")),
+                  help_text: mapping.problem %>
           <% end %>
           <%= form.submit t(".mappings.save") %>
         <% end %>

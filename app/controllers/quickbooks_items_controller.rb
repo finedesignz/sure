@@ -57,10 +57,10 @@ class QuickbooksItemsController < ApplicationController
       @waiting = planner.waiting
       @accounts = @quickbooks_item.selectable_accounts.alphabetically
       @enabled_account_ids = @quickbooks_item.enabled_account_ids.to_set
-      @mappings = @quickbooks_item.mappings.ordered
-      @problems = @quickbooks_item.postings.needs_attention.recent.limit(50)
-      @changed_postings = @quickbooks_item.postings.changed_since_sent.recent.limit(50)
-      @logs = @quickbooks_item.logs.recent.includes(:posting).limit(50)
+      @mappings = @quickbooks_item.visible_mappings.ordered
+      @problems = @quickbooks_item.visible_postings.needs_attention.recent.limit(50)
+      @changed_postings = @quickbooks_item.visible_postings.changed_since_sent.recent.limit(50)
+      @logs = @quickbooks_item.visible_logs.recent.includes(:posting).limit(50)
     end
 
     def render_invalid
@@ -83,6 +83,6 @@ class QuickbooksItemsController < ApplicationController
     end
 
     def mapping_params
-      params.fetch(:mappings, {}).permit(*@quickbooks_item.mappings.ids)
+      params.fetch(:mappings, {}).permit(*@quickbooks_item.visible_mappings.ids)
     end
 end

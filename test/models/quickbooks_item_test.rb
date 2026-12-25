@@ -69,6 +69,37 @@ class QuickbooksItemTest < ActiveSupport::TestCase
     assert_equal [ "sync_failed", "unreachable" ], @item.logs.recent.first.then { |log| [ log.event, log.message ] }
   end
 
+  test "a new member starts paused and sees nothing of the last one's accounts" do
+    @item.outbox.next_postings(limit: 1)
+    @item.log!("rejected", posting: @item.postings.sole)
+    heir = users(:family_member)
+    heir.account_shares.delete_all
+
+    @item.adopt!(heir)
+    @item = QuickbooksItem.find(@item.id)
+
+    assert_equal [ heir, false, Date.current ], [ @item.user, @item.sending_enabled, @item.start_date ]
+    assert_empty @item.mappings.accounts.enabled
+    assert_not_includes @item.visible_mappings.pluck(:remote_name), "Checking Account"
+    assert_empty @item.visible_postings
+    assert_empty @item.visible_logs
+    assert_equal 1, @item.postings.count
+  end
+
+  test "follows its member to another family with its record" do
+    member = users(:family_member)
+    accounts(:depository).update!(owner: member)
+    @item.update!(user: member)
+    @item.outbox.next_postings(limit: 1)
+    family = Family.create!(name: "New", currency: "USD")
+
+    member.transfer_to_family!(family)
+
+    assert_equal family, @item.reload.family
+    assert_equal 1, @item.postings.count
+    assert_equal [ accounts(:depository).id ], @item.enabled_account_ids
+  end
+
   test "resetting a family's financial data removes the connection and its record" do
     @item.outbox.next_postings(limit: 1)
     Provider::Registry.stubs(:plaid_provider_for_region).returns(nil)

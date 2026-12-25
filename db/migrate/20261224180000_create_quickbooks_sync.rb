@@ -27,6 +27,8 @@ class CreateQuickbooksSync < ActiveRecord::Migration[8.1]
       t.string :remote_name, null: false
       t.string :remote_id
       t.boolean :enabled, null: false, default: true
+      # Why QuickBooks can't use this account, until the next run checks again.
+      t.text :problem
       t.timestamps
 
       t.index [ :quickbooks_item_id, :key ], unique: true

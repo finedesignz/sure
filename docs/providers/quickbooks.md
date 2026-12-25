@@ -16,7 +16,8 @@ on preview features.
 - A confirmed transfer between two chosen accounts once, dated on the leg the
   money left. Any other confirmed transfer, and a card payment without a match,
   is posted one leg at a time against a `Transfers` clearing account, where the
-  legs cancel out.
+  legs cancel out. A leg matched after the other was sent, say as an expense, is
+  posted to that same place, so it cancels out there.
 - The parts of a split transaction, not the whole.
 
 [`QuickbooksItem::Planner`](../../app/models/quickbooks_item/planner.rb) holds
@@ -29,8 +30,11 @@ back what is likely to change, because a sent transaction can't be taken back:
 | Category | It has one, unless "Send transactions without a category" is on |
 | Currency | Never sent: it is not in the company's home currency |
 | Split | Never sent: QuickBooks already holds this money under a different split |
+| Transfer changed | Never sent: its other leg was sent as part of a different transfer |
+| Account problem | QuickBooks can use the account it posts to. Checked again on every run |
 
-A sent transaction that is later edited, excluded or deleted in Sure is listed
+A sent transaction that is later edited, excluded or deleted in Sure, or whose
+transfer is undone, is listed
 under "Changed after sending" for the member to correct in QuickBooks.
 
 ## Where things go
@@ -45,7 +49,10 @@ member can point a mapping at an account QuickBooks already has.
 [`QuickbooksItem::Outbox`](../../app/models/quickbooks_item/outbox.rb) is the only
 way to send. An edition must keep to this order:
 
-1. `next_postings(limit:)` claims transactions. `quickbooks_posting_entries` has
+1. `each_posting(limit:)` plans each transaction again and claims it when it is
+   reached. A claim that never left Sure is released (`release_unsent!`) and
+   planned afresh.
+   `quickbooks_posting_entries` has
    a unique index on connection and entry, so an entry has at most one posting.
 2. `attempt!(posting, body)` saves the exact request before it leaves, and
    returns what to send: on a repeat, the body saved the first time.
@@ -56,9 +63,15 @@ way to send. An edition must keep to this order:
      repeated under the same `request_id`, with growing delays, up to
      `MAX_ATTEMPTS`.
 
+Whether QuickBooks may hold a posting is `handed_over?`, never the attempt count,
+which a manual retry resets. Only a posting that wasn't handed over may be refused
+or dropped on Sure's side. An account QuickBooks can't use is `hold!`, which keeps
+back everything that posts to it, not `reject!`.
+
 Disconnecting keeps the connection row and its postings, and reconnecting the
 same company (`company_key`) must reuse that row. Resetting the family's financial
-data deletes both.
+data deletes both. A connection follows its member to another family. Once its
+member is gone, another admin who connects the company adopts it, paused.
 
 ## Adding an edition
 

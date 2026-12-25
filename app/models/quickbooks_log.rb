@@ -1,7 +1,7 @@
 # The sync history a member sees for a QuickBooks connection.
 class QuickbooksLog < ApplicationRecord
   KEEP_FOR = 180.days
-  EVENTS = %w[connected disconnected sent rejected retry_scheduled retried needs_attention sync_failed].freeze
+  EVENTS = %w[connected disconnected sent rejected retry_scheduled retried needs_attention account_problem sync_failed].freeze
 
   belongs_to :quickbooks_item
   belongs_to :posting, class_name: "QuickbooksPosting", foreign_key: :quickbooks_posting_id, optional: true

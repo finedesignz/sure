@@ -6,16 +6,21 @@
 # member says otherwise, transactions without a category.
 class QuickbooksItem::Planner
   SETTLE_PERIOD = 1.day
-  WAITING_REASONS = %i[settling transfer_to_review uncategorized foreign_currency split_changed].freeze
 
-  def initialize(item)
+  # @param only [Array<String>, nil] look at these entries alone
+  def initialize(item, only: nil)
     @item = item
+    @only = only
   end
 
   # @return [Array<QuickbooksItem::Document>] oldest first
-  def documents(limit: nil)
-    ready = plan.fetch(:ready)
-    (limit ? ready.first(limit) : ready).map { |draft| build(draft) }
+  def documents
+    plan.fetch(:ready).map { |draft| build(draft) }
+  end
+
+  # The entry each document would be built from.
+  def ready_entry_ids(limit:)
+    plan.fetch(:ready).first(limit).map { |draft| draft.entry.id }
   end
 
   def ready_count
@@ -33,10 +38,13 @@ class QuickbooksItem::Planner
   end
 
   private
-    Draft = Data.define(:entry, :other_entry, :destination)
-    private_constant :Draft
+    # `counter_key` is the key of the mapping the other side posts to, and
+    # `record` the category or account it stands for, if any.
+    Draft = Data.define(:entry, :other_entry, :counter_key, :record)
+    Claim = Data.define(:kind, :counter_key)
+    private_constant :Draft, :Claim
 
-    attr_reader :item
+    attr_reader :item, :only
 
     def plan
       @plan ||= begin
@@ -45,6 +53,7 @@ class QuickbooksItem::Planner
 
         candidates.each do |entry|
           outcome = classify(entry)
+          outcome = :account_problem if outcome.is_a?(Draft) && account_problem?(outcome)
           case outcome
           when Draft then ready << outcome
           when Symbol then waiting[outcome] += 1
@@ -68,7 +77,7 @@ class QuickbooksItem::Planner
                                 { transfer_as_inflow: { outflow_transaction: { entry: :account } },
                                   transfer_as_outflow: { inflow_transaction: { entry: :account } } } ])
           .order(:date, :created_at, :id)
-          .to_a
+        entries = entries.where(id: only) if only
         entries.reject { |entry| amount_of(entry).zero? }
       end
     end
@@ -85,10 +94,11 @@ class QuickbooksItem::Planner
       return classify_transfer(entry, transfer) if transfer
       # A transfer kind without a match is one leg on its own: it has no
       # category to wait for.
-      return Draft.new(entry: entry, other_entry: nil, destination: :clearing) if one_sided_transfer?(transaction)
-      return :uncategorized if transaction.category.nil? && !item.send_uncategorized?
+      return draft(entry, QuickbooksMapping::TRANSFER_CLEARING) if one_sided_transfer?(transaction)
+      return draft(entry, QuickbooksMapping.key_for(transaction.category), record: transaction.category) if transaction.category
+      return :uncategorized unless item.send_uncategorized?
 
-      Draft.new(entry: entry, other_entry: nil, destination: transaction.category || :uncategorized)
+      draft(entry, entry.amount.positive? ? QuickbooksMapping::UNCATEGORIZED_EXPENSE : QuickbooksMapping::UNCATEGORIZED_INCOME)
     end
 
     def classify_transfer(entry, transfer)
@@ -96,11 +106,29 @@ class QuickbooksItem::Planner
 
       outflow = transfer.outflow_transaction_id == entry.entryable_id
       other = (outflow ? transfer.inflow_transaction : transfer.outflow_transaction)&.entry
-      return Draft.new(entry: entry, other_entry: nil, destination: :clearing) unless sent_together?(entry, other)
+      return classify_second_leg(entry, claims[other.id]) if other && claims.key?(other.id)
+      return draft(entry, QuickbooksMapping::TRANSFER_CLEARING) unless sent_together?(entry, other)
       return :split_changed if split_changed?(other)
       return :settling if settling?(other) || other.entryable.pending? || other.date > Date.current
 
-      Draft.new(entry: entry, other_entry: other, destination: :account) if outflow
+      draft(entry, QuickbooksMapping.key_for(other.account), record: other.account, other_entry: other) if outflow
+    end
+
+    # The first leg was sent on its own, perhaps before the transfer was matched.
+    # Posting this one to the same place cancels it out there.
+    def classify_second_leg(entry, claim)
+      return :transfer_changed if claim.kind == "transfer"
+
+      draft(entry, claim.counter_key)
+    end
+
+    def draft(entry, counter_key, record: nil, other_entry: nil)
+      Draft.new(entry: entry, other_entry: other_entry, counter_key: counter_key, record: record)
+    end
+
+    def account_problem?(draft)
+      @problem_keys ||= item.mappings.where.not(problem: nil).pluck(:key).to_set
+      [ QuickbooksMapping.key_for(draft.entry.account), draft.counter_key ].any? { |key| @problem_keys.include?(key) }
     end
 
     # Whether one posting can carry both legs. Otherwise each leg is posted on
@@ -111,8 +139,7 @@ class QuickbooksItem::Planner
         !other.excluded? &&
         other.date >= item.start_date &&
         other.currency == entry.currency &&
-        amount_of(other) == amount_of(entry) &&
-        !claimed_counterparts.include?(other.id)
+        amount_of(other) == amount_of(entry)
     end
 
     def one_sided_transfer?(transaction)
@@ -147,17 +174,19 @@ class QuickbooksItem::Planner
     end
 
     def roots
-      @roots ||= candidates.map { |entry| entry.parent_entry_id || entry.id }.uniq
+      @roots ||= (candidates + transfer_legs).map { |entry| entry.parent_entry_id || entry.id }.uniq
     end
 
-    def claimed_counterparts
-      @claimed_counterparts ||= begin
-        ids = candidates.flat_map do |entry|
-          transfer = entry.entryable.transfer
-          [ transfer&.inflow_transaction&.entry&.id, transfer&.outflow_transaction&.entry&.id ]
-        end
-        item.posting_entries.where(entry_id: ids.compact).pluck(:entry_id).to_set
-      end
+    def transfer_legs
+      @transfer_legs ||= candidates.filter_map { |entry| entry.entryable.transfer }
+        .flat_map { |transfer| [ transfer.inflow_transaction&.entry, transfer.outflow_transaction&.entry ] }.compact
+    end
+
+    # What the legs that were already sent were posted as, by entry id.
+    def claims
+      @claims ||= item.posting_entries.joins(:quickbooks_posting).where(entry_id: transfer_legs.map(&:id))
+        .pluck(:entry_id, "quickbooks_postings.kind", Arel.sql("quickbooks_postings.document ->> 'counter_key'"))
+        .to_h { |entry_id, kind, counter_key| [ entry_id, Claim.new(kind: kind, counter_key: counter_key) ] }
     end
 
     def enabled_account_ids
@@ -191,11 +220,10 @@ class QuickbooksItem::Planner
     end
 
     def counter_for(draft)
-      case draft.destination
-      when :account then chart.for_account(draft.other_entry.account)
-      when :clearing then chart.transfer_clearing
-      when :uncategorized then chart.uncategorized(outflow: draft.entry.amount.positive?)
-      else chart.for_category(draft.destination)
+      case draft.record
+      when Account then chart.for_account(draft.record)
+      when Category then chart.for_category(draft.record)
+      else chart.for_key(draft.counter_key)
       end
     end
 

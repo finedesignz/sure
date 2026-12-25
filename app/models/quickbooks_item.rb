@@ -97,8 +97,8 @@ class QuickbooksItem < ApplicationRecord
     ChartOfAccounts.new(self)
   end
 
-  def planner
-    Planner.new(self)
+  def planner(only: nil)
+    Planner.new(self, only: only)
   end
 
   def outbox
@@ -131,6 +131,41 @@ class QuickbooksItem < ApplicationRecord
     false
   end
 
+  # Hands the connection to another member once its own has left. They choose
+  # afresh what is sent, and the record of what already was carries over.
+  def adopt!(new_user)
+    transaction do
+      mappings.accounts.update_all(enabled: false, updated_at: Time.current)
+      # These can quote the last member's names, and no posting says whose they are.
+      logs.where(posting: nil).delete_all
+      update!(user: new_user, sending_enabled: false, start_date: Date.current)
+    end
+  end
+
+  # Follows its member to another family, as their accounts do. It stays behind
+  # when that family has the company connected already.
+  def move_to_family!(new_family)
+    return if company_key && new_family.quickbooks_items.exists?(edition: edition, company_key: company_key)
+
+    update!(family: new_family)
+  end
+
+  # Postings and logs the member may see: none that covers an account they can't
+  # open, whether access was taken back or the connection was someone else's.
+  def visible_postings
+    hidden = posting_entries.where.not(account_id: selectable_accounts.select(:id))
+    postings.where.not(id: hidden.select(:quickbooks_posting_id))
+  end
+
+  def visible_logs
+    logs.where(posting: nil).or(logs.where(posting: visible_postings))
+  end
+
+  def visible_mappings
+    hidden = mappings.accounts.reject { |mapping| selectable_account_ids.include?(mapping.record_id) }
+    mappings.where.not(id: hidden)
+  end
+
   def disconnect!
     update!(connected_at: nil, sending_enabled: false, status: :good)
     log!("disconnected")
@@ -141,6 +176,10 @@ class QuickbooksItem < ApplicationRecord
   end
 
   private
+    def selectable_account_ids
+      @selectable_account_ids ||= selectable_accounts.pluck(:id).to_set
+    end
+
     def choose_accounts(account_ids)
       chosen = selectable_accounts.where(id: account_ids.compact_blank).to_a
       mappings.accounts.where.not(key: chosen.map { |account| QuickbooksMapping.key_for(account) }).update_all(enabled: false, updated_at: Time.current)

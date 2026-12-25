@@ -1,8 +1,8 @@
 # One transaction Sure has sent, or is sending, to QuickBooks.
 #
-#   sending  - handed to QuickBooks at least once, or about to be, and not
-#              answered yet. QuickBooks may already hold it, so it is only ever
-#              repeated as the same request under the same request_id.
+#   sending  - claimed, and once #handed_over? sent without an answer yet.
+#              QuickBooks may then hold it, so it is only ever repeated as the
+#              same request under the same request_id.
 #   sent     - QuickBooks confirmed it.
 #   rejected - QuickBooks refused it, so it holds nothing. Retrying starts over.
 class QuickbooksPosting < ApplicationRecord
@@ -15,8 +15,11 @@ class QuickbooksPosting < ApplicationRecord
 
   validates :kind, inclusion: { in: KINDS }
 
-  scope :due, ->(now = Time.current) { sending.where("next_attempt_at IS NULL OR next_attempt_at <= ?", now) }
-  scope :unconfirmed, -> { sending.where("attempts > 0") }
+  # Sent at least once without an answer. The saved request says so, not
+  # `attempts`, which starts over when a member retries.
+  scope :unanswered, -> { sending.where.not(request_body: nil) }
+  scope :unsent, -> { sending.where(request_body: nil) }
+  scope :due, ->(now = Time.current) { unanswered.where("next_attempt_at IS NULL OR next_attempt_at <= ?", now) }
   # Postings only a person can move on: refused, or repeated to no avail.
   scope :needs_attention, -> {
     rejected.or(sending.where(attempts: QuickbooksItem::Outbox::MAX_ATTEMPTS..))
@@ -24,7 +27,8 @@ class QuickbooksPosting < ApplicationRecord
   scope :recent, -> { order(created_at: :desc, id: :desc) }
 
   # Sent postings whose Sure entry was deleted, excluded, split, or given a
-  # different amount, date, account or category since. Sure never rewrites what
+  # different amount, date, account or category since, or whose transfer was
+  # undone. Sure never rewrites what
   # QuickBooks holds, so these are shown for a person to settle.
   scope :changed_since_sent, -> {
     sent.where(<<~SQL.squish)
@@ -38,10 +42,18 @@ class QuickbooksPosting < ApplicationRecord
             OR entries.amount <> claim.amount
             OR entries.date <> claim.date
             OR entries.account_id <> claim.account_id
-            OR transactions.category_id IS DISTINCT FROM claim.category_id)
+            OR transactions.category_id IS DISTINCT FROM claim.category_id
+            OR ((quickbooks_postings.kind = 'transfer' OR quickbooks_postings.document ->> 'counter_key' = '#{QuickbooksMapping::TRANSFER_CLEARING}')
+              AND transactions.kind NOT IN (#{Transaction::TRANSFER_KINDS.map { |kind| "'#{kind}'" }.join(", ")})))
       )
     SQL
   }
+
+  # Whether QuickBooks may hold it. Only a posting that was never handed over can
+  # be dropped or refused on Sure's side.
+  def handed_over?
+    request_body.present?
+  end
 
   def account_mapping
     mapping_for("account_key")

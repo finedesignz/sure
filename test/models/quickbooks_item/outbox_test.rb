@@ -49,6 +49,60 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     end
   end
 
+  test "a claim that never left Sure is planned afresh" do
+    outbox.next_postings(limit: 5)
+
+    @entry.update!(amount: 20)
+    assert_equal [ 20 ], outbox.next_postings(limit: 5).map { |posting| posting.amount.to_i }
+
+    @entry.update!(excluded: true)
+    assert_empty outbox.next_postings(limit: 5)
+    assert_empty @item.postings
+  end
+
+  test "a released claim cannot be sent" do
+    posting = outbox.next_postings(limit: 5).sole
+    outbox.release_unsent!
+
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+  end
+
+  test "each posting follows what the member changed while the run was going" do
+    3.times { create_settled_transaction }
+
+    offered = 0
+    outbox.each_posting(limit: 10) do
+      offered += 1
+      QuickbooksItem.find(@item.id).update_settings({}, account_ids: []) if offered == 2
+    end
+
+    assert_equal 2, offered
+  end
+
+  test "a manual retry still knows QuickBooks may hold the posting" do
+    posting = outbox.next_postings(limit: 1).sole
+    outbox.attempt!(posting, "body")
+    outbox.retry!(posting)
+
+    assert_equal 0, posting.reload.attempts
+    assert posting.handed_over?
+    outbox.release_unsent!
+    assert_equal [ posting ], outbox.next_postings(limit: 1)
+  end
+
+  test "an unusable account holds all of its transactions and rejects none" do
+    create_settled_transaction
+    posting = outbox.next_postings(limit: 1).sole
+    outbox.hold!(posting, posting.counter_mapping, problem: "Inactive")
+
+    assert_empty outbox.next_postings(limit: 5)
+    assert_empty @item.postings
+    assert_equal({ account_problem: 2 }, @item.reload.planner.waiting)
+
+    @item.mappings.find_by!(problem: "Inactive").update!(remote_name: "Groceries")
+    assert_equal 2, outbox.next_postings(limit: 5).size
+  end
+
   test "a posting survives a crash between sending and the answer" do
     posting = outbox.next_postings(limit: 5).sole
     outbox.attempt!(posting, "body")
@@ -104,6 +158,21 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
 
     @entry.destroy!
     assert_equal [ posting ], @item.postings.changed_since_sent
+  end
+
+  test "flags a sent transfer that was undone since" do
+    transfer = create_settled_transfer
+    outbox.next_postings(limit: 5).each do |posting|
+      outbox.attempt!(posting, "body")
+      outbox.confirm!(posting, remote_type: "Transfer", remote_id: "1")
+    end
+    transfer.outflow_transaction.update!(kind: "cc_payment")
+    transfer.inflow_transaction.update!(kind: "funds_movement")
+    assert_empty @item.postings.changed_since_sent
+
+    transfer.reload.destroy!
+
+    assert_equal [ "transfer" ], @item.postings.changed_since_sent.map(&:kind)
   end
 
   private

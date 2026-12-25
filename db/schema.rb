@@ -2182,6 +2182,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_180000) do
     t.boolean "enabled", default: true, null: false
     t.string "key", null: false
     t.string "kind", null: false
+    t.text "problem"
     t.uuid "quickbooks_item_id", null: false
     t.string "remote_id"
     t.string "remote_name", null: false
