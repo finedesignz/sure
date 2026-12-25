@@ -49,6 +49,8 @@ class VendorPaymentsTest < ActiveSupport::TestCase
     assert_equal 300, vendor.total
     assert_equal 50, vendor.refunds_total
     assert_equal [ "Acme Design" ], report.vendors.map(&:name)
+    assert_empty report.payments(customer.id).to_a
+    assert_equal [ 300, -50 ].sort, report.payments(vendor.id).map { |entry| entry.amount.to_i }.sort
   end
 
   test "transfers, excluded and pending entries are not payments" do

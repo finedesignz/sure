@@ -82,12 +82,13 @@ class VendorPayments
 
   # The entries behind one row of the report, newest first, each with its
   # amount in the family currency as +converted_amount+ (nil without a rate).
-  # A merchant's money back is listed with its payments.
+  # A merchant's money back is listed with its payments, in a year it was paid.
   def payments(id)
     scope = if id == NO_VENDOR_ID
       entries.where("merchants.id IS NULL AND entries.amount > 0")
     else
-      entries.where("#{VENDOR_KEY_SQL} = lower(btrim(?))", vendor_name(id))
+      merchant_entries = entries.where("#{VENDOR_KEY_SQL} = lower(btrim(?))", vendor_name(id))
+      merchant_entries.where("entries.amount > 0").exists? ? merchant_entries : merchant_entries.none
     end
 
     scope.select("entries.*", "#{converted_sql} AS converted_amount")
