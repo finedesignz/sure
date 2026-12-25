@@ -29,6 +29,11 @@ class VendorPaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "span", text: I18n.t("vendor_payments.index.meets_threshold"), count: 0
     assert_select "a[href=?]", vendor_payment_path(@acme.id, year: @year, threshold: "3000")
+
+    # The breadcrumb and the "All vendors" link both lead back with it.
+    get vendor_payment_path(@acme.id, year: @year, threshold: "3000")
+    assert_select "a[href=?]", vendor_payments_path(year: @year, threshold: "3000"), minimum: 2
+    assert_select "a[href=?]", vendor_payments_path(year: @year), count: 0
   end
 
   test "drills down to a vendor's payments" do

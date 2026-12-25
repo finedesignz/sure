@@ -26,7 +26,7 @@ class VendorPaymentsController < ApplicationController
       format.html do
         @pagy, @payments = pagy(scope, limit: safe_per_page(50), page: requested_page)
         @breadcrumbs = breadcrumbs_to(
-          [ t("vendor_payments.index.title"), vendor_payments_path(year: @report.year) ],
+          [ t("vendor_payments.index.title"), vendor_payments_path(year: @report.year, threshold: @threshold_param) ],
           [ @vendor_name, nil ]
         )
       end
