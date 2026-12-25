@@ -9,10 +9,18 @@ module QuickbooksTestHelper
       company_key: "company-1", home_currency: "USD", start_date: 30.days.ago.to_date,
       connected_at: Time.current, sending_enabled: true
     }.merge(attributes))
+    let_manage_quickbooks(item.user)
+    item = QuickbooksItem.find(item.id)
     accounts.each { |account| item.chart.for_account(account).update!(enabled: true) }
     # Fixture transactions are not under test.
     Entry.where(account: item.selectable_accounts, entryable_type: "Transaction").update_all(date: 1.year.ago.to_date)
     item
+  end
+
+  # Connections belong to admins who turned on preview features.
+  def let_manage_quickbooks(user)
+    user.update!(role: "admin") unless user.admin?
+    user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))
   end
 
   # A transaction old enough to have settled.
