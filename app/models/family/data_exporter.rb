@@ -473,6 +473,7 @@ class Family::DataExporter
         }
         split_lines = serialize_split_lines_for_export(transaction.entry)
         transaction_data[:split_lines] = split_lines if split_lines.any?
+        transaction_data[:extra] = { "contribution" => transaction.contribution } if transaction.contribution.any?
 
         lines << {
           type: "Transaction",

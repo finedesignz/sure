@@ -8,7 +8,10 @@ class Contribution::Tracker
 
   Row = Data.define(:entry, :counted, :tax_year, :tax_years, :source)
 
-  Summary = Data.define(:owner, :group, :limit, :employee, :employer, :total_limit, :rows) do
+  # 401(k), 403(b), TSP and SIMPLE deferrals share one per-person limit.
+  SHARED_DEFERRAL_GROUPS = %w[workplace simple].freeze
+
+  Summary = Data.define(:owner, :group, :limit, :employee, :employer, :total_limit, :rows, :shared_limit, :deferred_elsewhere) do
     # Employer HSA money uses up the person's own limit; other employer money
     # only counts toward the plan's combined ceiling.
     def used
@@ -16,7 +19,14 @@ class Contribution::Tracker
     end
 
     def remaining
-      limit - used
+      own = limit - used
+      return own unless shared_limit
+
+      [ own, shared_limit - used - deferred_elsewhere ].min
+    end
+
+    def shared?
+      deferred_elsewhere.positive?
     end
 
     def combined
@@ -32,8 +42,10 @@ class Contribution::Tracker
   end
 
   def summaries
-    accounts.group_by { [ _1.owner, group_of(_1) ] }
-            .map { |(owner, group), group_accounts| summarize(owner, group, group_accounts) }
+    summaries = accounts.group_by { [ _1.owner, group_of(_1) ] }
+                        .map { |(owner, group), group_accounts| summarize(owner, group, group_accounts) }
+
+    share_deferral_limit(summaries)
             .sort_by { [ _1.owner&.display_name.to_s, Contribution::Limits.groups.index(_1.group) ] }
   end
 
@@ -43,7 +55,7 @@ class Contribution::Tracker
 
   # Entries the user may designate: inflows into a tracked account.
   def candidate(entry_id)
-    Entry.where(account_id: accounts.map(&:id), entryable_type: "Transaction")
+    Entry.where(account_id: accounts.map(&:id), entryable_type: "Transaction", currency: "USD")
          .where("entries.amount < 0")
          .find(entry_id)
   end
@@ -57,8 +69,22 @@ class Contribution::Tracker
   end
 
   private
+    def share_deferral_limit(summaries)
+      deferrals = summaries.select { SHARED_DEFERRAL_GROUPS.include?(_1.group) }.group_by(&:owner)
+
+      summaries.map do |summary|
+        next summary unless SHARED_DEFERRAL_GROUPS.include?(summary.group)
+
+        summary.with(
+          shared_limit: Contribution::Limits.limit(year:, group: "workplace", **(summary.owner&.contribution_profile || {})),
+          deferred_elsewhere: deferrals[summary.owner].sum(BigDecimal("0"), &:employee) - summary.employee
+        )
+      end
+    end
+
+    # Closed accounts stay: money put into them still used up the year's limit.
     def accounts
-      @accounts ||= @user.accessible_accounts.visible
+      @accounts ||= @user.accessible_accounts.historical
                          .where(accountable_type: %w[Investment Depository], currency: "USD")
                          .includes(:accountable, :owner)
                          .select { group_of(_1) }
@@ -69,6 +95,7 @@ class Contribution::Tracker
     end
 
     def summarize(owner, group, group_accounts)
+      profile = owner&.contribution_profile || {}
       rows = rows_for(group, group_accounts)
       counted = rows.select { _1.counted && _1.tax_year == year }
       amounts = ->(source) { counted.select { _1.source == source }.sum(BigDecimal("0")) { -_1.entry.amount } }
@@ -76,18 +103,20 @@ class Contribution::Tracker
       Summary.new(
         owner: owner,
         group: group,
-        limit: Contribution::Limits.limit(year:, group:, **(owner&.contribution_profile || {})),
+        limit: Contribution::Limits.limit(year:, group:, **profile),
         employee: amounts.call("employee"),
         employer: amounts.call("employer"),
-        total_limit: Contribution::Limits.total_limit(year:, group:),
-        rows: rows
+        total_limit: Contribution::Limits.total_limit(year:, group:, birth_year: profile[:birth_year]),
+        rows: rows,
+        shared_limit: nil,
+        deferred_elsewhere: BigDecimal("0")
       )
     end
 
     def rows_for(group, group_accounts)
       last_date = Contribution::Limits.prior_year_window?(group) ? Date.new(year + 1, 4, 15) : Date.new(year, 12, 31)
 
-      entries = Entry.where(account_id: group_accounts.map(&:id), entryable_type: "Transaction", excluded: false)
+      entries = Entry.where(account_id: group_accounts.map(&:id), entryable_type: "Transaction", excluded: false, currency: "USD")
                      .where("entries.amount < 0")
                      .where(date: Date.new(year, 1, 1)..last_date)
                      .includes(:account, entryable: { transfer_as_inflow: { outflow_transaction: { entry: { account: :accountable } } } })
@@ -113,11 +142,16 @@ class Contribution::Tracker
       )
     end
 
-    # A transfer from another tax-advantaged account is a rollover.
+    # A transfer from another retirement account or HSA is a rollover.
     def contributed?(transaction)
       source = transaction.transfer_as_inflow&.outflow_transaction&.entry&.account
-      return false if source && group_of(source)
+      return false if source && (group_of(source) || retirement?(source))
 
       source.present? || transaction.investment_activity_label == "Contribution"
+    end
+
+    # Covers plans with no limit tracked here, such as a SEP IRA or a pension.
+    def retirement?(account)
+      account.accountable_type == "Investment" && account.accountable.tax_treatment.in?(%i[tax_deferred tax_exempt])
     end
 end

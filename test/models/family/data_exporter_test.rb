@@ -1516,6 +1516,21 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "exports how a contribution was designated, and nothing else from extra" do
+    entry = @account.entries.create!(
+      date: Date.parse("2026-02-01"), amount: -100, name: "Deposit", currency: "USD",
+      entryable: Transaction.new(extra: { "contribution" => { "counted" => true, "tax_year" => 2025, "source" => "employer" }, "ibkr" => { "conid" => "CONID-SECRET-3" } })
+    )
+
+    Zip::File.open_buffer(@exporter.generate_export) do |zip|
+      ndjson = zip.read("all.ndjson")
+      data = ndjson.split("\n").map { JSON.parse(_1) }.find { _1["type"] == "Transaction" && _1.dig("data", "id") == entry.entryable.id }["data"]
+
+      assert_equal({ "contribution" => { "counted" => true, "tax_year" => 2025, "source" => "employer" } }, data["extra"])
+      assert_not_includes ndjson, "CONID-SECRET-3"
+    end
+  end
+
   test "exports transaction activity label and safe provider fields in NDJSON" do
     security = Security.create!(ticker: "WHX#{SecureRandom.hex(3).upcase}", name: "Withholding Export Security")
     entry = @account.entries.create!(

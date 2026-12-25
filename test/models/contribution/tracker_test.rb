@@ -66,6 +66,43 @@ class Contribution::TrackerTest < ActiveSupport::TestCase
     assert_not @user.update_contribution_profile(birth_year: "65", hsa_coverage: "family")
   end
 
+  test "a rollover from a plan with no tracked limit is not a contribution" do
+    transfer(from: investment("sep_ira"), to: @ira, amount: 50_000)
+
+    assert_equal 0, summary_for("ira").employee
+  end
+
+  test "a closed account still uses up the year's limit" do
+    plan = investment("401k")
+    contribute(plan, 1000)
+    contribute(investment("401k"), 500)
+    plan.update!(status: "disabled")
+
+    assert_equal 1500, summary_for("workplace").employee
+  end
+
+  test "401(k) and SIMPLE deferrals share one limit" do
+    contribute(investment("401k"), 20_000)
+    contribute(investment("simple_ira"), 10_000)
+
+    assert_equal 24_500 - 30_000, summary_for("workplace").remaining
+    assert_equal 24_500 - 30_000, summary_for("simple").remaining
+  end
+
+  test "catch-up raises the combined ceiling too" do
+    contribute(investment("401k"), 1)
+    @user.update_contribution_profile(birth_year: "1970", hsa_coverage: "self_only")
+
+    assert_equal 72_000 + 8_000, summary_for("workplace").total_limit
+  end
+
+  test "ignores entries that are not in US dollars" do
+    contribute(@ira, 1000).update!(currency: "JPY")
+    contribute(@ira, 1)
+
+    assert_equal 1, summary_for("ira").employee
+  end
+
   test "leaves out accounts the user cannot see" do
     contribute(@ira, 1000)
 

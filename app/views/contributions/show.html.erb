@@ -40,6 +40,9 @@
 
       <p class="text-xs text-secondary privacy-sensitive">
         <%= t(".used", used: Money.new(summary.used, "USD").format, limit: Money.new(summary.limit, "USD").format) %>
+        <% if summary.shared? %>
+          <%= t(".shared", used: Money.new(summary.deferred_elsewhere, "USD").format, limit: Money.new(summary.shared_limit, "USD").format) %>
+        <% end %>
         <% if summary.total_limit %>
           <%= t(".combined", combined: Money.new(summary.combined, "USD").format, limit: Money.new(summary.total_limit, "USD").format) %>
         <% end %>

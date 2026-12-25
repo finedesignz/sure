@@ -37,8 +37,10 @@ module Contribution::Limits
     end
 
     # The combined employee and employer ceiling, where the plan has one.
-    def total_limit(year:, group:)
-      data.dig("years", year, group, "total")
+    # Catch-up deferrals come on top of it.
+    def total_limit(year:, group:, birth_year: nil)
+      row = data.dig("years", year, group)
+      row["total"] && row["total"] + catch_up(row, group, birth_year && year - birth_year)
     end
 
     private

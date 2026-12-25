@@ -24,6 +24,7 @@ en:
       room: "%{amount} left"
       used: "%{used} of %{limit} used."
       combined: "With employer money: %{combined} of %{limit}."
+      shared: "401(k), 403(b), TSP and SIMPLE share a %{limit} limit, and %{used} went into the other plans."
       counted_for: "Counts for %{year}"
       not_counted: Not counted
       counted_label: Contribution
