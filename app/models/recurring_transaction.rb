@@ -3,6 +3,7 @@
 # schedule pinning, and the payable scopes the Bills pages read.
 class RecurringTransaction < ApplicationRecord
   include Monetizable
+  include StoredCurrency
 
   # Ceiling on how many occurrence rows one save can create: the generator
   # materialises a finite plan whole.
@@ -147,7 +148,7 @@ class RecurringTransaction < ApplicationRecord
   # The step an amount input takes: the currency's own, but never finer than
   # what the column keeps.
   def self.amount_step(currency)
-    [ Money::Currency.new(currency).step, 10.0**-columns_hash["amount"].scale ].max
+    [ Money::Currency.for_stored_code(currency).step, 10.0**-columns_hash["amount"].scale ].max
   end
 
   def payment_url?
@@ -628,7 +629,7 @@ class RecurringTransaction < ApplicationRecord
   end
 
   def monthly_equivalent_amount(on: nil)
-    price = on ? Money.new(amount_on(on), currency) : amount_money
+    price = on ? Money.new(amount_on(on), money_currency) : amount_money
     return price * 0 if one_off?
 
     price * (schedule.occurrences_per_year / 12.0)
@@ -1248,9 +1249,5 @@ class RecurringTransaction < ApplicationRecord
       relation.where(Schedule.day_window_sql,
                      expected_day: expected_day_of_month,
                      tolerance: Schedule::DAY_MATCH_TOLERANCE)
-    end
-
-    def monetizable_currency
-      currency
     end
 end

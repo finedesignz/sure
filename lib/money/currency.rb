@@ -10,6 +10,8 @@ class Money::Currency
 
   class << self
     def new(object)
+      return object if object.is_a?(Unknown)
+
       iso_code = case object
       when String, Symbol
         object.to_s.downcase
@@ -20,6 +22,14 @@ class Money::Currency
       end
 
       @@instances[iso_code] ||= super(iso_code)
+    end
+
+    # The currency for a stored code, or a stand-in when there is none by that
+    # code, for records that must stay visible whatever they were imported with.
+    def for_stored_code(code)
+      new(code)
+    rescue UnknownCurrencyError
+      Unknown.build(code)
     end
 
     def all
@@ -76,5 +86,27 @@ class Money::Currency
   def <=>(other)
     return nil unless other.is_a?(Money::Currency)
     @iso_code <=> other.iso_code
+  end
+
+  # Prints its code with a label and converts into nothing: Money#exchange_to
+  # raises ConversionError for it, as for a currency without a rate.
+  class Unknown < Money::Currency
+    def self.build(code)
+      allocate.tap { |currency| currency.send(:initialize, code) }
+    end
+
+    def initialize(code)
+      @name = @iso_code = code.to_s
+      @minor_unit_conversion = 100
+      @smallest_denomination = 1
+      @separator = "."
+      @delimiter = ","
+      @default_format = "%n %u"
+      @default_precision = 2
+    end
+
+    def symbol
+      "#{iso_code} (#{I18n.t("money.unknown_currency")})"
+    end
   end
 end

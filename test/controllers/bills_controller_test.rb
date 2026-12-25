@@ -40,6 +40,43 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a bill imported in an unknown currency is shown as such and left out of every total" do
+    @family.accounts.where(accountable_type: "Depository").update_all(balance: 5_000)
+    today = Date.current
+    create_bill(name: "Rent", amount: 1200, bill_type: "subscription")
+    declare_income(name: "Frito Lay", amount: -3000, payday: today + 5)
+    series = import_series(id: "series", name: "Oldcoin Box", amount: "12.5", bill_type: "subscription")
+    import_series(id: "income", name: "Oldcoin Pay", amount: "-77", bill_type: "income", manual: true, anchor_date: today + 5)
+    series.recurring_price_changes.create!(effective_on: today - 3, previous_amount: 10, new_amount: 12.5, currency: "XQZ", source: "detected")
+    paid = series.recurring_occurrences.create!(family: @family, original_due_on: today - 40, due_on: today - 40, currency: "XQZ",
+                                                expected_amount: 10, status: "paid", closed_at: Time.current)
+    paid.allocations.create!(allocated_amount: 10, currency: "XQZ", source: "user_confirmed", paid_on: today)
+
+    { bills_url => "12.50", bills_url(view: "all") => "12.50", bills_url(view: "all", q: { bill_type: "subscription" }) => "12.50",
+      bills_url(view: "calendar") => "12.50", bills_url(view: "paycheck") => "77.00",
+      bill_url(series, display: "history") => "10.00" }.each do |url, amount|
+      headers = url.include?("display") ? { "Turbo-Frame" => "drawer" } : {}
+      get url, headers: headers
+
+      assert_response :success, url
+      assert_includes response.body, "#{amount} XQZ (unknown currency)", url
+    end
+
+    get bill_url(series, display: "drawer"), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_includes response.body, "12.50 XQZ (unknown currency)"
+
+    get edit_recurring_transaction_url(series)
+    assert_response :success
+    assert_select "select[disabled] option[selected][value=XQZ]"
+
+    get bills_url(view: "all", q: { bill_type: "subscription" })
+    assert_includes response.body, money_string(1200 * 12)
+    get bills_url
+    assert_includes response.body, money_string(1200)
+    assert_not_includes response.body, money_string(1212.5)
+  end
+
   # container-inset is the page's own colour in light mode, so a list framed
   # with it straight on the page lost its frame: headings floated, and its card
   # sat 4px inside every other card's edge. Inside a card it does show.
@@ -3129,6 +3166,16 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     # What the drawer's lazy frame fetches once it is scrolled to.
     def get_bill_history(bill)
       get bill_url(bill, display: "history"), headers: { "Turbo-Frame" => ActionView::RecordIdentifier.dom_id(bill, :history) }
+    end
+
+    # Through the importer: the only way in for a currency code Sure lacks.
+    def import_series(id:, name:, amount:, currency: "XQZ", **attributes)
+      data = { id: id, name: name, amount: amount, currency: currency, expected_day_of_month: Date.current.day,
+               last_occurrence_date: Date.current - 30, next_expected_date: Date.current, status: "active" }.merge(attributes)
+      Family::DataImporter.new(@family, { type: "RecurringTransaction", data: data }.to_json).import!
+      @family.recurring_transactions.find_by!(name: name).tap do |series|
+        RecurringTransaction::OccurrenceGenerator.new(series).generate!
+      end
     end
 
     def create_bill(name:, amount:, **overrides)

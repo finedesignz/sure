@@ -251,11 +251,11 @@ class BillsController < ApplicationController
       return if paid_amounts.empty?
 
       {
-        average: Money.new(paid_amounts.sum / paid_amounts.size, @series.currency),
-        lowest: Money.new(paid_amounts.min, @series.currency),
-        highest: Money.new(paid_amounts.max, @series.currency),
+        average: Money.new(paid_amounts.sum / paid_amounts.size, @series.money_currency),
+        lowest: Money.new(paid_amounts.min, @series.money_currency),
+        highest: Money.new(paid_amounts.max, @series.money_currency),
         annualized: @series.monthly_equivalent_amount * 12,
-        ytd: Money.new(ytd_paid_total, @series.currency)
+        ytd: Money.new(ytd_paid_total, @series.money_currency)
       }
     end
 
@@ -281,7 +281,7 @@ class BillsController < ApplicationController
       counts = confirmed.group(Arel.sql("date_trunc('year', recurring_occurrences.due_on)")).count
       @yearly_metrics = totals.map do |year, total|
         count = counts.fetch(year, 1)
-        { year: year.to_date.year, total: Money.new(total, @series.currency), average: Money.new(total / count, @series.currency) }
+        { year: year.to_date.year, total: Money.new(total, @series.money_currency), average: Money.new(total / count, @series.money_currency) }
       end.sort_by { |row| -row[:year] }.first(4)
 
       last_allocation = confirmed.where.not(entry_id: nil).includes(entry: :account).order(paid_on: :desc, created_at: :desc).first

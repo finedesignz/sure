@@ -21,7 +21,7 @@
         <%= render "bills/smart_configurations/proposal",
               name: "recurring_transaction[amount]", value: proposal.amount.to_s,
               label: t("bills.smart_configurations.show.field_amount"), current: format_money(series.amount_money.abs),
-              proposed: format_money(Money.new(proposal.amount, series.currency)) %>
+              proposed: format_money(Money.new(proposal.amount, series.money_currency)) %>
       <% end %>
 
       <% if proposal.frequency.present? %>
