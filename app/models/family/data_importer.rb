@@ -1099,10 +1099,11 @@ class Family::DataImporter
 
         reimbursement = TransactionReimbursement.find_or_initialize_by(transaction_id: transaction_id)
         created = reimbursement.new_record?
-        reimbursement.update!(
-          owed_by: data["owed_by"].to_s.first(TransactionReimbursement::OWED_BY_MAX_LENGTH),
-          reimbursed_on: TransactionReimbursement.parse_date(data["reimbursed_on"])
-        )
+        reimbursement.owed_by = data["owed_by"].to_s.first(TransactionReimbursement::OWED_BY_MAX_LENGTH)
+        paid_on = TransactionReimbursement.parse_date(data["reimbursed_on"])
+        # An unreadable date leaves what is there; only a blank one clears it.
+        reimbursement.reimbursed_on = paid_on if paid_on || data["reimbursed_on"].blank?
+        reimbursement.save!
         increment_summary("TransactionReimbursement", created ? :created : :updated)
       end
     end

@@ -208,6 +208,18 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     assert_not target.entries.find_by!(name: "Parking").transaction.questions.sole.open?
   end
 
+  test "an unreadable paid back date in a file does not reopen what was paid" do
+    reimbursement = flag(amount: 12, reimbursed_on: Date.new(2026, 3, 4))
+    importer = Family::DataImporter.new(families(:dylan_family), "")
+    importer.instance_variable_get(:@id_mappings)[:transactions]["old"] = reimbursement.transaction_id
+
+    importer.send(:import_transaction_reimbursements, [ { "data" => { "transaction_id" => "old", "reimbursed_on" => "not-a-date" } } ])
+    assert_equal Date.new(2026, 3, 4), reimbursement.reload.reimbursed_on
+
+    importer.send(:import_transaction_reimbursements, [ { "data" => { "transaction_id" => "old", "reimbursed_on" => nil } } ])
+    assert_nil reimbursement.reload.reimbursed_on
+  end
+
   test "a date the database cannot hold is no date" do
     assert_nil TransactionReimbursement.parse_date("0000-01-01")
     assert_nil TransactionReimbursement.parse_date("2026-13-01")
@@ -215,7 +227,7 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
   end
 
   private
-    def flag(account: accounts(:depository), **attributes)
-      create_transaction(account: account, **attributes).transaction.create_reimbursement!
+    def flag(account: accounts(:depository), reimbursed_on: nil, **attributes)
+      create_transaction(account: account, **attributes).transaction.create_reimbursement!(reimbursed_on: reimbursed_on)
     end
 end

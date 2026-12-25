@@ -29,24 +29,29 @@ class Transactions::ReimbursementsController < ApplicationController
     reimbursed_on = TransactionReimbursement.parse_date(params[:reimbursed_on])
     return redirect_to transactions_reimbursements_path, alert: t(".invalid_date") unless reimbursed_on
 
-    reimbursements = TransactionReimbursement.annotatable_by(Current.user)
-                                             .owed
-                                             .where(id: Array(params[:ids]))
-                                             .with_entry
-                                             .to_a
-    return redirect_to transactions_reimbursements_path, alert: t(".nothing_selected") if reimbursements.empty?
+    settled = settle_selected(reimbursed_on)
+    return redirect_to transactions_reimbursements_path, alert: t(".nothing_selected") if settled.zero?
 
-    TransactionReimbursement.transaction do
-      reimbursements.each do |reimbursement|
-        reimbursement.update!(reimbursed_on: reimbursed_on)
-        reimbursement.entry.mark_user_modified!
-      end
-    end
-
-    redirect_to transactions_reimbursements_path, notice: t(".settled", count: reimbursements.size)
+    redirect_to transactions_reimbursements_path, notice: t(".settled", count: settled)
   end
 
   private
+    # Returns how many were marked.
+    def settle_selected(reimbursed_on)
+      selected = TransactionReimbursement.annotatable_by(Current.user).owed.where(id: Array(params[:ids]))
+
+      TransactionReimbursement.transaction do
+        # A split edit locks its parts' transactions too, so a part can't be
+        # marked paid while it is being removed. Read again once locked.
+        Transaction.where(id: selected.pluck(:transaction_id)).order(:id).lock.load
+
+        selected.with_entry.to_a.each do |reimbursement|
+          reimbursement.update!(reimbursed_on: reimbursed_on)
+          reimbursement.entry.mark_user_modified!
+        end.size
+      end
+    end
+
     def newest_first(scope)
       scope.to_a.sort_by { |reimbursement| [ reimbursement.entry.date, reimbursement.entry.created_at ] }.reverse
     end
