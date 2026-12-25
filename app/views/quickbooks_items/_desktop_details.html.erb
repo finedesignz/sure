@@ -33,6 +33,12 @@
               href: quickbooks_desktop_connection_path(quickbooks_item), form: { data: { turbo: false } }) %>
       </div>
       <p class="text-xs text-secondary"><%= t(".new_password_hint") %></p>
+
+      <% if quickbooks_item.mappings.where.not(problem: nil).any? %>
+        <%= render DS::Button.new(text: t(".check_accounts"), icon: "refresh-cw", variant: :outline, method: :post,
+              href: recheck_accounts_quickbooks_desktop_connection_path(quickbooks_item)) %>
+        <p class="text-xs text-secondary"><%= t(".check_accounts_hint") %></p>
+      <% end %>
     <% else %>
       <p class="text-sm text-secondary"><%= t(".reconnect_hint") %></p>
       <%= render DS::Button.new(text: t(".reconnect"), icon: "plug", method: :patch,

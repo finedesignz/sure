@@ -44,6 +44,22 @@ class QuickbooksDesktopConnectionsControllerTest < ActionDispatch::IntegrationTe
     assert_select "form[action=?]", sync_quickbooks_item_path(online)
   end
 
+  test "has accounts with a problem checked again" do
+    item = create_desktop_item
+    button = "form[action=?]", recheck_accounts_quickbooks_desktop_connection_path(item)
+    get quickbooks_item_url(item)
+    assert_select(*button, count: 0)
+
+    mapping = item.mappings.first
+    mapping.update!(problem: "Inactive", recheck_at: 1.day.from_now)
+    get quickbooks_item_url(item)
+    assert_select(*button)
+
+    post recheck_accounts_quickbooks_desktop_connection_url(item)
+    assert_redirected_to quickbooks_item_path(item)
+    assert_nil mapping.reload.problem
+  end
+
   test "downloads the setup file" do
     item = create_desktop_item
 
@@ -119,8 +135,10 @@ class QuickbooksDesktopConnectionsControllerTest < ActionDispatch::IntegrationTe
     assert_response :not_found
     patch quickbooks_desktop_connection_url(item)
     assert_response :not_found
-    post confirm_company_quickbooks_desktop_connection_url(item)
-    assert_response :not_found
+    %i[confirm_company recheck_accounts].each do |action|
+      post url_for(controller: "quickbooks_desktop_connections", action: action, id: item)
+      assert_response :not_found
+    end
 
     sign_in @user
     @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))

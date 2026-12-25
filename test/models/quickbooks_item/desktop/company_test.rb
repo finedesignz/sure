@@ -101,6 +101,28 @@ class QuickbooksItem::Desktop::CompanyTest < ActiveSupport::TestCase
     assert_nil @item.reload.company_key
   end
 
+  test "a family with a company of the same name changes nothing for another" do
+    other_family = families(:empty)
+    account = other_family.accounts.create!(name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    theirs = QuickbooksItem.create!(family: other_family, edition: "desktop", name: NAME, company_key: NAME.downcase, company_file: COMPANY_FILE)
+    bind
+    ours = create_settled_transaction(name: "Same", amount: 42)
+    twin = create_settled_transaction(account: account, name: "Same", amount: 42, category: nil)
+    posting = theirs.postings.create!(kind: "expense", status: "sent", date: twin.date, amount: 42, currency: "USD", request_id: "theirs")
+    claim = posting.posting_entries.create!(quickbooks_item: theirs, entry_id: twin.id, root_entry_id: twin.id, account_id: account.id,
+                                            date: twin.date, amount: 42, root_amount: 42)
+    # Gone from Sure, which is when a look-alike could take over a claim.
+    twin.destroy!
+
+    assert_equal @item, @item.meet_company(name: NAME, path: COMPANY_FILE, stamps: [])
+    run_session(@quickbooks)
+
+    assert @item.posting_entries.exists?(entry_id: ours.id)
+    assert_equal 2, @quickbooks.transactions.size
+    assert_nil claim.reload.relinked_at
+    assert_nil theirs.reload.pending_company_file
+  end
+
   test "stops when another company is opened during the run" do
     create_settled_transaction
     ticket = sign_in_web_connector

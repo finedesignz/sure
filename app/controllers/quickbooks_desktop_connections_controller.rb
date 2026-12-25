@@ -4,7 +4,7 @@ class QuickbooksDesktopConnectionsController < ApplicationController
 
   before_action :require_admin!
   before_action :require_preview_features!
-  before_action :set_quickbooks_item, only: %i[show update confirm_company]
+  before_action :set_quickbooks_item, only: %i[show update confirm_company recheck_accounts]
 
   # The setup file for the Web Connector.
   def show
@@ -29,6 +29,11 @@ class QuickbooksDesktopConnectionsController < ApplicationController
   def confirm_company
     flash_message = @quickbooks_item.confirm_company_moved!(params[:company_file]) ? { notice: t(".success") } : { alert: t(".refused") }
     redirect_to quickbooks_item_path(@quickbooks_item), **flash_message, status: :see_other
+  end
+
+  def recheck_accounts
+    @quickbooks_item.recheck_accounts!(now: true)
+    redirect_to quickbooks_item_path(@quickbooks_item), notice: t(".success"), status: :see_other
   end
 
   private

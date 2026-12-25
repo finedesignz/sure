@@ -7,7 +7,7 @@
 # connection sends nothing newer.
 #
 # What stands in the way of an account is noted on its mapping. The planner then
-# holds back the transactions that need it.
+# holds back the transactions that need it until the account is checked again.
 class QuickbooksItem::Desktop::Conversation
   FINISHED = 100
   FAILED = -1
@@ -16,6 +16,8 @@ class QuickbooksItem::Desktop::Conversation
   # Looking an account up, adding up to five levels and looking again. More means
   # that QuickBooks says it has the account, yet never finds it by its name.
   ACCOUNT_REQUESTS_PER_MAPPING = 10
+  # For trouble with an account that may be over by then.
+  RECHECK_AFTER = 1.hour
   # QuickBooks could not read the request, so it did nothing with it.
   UNREADABLE = "80040400".freeze
 
@@ -30,11 +32,10 @@ class QuickbooksItem::Desktop::Conversation
   end
 
   class << self
-    # Call at the start of a run, before anything is counted. Accounts that did not
-    # fit get another look: the member may have put them right in QuickBooks.
+    # Call at the start of a run, before anything is counted.
     def prepare(item)
       item.outbox.release_unsent!
-      item.mappings.where.not(problem: nil).update_all(problem: nil) if item.sending?
+      item.recheck_accounts!
     end
 
     # A connection that has not met its company yet gets a session as well, so the
@@ -50,10 +51,18 @@ class QuickbooksItem::Desktop::Conversation
       [ due + item.planner.ready_count, POSTINGS_PER_SESSION ].min
     end
 
-    # An unanswered posting whose time to be repeated has not come.
+    # An unanswered posting whose time to be repeated has not come. One that won't
+    # be, because its account is no longer sent, keeps nothing waiting.
     def awaiting_answer?(item)
       item.postings.unanswered.where(attempts: ...QuickbooksItem::Outbox::MAX_ATTEMPTS)
-        .where("next_attempt_at > ?", Time.current).exists?
+        .where("next_attempt_at > ?", Time.current)
+        .where("error_code IS DISTINCT FROM ?", QuickbooksItem::Outbox::PARKED)
+        .any? { |posting| chosen?(item, posting) }
+    end
+
+    # Whether the member still sends every account it is about.
+    def chosen?(item, posting)
+      (posting.posting_entries.pluck(:account_id) - item.enabled_account_ids).empty?
     end
   end
 
@@ -214,14 +223,23 @@ class QuickbooksItem::Desktop::Conversation
       nil
     end
 
-    # Goes on with whatever does not need this account.
     # QuickBooks repeats its answer to a request it remembers, but only the company
     # file itself tells for sure. So look there first, which counts as an attempt.
     def repeat(posting)
-      return ask("posting", posting.request_body) if state["absent"] == posting.id
+      if state["absent"] == posting.id
+        return park(posting) unless self.class.chosen?(item, posting)
+        return ask("posting", posting.request_body)
+      end
 
       outbox.attempt!(posting, posting.request_body)
       ask("lookup", qbxml.posting_query(posting))
+    end
+
+    # Not found is no proof that QuickBooks doesn't have it: a memo can be edited.
+    def park(posting)
+      session.update!(posting: nil)
+      outbox.park!(posting, message: problem(:parked))
+      nil
     end
 
     def receive_lookup(posting, answer)
@@ -231,18 +249,19 @@ class QuickbooksItem::Desktop::Conversation
       # Status 1 says that nothing matched.
       if result.nil? || !result.about?(posting) || !(result.ok? || result.code == "1")
         postpone(posting, *(result ? [ result.code, result.message ] : answer.message_set_status))
-      elsif (remote_id = result.transaction_id_by_memo(type, qbxml.tag(posting)))
+      elsif (record = result.record_by_memo(type, qbxml.tag(posting)))
         session.update!(posting: nil)
-        outbox.confirm!(posting, remote_type: type, remote_id: remote_id)
+        outbox.confirm!(posting, remote_type: type, remote_id: record.at_xpath("./TxnID")&.text)
       else
         state["absent"] = posting.id
         session.save!
       end
     end
 
-    def hold_back(posting, mapping, message)
+    # Goes on with whatever does not need this account.
+    def hold_back(posting, mapping, message, **recheck)
       session.update!(posting: nil)
-      outbox.hold!(posting, mapping, problem: message)
+      outbox.hold!(posting, mapping, problem: message, **recheck)
       nil
     end
 
@@ -268,7 +287,7 @@ class QuickbooksItem::Desktop::Conversation
         answered(posting)
       elsif result.refused_for_now?
         answered(posting)
-        outbox.release!(posting, busy_mapping(posting), problem: result.message)
+        outbox.release!(posting, busy_mapping(posting), problem: result.message, recheck_at: RECHECK_AFTER.from_now)
       elsif result.refused?
         refuse(posting, result)
       else
@@ -346,7 +365,7 @@ class QuickbooksItem::Desktop::Conversation
       result = answer.result("AccountQuery")
       # 1 and 500 say that some or all of the names don't exist.
       stop(:unclear_answer) if result.nil?
-      return account_failed(posting, :account_not_found_out, result.message) unless result.ok? || result.code.in?(%w[1 500])
+      return account_failed(posting, :account_not_found_out, result.message, recheck_at: RECHECK_AFTER.from_now) unless result.ok? || result.code.in?(%w[1 500])
 
       known_accounts.learn(state["names"], result.records("Account"))
       session.save!
@@ -360,17 +379,18 @@ class QuickbooksItem::Desktop::Conversation
         known_accounts.added(name, result.records("Account").first)
         session.save!
       else
-        account_failed(posting, :account_not_added, result&.message)
+        lasting = result&.refused? && !result.refused_for_now?
+        account_failed(posting, :account_not_added, result&.message, **(lasting ? {} : { recheck_at: RECHECK_AFTER.from_now }))
       end
     end
 
     # Holds back this account whatever went wrong. Ending the run instead would
     # have the next one fail on the same account, and nothing else would ever go.
-    def account_failed(posting, reason, message)
+    def account_failed(posting, reason, message, **recheck)
       mapping = item.mappings.find_by(id: state["mapping_id"])
       return unless posting && mapping
 
-      hold_back(posting, mapping, problem(reason, name: mapping.remote_name, reason: message.presence || problem(:unclear_answer)))
+      hold_back(posting, mapping, problem(reason, name: mapping.remote_name, reason: message.presence || problem(:unclear_answer)), **recheck)
     end
 
     # --- Answers ---
@@ -401,7 +421,8 @@ class QuickbooksItem::Desktop::Conversation
         answered(posting)
         turn_down(posting, code, message)
       elsif step == "add_account" || (step == "accounts" && unreadable)
-        account_failed(posting, step == "accounts" ? :account_not_found_out : :account_not_added, message)
+        account_failed(posting, step == "accounts" ? :account_not_found_out : :account_not_added, message,
+                       **(unreadable ? {} : { recheck_at: RECHECK_AFTER.from_now }))
       else
         stop_with(message)
       end

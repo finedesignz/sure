@@ -178,6 +178,33 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     assert_equal [ "sending", 6 ], @item.postings.sole.then { |posting| [ posting.status, posting.attempts ] }
   end
 
+  test "does not repeat a posting whose account the member no longer sends" do
+    create_settled_transaction
+    close(reach_posting.first)
+    @item.chart.for_account(accounts(:depository)).update!(enabled: false)
+
+    travel(10.minutes) { assert_equal 100, run_session(@quickbooks) }
+
+    assert_empty @quickbooks.transactions
+    assert_equal [ "sending", "parked" ], @item.postings.sole.then { |posting| [ posting.status, posting.error_code ] }
+
+    create_settled_transaction(name: "Later", account: accounts(:credit_card))
+    travel(20.minutes) { run_session(@quickbooks) }
+    assert_equal %w[CreditCardChargeAddRq], @quickbooks.transactions.map(&:name), "a parked posting holds up nothing"
+  end
+
+  test "still finds a posting whose account the member no longer sends" do
+    create_settled_transaction
+    ticket, request = reach_posting(@quickbooks)
+    @quickbooks.process(request)
+    close(ticket)
+    @item.chart.for_account(accounts(:depository)).update!(enabled: false)
+
+    travel(10.minutes) { run_session(@quickbooks) }
+
+    assert @item.postings.sole.sent?
+  end
+
   test "an unreadable repeat says nothing about the first sending" do
     create_settled_transaction
     close(reach_posting.first)
@@ -269,6 +296,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     assert_held_back "The list is in use"
     close(ticket)
 
+    travel 2.hours
     _, again = reach_posting
     assert_match "CheckAddRq", again
     assert_not_equal request[/newMessageSetID="(\h+)"/, 1], again[/newMessageSetID="(\h+)"/, 1]
@@ -452,6 +480,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
         request = @quickbooks.process(next_request(ticket))
       end
       close(ticket)
+      travel 2.hours
     end
 
     assert_equal %w[CreditCardChargeAddRq], @quickbooks.transactions.map(&:name)
@@ -567,5 +596,4 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
       assert_empty @item.postings.rejected
       assert_equal 1, @item.reload.planner.waiting[:account_problem]
     end
-
 end

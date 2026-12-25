@@ -40,10 +40,9 @@ class QuickbooksItem::Desktop::Answer
       records(type).first&.at_xpath("./TxnID")&.text.presence
     end
 
-    # @return [String, nil] the id of the transaction with this in a memo
-    def transaction_id_by_memo(type, tag)
-      record = records(type).find { |candidate| candidate.xpath(".//Memo").any? { |memo| memo.text.include?(tag) } }
-      record&.at_xpath("./TxnID")&.text.presence
+    # The transaction with this in a memo.
+    def record_by_memo(type, tag)
+      records(type).find { |record| record.xpath(".//Memo").any? { |memo| memo.text.include?(tag) } }
     end
   end
 

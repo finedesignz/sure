@@ -153,6 +153,7 @@ moment, so the member can choose accounts before the first run.
 | [`Desktop::Qbxml`](../../app/models/quickbooks_item/desktop/qbxml.rb), [`Desktop::Answer`](../../app/models/quickbooks_item/desktop/answer.rb) | Write requests, read answers |
 
 "Sync now" is missing for Desktop, because only the Web Connector can start a run.
+The page offers "Check accounts again" instead when an account has a problem.
 
 ### Rules it keeps to
 
@@ -169,7 +170,8 @@ moment, so the member can choose accounts before the first run.
 - **Look first, then repeat.** QuickBooks answers a repeated message set from
   memory, but remembers only so many. So every memo ends in `[Sure <request_id>]`,
   and before a repeat Sure asks for the transactions of that type and day. Tag
-  found: confirmed. Not found: the same bytes go again. Any other answer: nothing is
+  found: confirmed. Not found: the same bytes go again, unless the member no longer
+  sends the account. Then the posting is parked, and later ones go on. Any other answer: nothing is
   sent. A memo edited in QuickBooks no longer gives the posting away; then only the
   message set does. The next new posting names the last one that was settled at the
   first sending as `oldMessageSetID`, which lets QuickBooks forget it.
@@ -178,7 +180,7 @@ moment, so the member can choose accounts before the first run.
 - **What an answer means.** Status 0 confirms. A status in the 3000s, or HRESULT
   `0x80040400` (unreadable request) at the first sending, means nothing was stored.
   Records in use (3175, 3176) and missing permissions (3260, 3261, 3263) hold back
-  one of the two accounts until the next run, taking turns. Everything else,
+  one of the two accounts for an hour, taking turns. Everything else,
   including 3231 and message set errors such as 9001, is open.
 - **Accounts** are looked up by name before anything is added. A bank or card must
   be that type; a category may be any type except bank, card, receivable, payable

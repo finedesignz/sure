@@ -18,6 +18,7 @@ en:
       no_company_file: The Web Connector did not say which company file is open.
       no_answer: QuickBooks did not answer. The same request will be sent again.
       not_opened: The Web Connector could not reach the company in QuickBooks. %{details}
+      parked: Sure can't tell whether QuickBooks got this transaction. Its account is no longer sent, so it isn't sent again.
       same_account: 'Both sides of a transfer go to the account "%{name}" in QuickBooks. Give one of them another name under "Where things go".'
       session_over: This run is over. The next one carries on from here.
       too_old: Sure needs QuickBooks Desktop 2014 or newer.
@@ -42,6 +43,8 @@ en:
       needs_https: The Web Connector only calls addresses that start with https. Set that up for Sure first.
       subtitle: Copy it now. Sure shows it only once.
       title: Connect QuickBooks Desktop
+    recheck_accounts:
+      success: The next run looks at every account again.
   quickbooks_items:
     connect_desktop:
       connect: Connect QuickBooks Desktop
@@ -50,6 +53,8 @@ en:
       subtitle: Intuit's Web Connector asks Sure for new transactions and enters them in QuickBooks.
       title: QuickBooks Desktop
     desktop_details:
+      check_accounts: Check accounts again
+      check_accounts_hint: Some accounts could not be used, see "Where things go". Put them right in QuickBooks, then have them checked in the next run.
       confirm_company: This is the same company, moved
       confirm_company_hint: Choose this only if you moved or renamed the file. If it is a copy or another company, open the right file in QuickBooks instead.
       ago: "%{time} ago"
