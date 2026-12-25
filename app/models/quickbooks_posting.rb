@@ -88,8 +88,9 @@ class QuickbooksPosting < ApplicationRecord
     mapping_for("counter_key")
   end
 
+  # Not a transfer leg that follows its other leg there.
   def uncategorized?
-    document["counter_key"].in?([ QuickbooksMapping::UNCATEGORIZED_EXPENSE, QuickbooksMapping::UNCATEGORIZED_INCOME ])
+    !document["transfer_leg"] && document["counter_key"].in?([ QuickbooksMapping::UNCATEGORIZED_EXPENSE, QuickbooksMapping::UNCATEGORIZED_INCOME ])
   end
 
   def payee
