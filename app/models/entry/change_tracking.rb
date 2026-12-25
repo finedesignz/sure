@@ -16,15 +16,14 @@ module Entry::ChangeTracking
 
     def log_entry_edited
       field_changes = saved_changes.slice(*TRACKED_ATTRIBUTES)
+      return if field_changes.empty? && !saved_change_to_account_id?
 
-      if saved_change_to_account_id?
+      LedgerChange.capture(self, action: "edited", previous_date: date_before_last_save) do
+        next field_changes unless saved_change_to_account_id?
+
         names = Account.where(id: saved_change_to_account_id).pluck(:id, :name).to_h
-        field_changes["account"] = saved_change_to_account_id.map { |id| names[id] }
+        field_changes.merge("account" => saved_change_to_account_id.map { |id| names[id] })
       end
-
-      return if field_changes.empty?
-
-      LedgerChange.capture(self, action: "edited", field_changes: field_changes, previous_date: date_before_last_save)
     end
 
     # Entries removed along with their whole account take their history with

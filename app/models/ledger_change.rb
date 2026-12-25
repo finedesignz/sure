@@ -24,9 +24,14 @@ class LedgerChange < ApplicationRecord
   end
 
   class << self
-    def capture(entry, action:, field_changes: {}, previous_date: nil)
-      attributes = attributes_for(entry, action:, field_changes:, previous_date:)
-      create!(attributes) if attributes
+    # The block returns the field changes. It only runs when the change is going
+    # to be recorded, so unattended writes don't pay for looking up names.
+    def capture(entry, action:, previous_date: nil)
+      attributes = attributes_for(entry, action:, previous_date:)
+      return unless attributes
+
+      attributes[:field_changes] = yield if block_given?
+      create!(attributes)
     end
 
     # For Transaction.reassign_category!, which writes with update_all and so
@@ -43,7 +48,8 @@ class LedgerChange < ApplicationRecord
           previous_id = previous_category_ids[entry.entryable_id]
           next if previous_id == category_id
 
-          attributes_for(entry, action: "edited", field_changes: { "category" => [ names[previous_id], names[category_id] ] })
+          attributes = attributes_for(entry, action: "edited")
+          attributes&.merge(field_changes: { "category" => [ names[previous_id], names[category_id] ] })
         end
 
         insert_all!(rows) if rows.any?
@@ -53,14 +59,14 @@ class LedgerChange < ApplicationRecord
     # For the stale pending cleanup, which excludes with update_all.
     def capture_exclusions(entry_ids)
       rows = Entry.where(id: entry_ids).includes(account: :family).filter_map do |entry|
-        attributes_for(entry, action: "edited", field_changes: { "excluded" => [ false, true ] })
+        attributes_for(entry, action: "edited")&.merge(field_changes: { "excluded" => [ false, true ] })
       end
 
       insert_all!(rows) if rows.any?
     end
 
     private
-      def attributes_for(entry, action:, field_changes:, previous_date: nil)
+      def attributes_for(entry, action:, previous_date: nil)
         closed_on = entry.account.family.books_closed_on
         closed = closed_on.present? && [ previous_date, entry.date ].compact.min <= closed_on
         return unless Current.user || closed
@@ -78,7 +84,7 @@ class LedgerChange < ApplicationRecord
           entry_name: entry.name,
           amount: entry.amount,
           currency: entry.currency,
-          field_changes: field_changes,
+          field_changes: {},
           closed_through: (closed_on if closed)
         }
       end
