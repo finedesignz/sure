@@ -23,7 +23,7 @@ en:
       over: "Over by %{amount}"
       room: "%{amount} left"
       used: "%{used} of %{limit} used."
-      combined: "With employer money: %{combined}. The combined ceiling for each employer's plan is %{limit}."
+      combined: "With employer money, across all plans: %{combined}. Each employer's plan has its own combined ceiling of %{limit}."
       employer_outside: "Employer money, which does not use this limit: %{amount}."
       shared: "401(k), 403(b), TSP and SIMPLE share a %{limit} limit, and %{used} went into the other plans."
       counted_for: "Counts for %{year}"
