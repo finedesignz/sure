@@ -120,6 +120,9 @@ en:
       transfer_refused:
         one: 1 belongs to a transfer whose other side QuickBooks refused. See Needs attention.
         other: "%{count} belong to transfers whose other side QuickBooks refused. See Needs attention."
+      transfer_sent_elsewhere:
+        one: 1 belongs to a transfer whose other side another connection seems to have sent. Enter this side in QuickBooks yourself.
+        other: "%{count} belong to transfers whose other side another connection seems to have sent. Enter this side in QuickBooks yourself."
       transfer_to_review:
         one: 1 is a suggested transfer you haven't confirmed
         other: "%{count} are suggested transfers you haven't confirmed"

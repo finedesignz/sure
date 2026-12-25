@@ -68,7 +68,7 @@ class QuickbooksItem::ReturnedEntriesTest < ActiveSupport::TestCase
     Transfer.create!(outflow_transaction: Transaction.find(paid.id), inflow_transaction: received.entryable, status: "confirmed")
 
     assert_empty send_all
-    assert_equal({ sent_elsewhere: 2 }, @item.planner.waiting)
+    assert_equal({ sent_elsewhere: 1, transfer_sent_elsewhere: 1 }, @item.planner.waiting)
   end
 
   test "a relink that fails halfway starts over" do

@@ -33,7 +33,7 @@ back what is likely to change, because a sent transaction can't be taken back:
 | Split | Never sent: QuickBooks already holds this money under a different split |
 | Transfer changed | Never sent: its other leg was edited since it was sent, or sent as part of a different transfer |
 | Transfer refused | QuickBooks took the other leg after all: it was refused, so there is nothing to cancel out |
-| Sent elsewhere | Never sent: it looks like one another connection sent to this company |
+| Sent elsewhere | Never sent: it, or the other leg of its transfer, looks like one another connection sent to this company |
 | Account problem | QuickBooks can use the account it posts to. Checked again after a day, after a rename, or when the member presses Sync |
 
 A sent transaction that is later edited, excluded or deleted in Sure, or whose
