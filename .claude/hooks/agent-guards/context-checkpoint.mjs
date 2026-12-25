@@ -12,7 +12,7 @@ const mbLimit = Number(process.env.AGENT_GUARDS_TRANSCRIPT_MB || 4);
 const sid = String(inp.session_id || 'unknown').replace(/[^\w-]/g, '').slice(0, 80) || 'unknown';
 const base = join(stateDir(), `ctx-${sid}`);
 // Parallel tool calls run this hook concurrently. Appending one byte per call never loses a count,
-// and an exclusive create lets exactly one call raise each note.
+// and an exclusive create raises each note at most once. Calls that land together share the newest note.
 appendFileSync(`${base}.calls`, '.');
 const calls = statSync(`${base}.calls`).size;
 const once = name => { try { writeFileSync(`${base}.${name}`, '', { flag: 'wx' }); return true; } catch { return false; } };
