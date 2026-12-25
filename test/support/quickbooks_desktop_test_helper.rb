@@ -173,7 +173,7 @@ module QuickbooksDesktopTestHelper
     ticket = sign_in_web_connector
     request = next_request(ticket, host_answer: host_answer)
     until request.empty? || request.include?("newMessageSetID")
-      answer(ticket, quickbooks.process(request))
+      flunk "The run ended without a posting" if answer(ticket, quickbooks.process(request)) == 100
       request = next_request(ticket)
     end
     [ ticket, request ]

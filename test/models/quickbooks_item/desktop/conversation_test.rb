@@ -166,6 +166,48 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     assert_equal [ @item.postings.sole ], @item.postings.needs_attention
   end
 
+  test "a purchase just like one QuickBooks confirmed is still repeated" do
+    create_settled_transaction(name: "First", amount: 30)
+    run_session(@quickbooks)
+    @quickbooks.transactions.sole.xpath(".//Memo").each { |memo| memo.content = "Tidied by the bookkeeper" }
+    create_settled_transaction(name: "Second", amount: 30)
+    ticket, = reach_posting(@quickbooks)
+    close(ticket)
+
+    travel(10.minutes) { run_session(@quickbooks) }
+    assert_equal 2, @item.postings.sent.count
+    assert_equal 2, @quickbooks.transactions.size
+  end
+
+  test "drops a posting the member settles while QuickBooks looks for it" do
+    create_settled_transaction
+    ticket, = reach_posting(@quickbooks)
+    close(ticket)
+
+    travel 10.minutes do
+      ticket = sign_in_web_connector
+      request = next_request(ticket, host_answer: company_answer)
+      assert_match "CheckQueryRq", request
+      @item.outbox.settle!(@item.postings.sole)
+      assert_equal 100, finish_session(ticket, request)
+    end
+    assert_empty @quickbooks.transactions
+  end
+
+  test "drops a posting the member settles right after the lookup" do
+    create_settled_transaction
+    ticket, = reach_posting(@quickbooks)
+    close(ticket)
+
+    travel 10.minutes do
+      ticket = sign_in_web_connector
+      answer(ticket, @quickbooks.process(next_request(ticket, host_answer: company_answer)))
+      @item.outbox.settle!(@item.postings.sole)
+      assert_equal 100, finish_session(ticket, next_request(ticket))
+    end
+    assert_empty @quickbooks.transactions
+  end
+
   test "after a few days only the member has a request repeated" do
     create_settled_transaction
     ticket, = reach_posting(@quickbooks)
@@ -234,14 +276,14 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     ]
 
     answers.each_with_index do |response, index|
-      travel_to((index + 1).days.from_now) do
+      travel_to(((index + 1) * 7).hours.from_now) do
         ticket = sign_in_web_connector
         assert_equal(-1, look_up(ticket, response))
         assert_equal "", next_request(ticket)
         close(ticket)
       end
     end
-    travel_to 9.days.from_now do
+    travel_to 60.hours.from_now do
       ticket = sign_in_web_connector
       next_request(ticket, host_answer: company_answer)
       assert_equal(-1, answer(ticket, "", hresult: "0x80040400", message: "Parse error"))
@@ -299,7 +341,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
 
     late.each_with_index do |response, index|
       response = response.gsub("0" * 20) { @item.postings.sole.request_id }
-      travel_to((index + 1).days.from_now) do
+      travel_to(((index + 1) * 7).hours.from_now) do
         ticket, = reach_posting
         assert_equal(-1, answer(ticket, response))
         assert @item.postings.sole.sending?
@@ -415,7 +457,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     }
 
     unclear.each_with_index do |(response, code), index|
-      travel_to((index + 1).days.from_now) do
+      travel_to(((index + 1) * 7).hours.from_now) do
         ticket, = reach_posting
         assert_equal(-1, answer(ticket, response.call))
         assert_equal [ "sending", code ], @item.postings.sole.then { |posting| [ posting.status, posting.error_code ] }
@@ -708,6 +750,17 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
   end
 
   private
+    # Answers until the run is over, or for ten requests.
+    def finish_session(ticket, request)
+      10.times do
+        progress = answer(ticket, @quickbooks.process(request))
+        return progress unless progress.between?(0, 99)
+
+        request = next_request(ticket)
+      end
+      flunk "The run does not end"
+    end
+
     def assert_held_back(problem)
       assert_match problem, @item.mappings.where.not(problem: nil).sole.problem
       assert_empty @item.postings.rejected

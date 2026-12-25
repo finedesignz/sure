@@ -241,6 +241,10 @@ class QuickbooksItem::Desktop::Conversation
 
       outbox.attempt!(posting, posting.request_body)
       ask("lookup", qbxml.posting_query(posting))
+    rescue ActiveRecord::RecordNotFound
+      # Settled by the member in the meantime.
+      session.update!(posting: nil)
+      nil
     end
 
     def receive_lookup(posting, answer)
@@ -255,7 +259,8 @@ class QuickbooksItem::Desktop::Conversation
         outbox.confirm!(posting, remote_type: type, remote_id: record.at_xpath("./TxnID")&.text)
       else
         state["absent"] = posting.id
-        state["alike"] = result.alike?(posting, type)
+        known_ids = item.postings.sent.where(remote_type: type, date: posting.date).pluck(:remote_id)
+        state["alike"] = result.alike?(posting, type, known_ids: known_ids)
         session.save!
       end
     end
@@ -409,8 +414,11 @@ class QuickbooksItem::Desktop::Conversation
       when "currency" then receive_currency(answer)
       when "accounts" then receive_accounts(posting, answer)
       when "add_account" then receive_added_account(posting, answer)
-      when "lookup" then receive_lookup(posting, answer) if posting&.sending?
-      when "posting" then receive_posting(posting, answer) if posting&.sending?
+      when "lookup", "posting"
+        # The member may have settled it while QuickBooks was looking.
+        return session.update!(posting: nil) unless posting&.sending?
+
+        step == "lookup" ? receive_lookup(posting, answer) : receive_posting(posting, answer)
       end
     rescue QuickbooksItem::Desktop::SafeXml::Invalid
       receive_failure(step, posting, code: "unclear_answer", message: problem(:unclear_answer))

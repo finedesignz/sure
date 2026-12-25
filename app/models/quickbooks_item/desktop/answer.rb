@@ -45,9 +45,11 @@ class QuickbooksItem::Desktop::Answer
     end
 
     # Whether one of the transactions could be the posting with its memo edited:
-    # the same amount, and marked as no other posting.
-    def alike?(posting, type)
+    # the same amount, and neither marked nor known as another posting.
+    def alike?(posting, type, known_ids: [])
       records(type).any? do |record|
+        next if known_ids.include?(record.at_xpath("./TxnID")&.text)
+
         amount = record.at_xpath("./Amount | ./DepositTotal | ./JournalDebitLine/Amount")&.text
         amount.to_d == posting.amount.round(2) && record.xpath(".//Memo").none? { |memo| memo.text.match?(/\[Sure \h{20}\]/) }
       end
