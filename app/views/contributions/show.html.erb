@@ -14,12 +14,12 @@
   <% end %>
 
   <% @editable_owners.each do |owner| %>
-    <% profile = owner.contribution_profile %>
+    <% profile = owner.contribution_profile(@year) %>
     <div class="bg-container rounded-xl shadow-border-xs p-4">
       <%= styled_form_with scope: :profile, url: contribution_profile_path(owner, year: @year), method: :patch, class: "flex flex-col md:flex-row md:items-end gap-2" do |f| %>
         <p class="text-sm font-medium text-primary md:mr-auto"><%= owner.display_name %></p>
         <%= f.number_field :birth_year, label: t(".birth_year"), value: profile[:birth_year], min: 1900, max: Date.current.year, id: dom_id(owner, :birth_year) %>
-        <%= f.select :hsa_coverage, Contribution::Limits::HSA_COVERAGES.map { [ t(".coverages.#{_1}"), _1 ] }, { label: t(".hsa_coverage"), selected: profile[:hsa_coverage] || "self_only" }, { id: dom_id(owner, :hsa_coverage) } %>
+        <%= f.select :hsa_coverage, Contribution::Limits::HSA_COVERAGES.map { [ t(".coverages.#{_1}"), _1 ] }, { label: t(".hsa_coverage", year: @year), selected: profile[:hsa_coverage] || "self_only" }, { id: dom_id(owner, :hsa_coverage) } %>
         <%= render DS::Button.new(text: t(".save"), type: "submit", variant: "outline") %>
       <% end %>
     </div>

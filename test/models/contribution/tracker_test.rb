@@ -58,12 +58,12 @@ class Contribution::TrackerTest < ActiveSupport::TestCase
     contribute(investment("401k"), 1)
     contribute(investment("hsa"), 1)
 
-    assert @user.update_contribution_profile(birth_year: "1965", hsa_coverage: "family")
+    assert @user.update_contribution_profile(birth_year: "1965", hsa_coverage: "family", tax_year: 2026)
 
     assert_equal 24_500 + 11_250, summary_for("workplace").limit
     assert_equal 7500 + 1100, summary_for("ira").limit
     assert_equal 8750 + 1000, summary_for("hsa").limit
-    assert_not @user.update_contribution_profile(birth_year: "65", hsa_coverage: "family")
+    assert_not @user.update_contribution_profile(birth_year: "65", hsa_coverage: "family", tax_year: 2026)
   end
 
   test "a rollover from a plan with no tracked limit is not a contribution" do
@@ -91,7 +91,7 @@ class Contribution::TrackerTest < ActiveSupport::TestCase
 
   test "catch-up raises the combined ceiling too" do
     contribute(investment("401k"), 1)
-    @user.update_contribution_profile(birth_year: "1970", hsa_coverage: "self_only")
+    @user.update_contribution_profile(birth_year: "1970", hsa_coverage: "self_only", tax_year: 2026)
 
     assert_equal 72_000 + 8_000, summary_for("workplace").total_limit
   end
@@ -109,6 +109,17 @@ class Contribution::TrackerTest < ActiveSupport::TestCase
     summaries = Contribution::Tracker.new(user: users(:family_member), year: 2026).summaries
 
     assert_not_includes summaries.flat_map(&:rows).map { _1.entry.account }, @ira
+  end
+
+  test "HSA coverage is kept per tax year" do
+    contribute(investment("hsa"), 1, date: Date.new(2025, 6, 1))
+    contribute(investment("hsa"), 1)
+    @user.update_contribution_profile(birth_year: "", hsa_coverage: "self_only", tax_year: 2025)
+    @user.update_contribution_profile(birth_year: "", hsa_coverage: "family", tax_year: 2026)
+
+    assert_equal 4300, summary_for("hsa", year: 2025).limit
+    assert_equal 8750, summary_for("hsa").limit
+    assert_equal "family", @user.contribution_profile(2027)[:hsa_coverage]
   end
 
   test "every year has a limit for every group and coverage" do

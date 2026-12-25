@@ -42,6 +42,21 @@ class Insight::Generators::CdMaturityGeneratorTest < ActiveSupport::TestCase
     assert_empty generate
   end
 
+  test "a dismissed upcoming alert comes back when the CD matures" do
+    admin = users(:family_admin)
+    admin.update!(preferences: admin.preferences.to_h.merge("preview_features_enabled" => true))
+    GenerateInsightsJob.perform_now(family_id: @family.id)
+    insight = @family.insights.where(insight_type: "cd_maturity").sole
+    insight.update!(status: "dismissed", dismissed_at: Time.current)
+
+    travel_to Date.new(2026, 3, 16) do
+      GenerateInsightsJob.perform_now(family_id: @family.id)
+    end
+
+    assert_equal %w[active high], [ insight.reload.status, insight.priority ]
+    assert_match @account.name, insight.title
+  end
+
   test "names no CD that an active member cannot open" do
     @account.account_shares.destroy_all
 

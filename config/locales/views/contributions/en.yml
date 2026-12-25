@@ -8,7 +8,7 @@ en:
       empty_title: No accounts to track
       empty_description: Add a 401(k), 403(b), 457(b), TSP, SIMPLE IRA, IRA or HSA account in US dollars to see room left against the limits.
       birth_year: Birth year
-      hsa_coverage: HSA coverage
+      hsa_coverage: "HSA coverage in %{year}"
       coverages:
         self_only: Self only
         family: Family

@@ -76,10 +76,14 @@ class Contribution::Tracker
         next summary unless SHARED_DEFERRAL_GROUPS.include?(summary.group)
 
         summary.with(
-          shared_limit: Contribution::Limits.limit(year:, group: "workplace", **(summary.owner&.contribution_profile || {})),
+          shared_limit: Contribution::Limits.limit(year:, group: "workplace", **profile_for(summary.owner)),
           deferred_elsewhere: deferrals[summary.owner].sum(BigDecimal("0"), &:employee) - summary.employee
         )
       end
+    end
+
+    def profile_for(owner)
+      owner&.contribution_profile(year) || {}
     end
 
     # Closed accounts stay: money put into them still used up the year's limit.
@@ -95,7 +99,7 @@ class Contribution::Tracker
     end
 
     def summarize(owner, group, group_accounts)
-      profile = owner&.contribution_profile || {}
+      profile = profile_for(owner)
       rows = rows_for(group, group_accounts)
       counted = rows.select { _1.counted && _1.tax_year == year }
       amounts = ->(source) { counted.select { _1.source == source }.sum(BigDecimal("0")) { -_1.entry.amount } }

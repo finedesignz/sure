@@ -53,14 +53,14 @@ class ContributionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "saves a birth year, and only for oneself unless admin" do
-    patch contribution_profile_url(@admin), params: { profile: { birth_year: "1970", hsa_coverage: "family" } }
+    patch contribution_profile_url(@admin, year: 2026), params: { profile: { birth_year: "1970", hsa_coverage: "family" } }
 
-    assert_equal({ birth_year: 1970, hsa_coverage: "family" }, @admin.reload.contribution_profile)
+    assert_equal({ birth_year: 1970, hsa_coverage: "family" }, @admin.reload.contribution_profile(2026))
 
     sign_in @member
     patch contribution_profile_url(@admin), params: { profile: { birth_year: "1980", hsa_coverage: "self_only" } }
 
-    assert_equal 1970, @admin.reload.contribution_profile[:birth_year]
+    assert_equal 1970, @admin.reload.contribution_profile(2026)[:birth_year]
   end
 
   test "cannot reach a person in another family" do

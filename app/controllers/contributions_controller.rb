@@ -45,7 +45,7 @@ class ContributionsController < ApplicationController
 
     profile = params.expect(profile: [ :birth_year, :hsa_coverage ])
 
-    if person.update_contribution_profile(birth_year: profile[:birth_year], hsa_coverage: profile[:hsa_coverage])
+    if person.update_contribution_profile(birth_year: profile[:birth_year], hsa_coverage: profile[:hsa_coverage], tax_year: selected_year)
       redirect_to contributions_path(year: selected_year), notice: t(".updated")
     else
       redirect_to contributions_path(year: selected_year), alert: t(".invalid")
