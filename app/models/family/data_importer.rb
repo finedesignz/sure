@@ -1048,6 +1048,9 @@ class Family::DataImporter
         transaction.extra = transaction.extra.merge(data["extra"]) if data["extra"].is_a?(Hash)
 
         entry ||= Entry.new(entryable: transaction)
+        # An earlier run of the same session may have made the parts already.
+        # Splitting again would count the money twice.
+        already_split = entry.persisted? && entry.split_parent?
         entry.assign_attributes(
           account: account,
           date: Date.parse(data["date"].to_s),
@@ -1055,7 +1058,7 @@ class Family::DataImporter
           name: data["name"] || "Imported transaction",
           currency: data["currency"] || account.currency,
           notes: data["notes"],
-          excluded: data["excluded"] || false
+          excluded: already_split || data["excluded"] || false
         )
         if @import_session
           entry.external_id = session_entry_external_id("Transaction", old_id)
@@ -1070,7 +1073,9 @@ class Family::DataImporter
         map_source!(:transactions, old_id, transaction)
         split_rows = importable_split_rows(data)
 
-        if split_rows.any?
+        if already_split
+          # The parts stay as the earlier run left them.
+        elsif split_rows.any?
           @created_entry_ids << entry.id if created
           import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
         else
@@ -1206,6 +1211,7 @@ class Family::DataImporter
 
         map_source!(:transactions, row[:old_id], transaction) if row[:old_id].present?
         @created_entry_ids << child_entry.id
+        increment_summary("Transaction", :split_parts)
       end
     end
 

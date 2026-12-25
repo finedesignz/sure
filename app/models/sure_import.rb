@@ -304,8 +304,13 @@ class SureImport < Import
     # (see Family::DataImporter#import_provider_merchants), which isn't counted
     # under the "Merchant" NDJSON line type, so its creation must be added to
     # the expected merchant delta explicitly.
+    # A split's parts are restored from their parent's line, so they have no
+    # "Transaction" line of their own to be counted by.
     def created_counts_from(summary)
-      { "merchants" => (summary || {}).dig("provider_merchants", "created").to_i }
+      {
+        "merchants" => (summary || {}).dig("provider_merchants", "created").to_i,
+        "transactions" => (summary || {}).dig("transactions", "split_parts").to_i
+      }
     end
 
     def record_readback_verification!(before_counts:, reused_counts: {}, created_counts: {})
