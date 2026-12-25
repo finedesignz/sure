@@ -13,6 +13,9 @@ class QuickbooksItem::Desktop::Conversation
   FAILED = -1
   # Keeps a session short. The Web Connector comes back for the rest.
   POSTINGS_PER_SESSION = 100
+  # Looking an account up, adding up to five levels and looking again. More means
+  # that QuickBooks says it has the account, yet never finds it by its name.
+  ACCOUNT_REQUESTS_PER_MAPPING = 10
   # QuickBooks could not read the request, so it did nothing with it.
   UNREADABLE = "80040400".freeze
 
@@ -153,6 +156,8 @@ class QuickbooksItem::Desktop::Conversation
       QuickbooksItem::Desktop::Answer.new(xml).company if xml.present?
     rescue QuickbooksItem::Desktop::SafeXml::Invalid
       nil
+    rescue QuickbooksItem::Desktop::Answer::UnreadableClosingDate => error
+      stop(:unreadable_closing_date, date: error.message.truncate(40))
     end
 
     # QuickBooks names its home currency in words; Sure needs the code.
@@ -189,8 +194,12 @@ class QuickbooksItem::Desktop::Conversation
       return turn_down(posting, "closing_date", problem(:closing_date, date: I18n.l(closing_date, format: :long))) if closing_date && posting.date <= closing_date
 
       account, counter = posting.account_mapping, posting.counter_mapping
-      account_request([ account, counter ].reject(&:remote_id)) ||
-        transmit(posting, account, counter)
+      request = account_request(posting, [ account, counter ].reject(&:remote_id))
+      return request if request || session.posting.nil?
+      # QuickBooks takes a transfer from an account to itself, which moves nothing.
+      return hold_back(posting, counter, problem(:same_account, name: counter.remote_name)) if account.remote_id == counter.remote_id
+
+      transmit(posting, account, counter)
     rescue QuickbooksItem::Desktop::Accounts::Unusable => error
       hold_back(posting, error.mapping, error.message)
     end
@@ -259,14 +268,19 @@ class QuickbooksItem::Desktop::Conversation
         answered(posting)
       elsif result.refused_for_now?
         answered(posting)
-        # QuickBooks doesn't say which record it was. Holding back the category
-        # rather than the bank account lets the rest have a try.
-        outbox.release!(posting, posting.counter_mapping, problem: result.message)
+        outbox.release!(posting, busy_mapping(posting), problem: result.message)
       elsif result.refused?
         refuse(posting, result)
       else
         postpone(posting, result.code, result.message)
       end
+    end
+
+    # QuickBooks doesn't say which of the two accounts was the trouble. Holding back
+    # the one held longer ago takes turns from run to run, so a busy bank account
+    # can't keep a category from the other banks for good, nor the other way round.
+    def busy_mapping(posting)
+      [ posting.counter_mapping, posting.account_mapping ].min_by(&:updated_at)
     end
 
     def refuse(posting, result)
@@ -293,18 +307,29 @@ class QuickbooksItem::Desktop::Conversation
 
     # --- Accounts ---
 
-    # @return [String, nil] nil once every mapping has its account
-    def account_request(mappings)
+    # @return [String, nil] nil once every mapping has its account, or when the
+    #   posting was held back
+    def account_request(posting, mappings)
       accounts = known_accounts
       names = accounts.unknown_names(mappings)
-      return ask("accounts", qbxml.account_query(names), names: names, mapping_id: mappings.last.id) if names.any?
+      return ask_about_account(posting, mappings.last, "accounts", qbxml.account_query(names), names: names) if names.any?
 
       mappings.each do |mapping|
         missing = accounts.missing(mapping) or next
-        return ask("add_account", qbxml.account_add(**missing.except(:full_name)), names: [ missing[:full_name] ], mapping_id: mapping.id)
+        return ask_about_account(posting, mapping, "add_account", qbxml.account_add(**missing.except(:full_name)), names: [ missing[:full_name] ])
       end
       mappings.each { |mapping| assign(mapping, accounts.id_for(mapping)) }
       nil
+    end
+
+    def ask_about_account(posting, mapping, step, request, names:)
+      counts = state["account_requests"] ||= {}
+      counts[mapping.id] = counts.fetch(mapping.id, 0) + 1
+      if counts[mapping.id] > ACCOUNT_REQUESTS_PER_MAPPING
+        return hold_back(posting, mapping, problem(:account_not_found_out, name: mapping.remote_name, reason: problem(:unclear_answer)))
+      end
+
+      ask(step, request, names: names, mapping_id: mapping.id)
     end
 
     # Only while the mapping still has the name that was looked up.

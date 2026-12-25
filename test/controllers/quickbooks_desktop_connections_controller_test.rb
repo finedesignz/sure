@@ -35,6 +35,15 @@ class QuickbooksDesktopConnectionsControllerTest < ActionDispatch::IntegrationTe
     assert_select "a[href=?]", quickbooks_desktop_connection_path(item)
   end
 
+  test "offers Sync now only where Sure can push" do
+    desktop, online = create_desktop_item, create_quickbooks_item
+
+    get quickbooks_item_url(desktop)
+    assert_select "form[action=?]", sync_quickbooks_item_path(desktop), count: 0
+    get quickbooks_item_url(online)
+    assert_select "form[action=?]", sync_quickbooks_item_path(online)
+  end
+
   test "downloads the setup file" do
     item = create_desktop_item
 

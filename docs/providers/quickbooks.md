@@ -152,30 +152,41 @@ moment, so the member can choose accounts before the first run.
 | [`Desktop::Accounts`](../../app/models/quickbooks_item/desktop/accounts.rb) | Finds or adds the accounts of a posting |
 | [`Desktop::Qbxml`](../../app/models/quickbooks_item/desktop/qbxml.rb), [`Desktop::Answer`](../../app/models/quickbooks_item/desktop/answer.rb) | Write requests, read answers |
 
+"Sync now" is missing for Desktop, because only the Web Connector can start a run.
+
 ### Rules it keeps to
 
-- **The right company.** The first company file a connection reaches is its own.
-  Later, two of these must match: the company name, the file path, and the FileID
-  the Web Connector stamped into the file. Two connections of a family can't
-  share a company. Connecting one again picks up its earlier connection, paused,
-  if that is the member's own and disconnected, or its member is gone.
-- **One posting per message set**, with `request_id` as `newMessageSetID`.
-  QuickBooks repeats its stored answer when it gets the same one again, possibly
-  without the transaction, so a sent posting may lack a `remote_id`. The next new
-  posting names the last answered one as `oldMessageSetID`, which lets QuickBooks
-  forget it.
+- **The right company.** `meet_company` is the only way to it. A connection writes
+  to a file in the same place as before that also has the company's name or the
+  FileID the Web Connector stamped into it for this connection. A file elsewhere
+  may be moved or a copy, which look the same, so nothing is sent until the member
+  confirms it on the page. A new connection refuses a company that shares its name,
+  place or stamp with another connection of the family. Only when the place and
+  one more match, and that connection is the member's own and disconnected or its
+  member is gone, does the earlier one take over, paused.
+- **One posting per message set**, with `request_id` as `newMessageSetID` and
+  `requestID`. An answer that names another posting, or none, settles nothing.
+- **Look first, then repeat.** QuickBooks answers a repeated message set from
+  memory, but remembers only so many. So every memo ends in `[Sure <request_id>]`,
+  and before a repeat Sure asks for the transactions of that type and day. Tag
+  found: confirmed. Not found: the same bytes go again. Any other answer: nothing is
+  sent. A memo edited in QuickBooks no longer gives the posting away; then only the
+  message set does. The next new posting names the last one that was settled at the
+  first sending as `oldMessageSetID`, which lets QuickBooks forget it.
 - **Nothing overtakes an unanswered posting.** Until it is due again, a run has
   nothing to do. Once it is out of attempts, it no longer holds up the rest.
 - **What an answer means.** Status 0 confirms. A status in the 3000s, or HRESULT
-  `0x80040400` (unreadable request), means nothing was stored. Records in use
-  (3175, 3176) and missing permissions (3260, 3261, 3263) hold back that category
-  until the next run. Everything else, including 3231 and message set errors such as
-  9001, is open, so the same bytes are sent again.
+  `0x80040400` (unreadable request) at the first sending, means nothing was stored.
+  Records in use (3175, 3176) and missing permissions (3260, 3261, 3263) hold back
+  one of the two accounts until the next run, taking turns. Everything else,
+  including 3231 and message set errors such as 9001, is open.
 - **Accounts** are looked up by name before anything is added. A bank or card must
   be that type; a category may be any type except bank, card, receivable, payable
   and non-posting. An account that is inactive, unfit or can't be added holds
-  back what posts to it, and the rest goes on.
-- **Closing date.** A posting on or before it is rejected unsent.
+  back what posts to it, and the rest goes on. So does a transfer whose two sides
+  are one account in QuickBooks. Names are kept without emoji, as QuickBooks would.
+- **Closing date.** A posting on or before it is rejected unsent. If the date can't
+  be read, nothing is sent.
 - **Kinds.** `expense` is a check with a blank number, `deposit` a deposit,
   `charge` and `card_credit` their credit card forms. `transfer` is a transfer
   between two bank accounts and a journal entry otherwise. The payee goes in the

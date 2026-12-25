@@ -261,13 +261,11 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     assert_empty @item.mappings.where.not(remote_id: nil)
   end
 
-  test "a record in use holds back its category until the next session" do
+  test "a record in use holds back one of the accounts until the next session" do
     create_settled_transaction
-    create_settled_transaction(name: "Payment", amount: -5, category: categories(:income))
     ticket, request = reach_posting
 
-    assert_includes 1..99, answer(ticket, result_answer("CheckAdd", code: 3175, message: "The list is in use"))
-    assert_match "AccountQueryRq", next_request(ticket)
+    assert_equal 100, answer(ticket, result_answer("CheckAdd", code: 3175, message: "The list is in use"))
     assert_held_back "The list is in use"
     close(ticket)
 
@@ -407,6 +405,56 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
 
     posting = @item.postings.sole
     assert_equal [ "rejected", "closing_date", nil ], [ posting.status, posting.error_code, posting.request_body ]
+  end
+
+  test "stops when the closing date can't be read" do
+    create_settled_transaction
+    ticket = sign_in_web_connector
+
+    assert_equal "", next_request(ticket, host_answer: company_answer.sub("2020-12-31", "2020-13-45"))
+    assert_match "2020-13-45", last_error(ticket)
+    assert_empty @item.postings
+  end
+
+  test "holds back a transfer between two accounts that are one in QuickBooks" do
+    savings = @item.family.accounts.create!(name: "Savings", balance: 0, currency: "USD", owner: @item.user, accountable: Depository.new)
+    @item.chart.for_account(savings).update!(enabled: true, remote_name: "Checking Account")
+    create_settled_transfer(to: savings)
+
+    assert_equal 100, run_session(@quickbooks)
+
+    assert_empty @quickbooks.transactions
+    assert_held_back "Both sides of a transfer"
+  end
+
+  test "gives up on an account QuickBooks says it added but never finds" do
+    create_settled_transaction
+    ticket = sign_in_web_connector
+    request = next_request(ticket, host_answer: company_answer)
+    calls = 0
+    until request.include?("HostQueryRq")
+      assert_operator calls += 1, :<, 50, "asks forever"
+      answer(ticket, request.include?("AccountAddRq") ? result_answer("AccountAdd") : result_answer("AccountQuery", code: 1, severity: "Info"))
+      request = next_request(ticket)
+    end
+
+    assert_match "could not look up", @item.mappings.where.not(problem: nil).first.problem
+  end
+
+  test "a busy bank account does not keep a category from the other accounts for good" do
+    create_settled_transaction(name: "Busy", date: 9.days.ago.to_date)
+    create_settled_transaction(name: "Fuel", account: accounts(:credit_card), date: 2.days.ago.to_date)
+
+    2.times do
+      ticket, = reach_posting(@quickbooks)
+      request = result_answer("CheckAdd", code: 3175, message: "In use")
+      while answer(ticket, request) != 100
+        request = @quickbooks.process(next_request(ticket))
+      end
+      close(ticket)
+    end
+
+    assert_equal %w[CreditCardChargeAddRq], @quickbooks.transactions.map(&:name)
   end
 
   test "takes the home currency from a company with several" do

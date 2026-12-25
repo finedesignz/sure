@@ -18,12 +18,14 @@ en:
       no_company_file: The Web Connector did not say which company file is open.
       no_answer: QuickBooks did not answer. The same request will be sent again.
       not_opened: The Web Connector could not reach the company in QuickBooks. %{details}
+      same_account: 'Both sides of a transfer go to the account "%{name}" in QuickBooks. Give one of them another name under "Where things go".'
       session_over: This run is over. The next one carries on from here.
       too_old: Sure needs QuickBooks Desktop 2014 or newer.
       unclear_answer: QuickBooks gave an answer Sure could not read.
       unexpected_answer: The Web Connector passed on an answer Sure did not ask for.
       unknown_company: QuickBooks did not say which company is open, or its preferences could not be read.
       unknown_currency: Sure could not find the currency code of "%{currency}", the home currency in QuickBooks.
+      unreadable_closing_date: 'Sure could not read the closing date "%{date}" from the preferences in QuickBooks. Nothing was sent.'
       wrong_company: 'The Web Connector found "%{name}" at %{path}, but this connection belongs to "%{expected}" at %{expected_path}. Nothing was sent.'
     setup_file:
       description: Sends your transactions to QuickBooks

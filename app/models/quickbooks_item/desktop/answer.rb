@@ -47,6 +47,9 @@ class QuickbooksItem::Desktop::Answer
     end
   end
 
+  # Without it, a posting could land in a closed period.
+  UnreadableClosingDate = Class.new(StandardError)
+
   Company = Data.define(:name, :stamps, :closing_date, :home_currency_name)
 
   def initialize(xml)
@@ -80,8 +83,15 @@ class QuickbooksItem::Desktop::Answer
     Company.new(
       name: name,
       stamps: company.xpath("./DataExtRet[DataExtName='FileID']/DataExtValue").map { |value| value.text.strip.upcase },
-      closing_date: preferences.at_xpath("./AccountingPreferences/ClosingDate")&.text.presence&.to_date,
+      closing_date: read_date(preferences.at_xpath("./AccountingPreferences/ClosingDate")&.text),
       home_currency_name: (currency.at_xpath("./HomeCurrencyRef/FullName")&.text.to_s if currency&.at_xpath("./IsMultiCurrencyOn")&.text == "true")
     )
   end
+
+  private
+    def read_date(text)
+      Date.strptime(text.strip, "%Y-%m-%d") if text.present?
+    rescue Date::Error
+      raise UnreadableClosingDate, text
+    end
 end
