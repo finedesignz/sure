@@ -127,7 +127,7 @@ create, or closed books before one, rejects a posting. Timeouts, 5xx, 401, 403 a
 **Accounts.** A mapping's account is matched by full name, inactive ones included,
 and created when missing. A category may point at any account that isn't a bank,
 credit card, receivable or payable account. An account that is inactive, of the
-wrong type or can't be created holds what posts to it, not the rest. When a create is
+wrong type or currency, or can't be created holds what posts to it, not the rest. When a create is
 refused because an account is gone, both of its accounts are looked up again.
 
 **Tested** against responses written from Intuit's documentation, not against a

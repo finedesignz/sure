@@ -195,6 +195,15 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert_equal "body", outbox.attempt!(posting, "body")
   end
 
+  test "nor a transfer with a leg from before the start date" do
+    transfer = create_settled_transfer
+    transfer.inflow_transaction.entry.update!(date: 7.days.ago.to_date)
+    posting = outbox.next_postings(limit: 5).find { |candidate| candidate.kind == "transfer" }
+    QuickbooksItem.find(@item.id).update!(start_date: 6.days.ago.to_date)
+
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+  end
+
   test "hands nothing over that was edited since it was claimed" do
     posting = outbox.next_postings(limit: 1).sole
     @entry.update!(amount: 20)

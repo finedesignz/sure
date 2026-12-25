@@ -32,6 +32,7 @@ class QuickbooksItem::OnlineCourier
     # A failure that may not be about this posting stops the sync: the next one
     # would meet it too.
     def send_posting(posting)
+      @posting = posting
       if posting.handed_over?
         # Looking counts as an attempt, so a lookup that keeps failing ends too.
         body = outbox.attempt!(posting, posting.request_body)
@@ -140,7 +141,7 @@ class QuickbooksItem::OnlineCourier
     end
 
     def accounts
-      @accounts ||= QuickbooksItem::OnlineAccounts.new(item)
+      @accounts ||= QuickbooksItem::OnlineAccounts.new(item, still_wanted: -> { still_sent?(@posting) })
     end
 
     def closed?(posting)
