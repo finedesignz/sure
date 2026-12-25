@@ -173,7 +173,7 @@ class Assistant::Function::GetBillAudit < Assistant::Function
                                       .map do |pattern|
         {
           name: pattern[:name],
-          average_amount: Money.new(pattern[:expected_amount_avg].abs, pattern[:currency]).format,
+          average_amount: Money.new(pattern[:expected_amount_avg].abs, Money::Currency.for_stored_code(pattern[:currency])).format,
           occurrence_count: pattern[:occurrence_count],
           last_seen: pattern[:last_occurrence_date].iso8601
         }

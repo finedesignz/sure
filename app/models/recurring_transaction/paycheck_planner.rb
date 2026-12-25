@@ -70,12 +70,13 @@ class RecurringTransaction
       end
     end
 
-    attr_reader :family, :user, :unconvertible_count
+    attr_reader :family, :user, :unconvertible_count, :unconvertible_bills
 
     def initialize(family, user:)
       @family = family
       @user = user
       @unconvertible_count = 0
+      @unconvertible_bills = []
     end
 
     # nil when no income schedule is declared (the view prompts for one).
@@ -198,7 +199,7 @@ class RecurringTransaction
                         .sort_by { |occurrence| [ occurrence.effective_due_on, occurrence.id ] }
 
         occurrences.each do |occurrence|
-          remaining = to_family_currency(occurrence.remaining_amount_money)
+          remaining = to_family_currency(occurrence.remaining_amount_money) { @unconvertible_bills << occurrence }
           next unless remaining.positive?
 
           # A snoozed bill falls due on the date it was snoozed to, the one the
@@ -322,6 +323,7 @@ class RecurringTransaction
         money.exchange_to(family.currency).amount
       rescue Money::ConversionError
         @unconvertible_count += 1
+        yield if block_given?
         BigDecimal("0")
       end
   end

@@ -10,6 +10,6 @@
     </span>
   </span>
   <span class="text-sm text-primary privacy-sensitive shrink-0">
-    <%= format_money(entry.amount_money.abs) %>
+    <%= format_money(Money.new(entry.amount.abs, Money::Currency.for_stored_code(entry.currency))) %>
   </span>
 <% end %>

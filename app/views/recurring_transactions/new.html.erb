@@ -30,7 +30,7 @@
                   </p>
                 </div>
                 <p class="text-sm text-primary privacy-sensitive shrink-0">
-                  <%= format_money(Money.new(candidate[:amount], candidate[:currency])) %>
+                  <%= format_money(Money.new(candidate[:amount], Money::Currency.for_stored_code(candidate[:currency]))) %>
                 </p>
               <% end %>
             <% end %>

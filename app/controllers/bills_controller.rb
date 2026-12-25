@@ -207,6 +207,8 @@ class BillsController < ApplicationController
       # An empty plan (no periods to spread anything across) renders as no plan.
       @plan = planner.plan.presence
       @plan_unconvertible = planner.unconvertible_count
+      # One line per bill: a weekly one falls due several times in the plan.
+      @plan_unconvertible_bills = planner.unconvertible_bills.uniq(&:recurring_transaction_id)
 
       @income_series = Current.family.recurring_transactions
                               .accessible_by(Current.user)

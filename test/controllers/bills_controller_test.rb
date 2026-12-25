@@ -92,6 +92,36 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, money_string(1212.5)
   end
 
+  test "the income plan does not say nothing is due when it could not convert what is" do
+    @family.accounts.where(accountable_type: "Depository").update_all(balance: 5_000)
+    declare_income(name: "Frito Lay", amount: -3000, payday: Date.current + 5)
+    get bills_url(view: "paycheck")
+    assert_includes response.body, I18n.t("bills.paycheck.all_clear.title")
+
+    import_series(id: "series", name: "Oldcoin Box", amount: "12.5", bill_type: "subscription")
+    get bills_url(view: "paycheck")
+
+    assert_response :success
+    assert_not_includes response.body, I18n.t("bills.paycheck.all_clear.title")
+    assert_match(/\d+ obligations? (is|are) not included/, response.body)
+    assert_equal 1, response.body.scan("12.50 XQZ (unknown currency)").size, "the bill is named once with its amount"
+  end
+
+  test "transactions imported in an unknown currency can be picked for a new bill" do
+    3.times do |n|
+      create_transaction_entry(name: "Oldcoin Box", amount: 12.5, date: (n + 1).months.ago.to_date).update!(currency: "XQZ")
+    end
+
+    [ new_recurring_transaction_url, new_recurring_transaction_url(picker: 1) ].each do |url|
+      get url
+      assert_response :success, url
+      assert_includes response.body, "12.50 XQZ (unknown currency)", url
+    end
+
+    audit = Assistant::Function::GetBillAudit.new(@user).call
+    assert_includes audit.to_json, "12.50 XQZ (unknown currency)"
+  end
+
   # container-inset is the page's own colour in light mode, so a list framed
   # with it straight on the page lost its frame: headings floated, and its card
   # sat 4px inside every other card's edge. Inside a card it does show.
