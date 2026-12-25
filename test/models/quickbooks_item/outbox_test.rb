@@ -182,6 +182,19 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
   end
 
+  test "a leg that follows an uncategorized one goes whatever the setting is now" do
+    @item.update!(send_uncategorized: true)
+    @entry.entryable.update!(category: nil)
+    outbox.each_posting(limit: 5) { |posting| outbox.confirm!(posting, remote_type: "Purchase", remote_id: "1") }
+    @item.update!(send_uncategorized: false)
+    received = create_settled_transaction(account: accounts(:credit_card), amount: -12.34, category: nil)
+    Transfer.create!(outflow_transaction: @entry.entryable, inflow_transaction: received.entryable, status: "confirmed")
+
+    posting = outbox.next_postings(limit: 5).sole
+    assert_equal QuickbooksMapping::UNCATEGORIZED_EXPENSE, posting.document["counter_key"]
+    assert_equal "body", outbox.attempt!(posting, "body")
+  end
+
   test "hands nothing over that was edited since it was claimed" do
     posting = outbox.next_postings(limit: 1).sole
     @entry.update!(amount: 20)
