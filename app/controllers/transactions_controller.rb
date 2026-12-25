@@ -27,7 +27,13 @@ class TransactionsController < ApplicationController
     @budget_filter = Budget.find_viewable(@q[:budget_id], user: Current.user) if @q[:budget_id]
     @q.delete(:budget_id) unless @budget_filter
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
-    @search = Transaction::Search.new(Current.family, filters: @q.except(:budget_id), accessible_account_ids: @accessible_account_ids, budget: @budget_filter)
+    filters = @q.except(:budget_id, :books_check)
+    # q[books_check] keeps the rows the books check counts (BooksReadiness).
+    if @q[:books_check]
+      filters = filters.merge(active_accounts_only: false, excluded: false)
+      @accessible_account_ids = BooksReadiness.accounts_for(Current.user).pluck(:id)
+    end
+    @search = Transaction::Search.new(Current.family, filters: filters, accessible_account_ids: @accessible_account_ids, budget: @budget_filter)
 
     # transactions_scope already joins entries; Transaction.reverse_chronological
     # would join them a second time and slow the page count.
@@ -860,7 +866,7 @@ class TransactionsController < ApplicationController
       cleaned_params = params.fetch(:q, {})
               .permit(
                 :start_date, :end_date, :search, :amount,
-                :amount_operator, :active_accounts_only, :budget_id,
+                :amount_operator, :active_accounts_only, :budget_id, :books_check,
                 accounts: [], account_ids: [],
                 categories: [], merchants: [], types: [], tags: [], status: [], ai_status: [],
                 attachment_status: [], reconcile_status: []

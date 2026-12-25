@@ -2,8 +2,7 @@
 # transactions without a category, bank transactions still pending, entries in
 # a currency other than the family's, and transfer matches nobody confirmed.
 #
-# It looks only at accounts the member can open, that reports include and that
-# are not pending deletion; a disabled account's history still counts. Excluded
+# It looks only at the accounts in the member's own reports. Excluded
 # entries and the parents of split transactions are never counted; the parts of
 # a split are.
 class BooksReadiness
@@ -14,6 +13,13 @@ class BooksReadiness
   end
 
   KEYS = %i[uncategorized pending foreign_currency unconfirmed_transfers].freeze
+
+  # The accounts in the member's reports: not left out of them, for everyone or
+  # by the member's own choice for a shared account. A disabled account's
+  # history still counts.
+  def self.accounts_for(user)
+    user.family.accounts.historical.included_in_reports.included_in_finances_for(user)
+  end
 
   attr_reader :start_date, :end_date
 
@@ -32,21 +38,11 @@ class BooksReadiness
     checks.all?(&:clear?)
   end
 
-  # The accounts a transaction list has to be narrowed to so that it shows what
-  # is counted here, or nil when the member can open no others.
-  def account_ids_to_filter
-    counted = accounts.pluck(:id)
-    counted if family.accounts.accessible_by(user).where.not(id: counted).exists?
-  end
-
   private
     attr_reader :family, :user
 
     def accounts
-      @accounts ||= family.accounts
-        .accessible_by(user)
-        .historical
-        .included_in_reports
+      @accounts ||= self.class.accounts_for(user)
     end
 
     # Posted and pending transactions of those accounts in the period.

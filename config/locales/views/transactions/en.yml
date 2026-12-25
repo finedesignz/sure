@@ -401,8 +401,6 @@ en:
           income: Income
           on_or_after: on or after %{date}
           on_or_before: on or before %{date}
-          open_accounts: Open accounts only
-          disabled_accounts: Includes disabled accounts
           transfer: Transfer
           confirmed: Confirmed
           pending: Pending
@@ -411,6 +409,7 @@ en:
           attachment_with: With attachment
           attachment_without: Without attachment
           budget: "Budget: %{name}"
+          books_check: Counted in the books check
         attachment_filter:
           with: With attachment
           without: Without attachment

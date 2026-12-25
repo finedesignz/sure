@@ -73,9 +73,10 @@
       <%= icon("map", size: "sm") %>
       <p><%= t(".budget", name: @budget_filter&.name) %></p>
     </div>
-  <% elsif param_key == "active_accounts_only" %>
+  <% elsif param_key == "books_check" %>
     <div class="flex items-center gap-2 px-1">
-      <p><%= t(".#{ActiveModel::Type::Boolean.new.cast(param_value) ? "open_accounts" : "disabled_accounts"}") %></p>
+      <%= icon("list-checks", size: "sm") %>
+      <p><%= t(".books_check") %></p>
     </div>
   <% elsif param_key == "attachment_status" %>
     <div class="flex items-center gap-2 px-1">

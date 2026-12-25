@@ -2,12 +2,7 @@ module BooksReadinessesHelper
   # Where the member can look at the rows behind a check, or nil when no list
   # can show them.
   def books_readiness_review_path(readiness, key)
-    period = {
-      start_date: readiness.start_date,
-      end_date: readiness.end_date,
-      active_accounts_only: false,
-      account_ids: readiness.account_ids_to_filter
-    }.compact
+    period = { books_check: 1, start_date: readiness.start_date, end_date: readiness.end_date }
 
     case key
     when :uncategorized

@@ -43,6 +43,7 @@ class BooksReadinessesControllerTest < ActionDispatch::IntegrationTest
     create_transaction(account: accounts(:depository), name: "Counted plain", amount: 5, date: @day)
     create_transaction(account: closed, name: "Counted closed", amount: 5, date: @day)
     create_transaction(account: left_out, name: "Not in reports", amount: 5, date: @day)
+    create_transaction(account: accounts(:depository), name: "Set aside", amount: 5, date: @day, excluded: true)
     create_transaction(account: accounts(:depository), name: "On hold", amount: 5, date: @day).transaction.update!(extra: pending)
 
     { uncategorized: [ "Counted plain", "Counted closed" ], pending: [ "On hold" ] }.each do |key, names|
@@ -51,10 +52,9 @@ class BooksReadinessesControllerTest < ActionDispatch::IntegrationTest
       get css_select("#books_check_#{key} a").first["href"]
 
       assert_response :success
-      shown = [ "Counted plain", "Counted closed", "Not in reports", "On hold" ].select { |name| response.body.include?(name) }
+      shown = [ "Counted plain", "Counted closed", "Not in reports", "Set aside", "On hold" ].select { |name| response.body.include?(name) }
       assert_equal names.sort, shown.sort, key.to_s
-      assert_select "#transaction-search-filters p", text: "false", count: 0
-      assert_select "#transaction-search-filters p", text: I18n.t("transactions.searches.filters.badge.disabled_accounts")
+      assert_select "#transaction-search-filters p", text: I18n.t("transactions.searches.filters.badge.books_check")
     end
   end
 

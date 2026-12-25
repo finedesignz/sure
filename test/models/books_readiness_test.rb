@@ -91,13 +91,17 @@ class BooksReadinessTest < ActiveSupport::TestCase
     assert_equal 0, count(:unconfirmed_transfers)
   end
 
-  test "names the accounts to filter by only when the user can open others" do
-    @family.accounts.update_all(exclude_from_reports: false, status: "active")
-    assert_nil readiness.account_ids_to_filter
+  test "counts a shared account only for a member who keeps it in their finances" do
+    member = users(:family_member)
+    shared = @family.accounts.create!(name: "Shared", balance: 0, currency: "USD", accountable: Depository.new, owner: @user)
+    share = shared.account_shares.find_or_initialize_by(user: member)
+    share.update!(permission: "read_only", include_in_finances: true)
+    create_transaction(account: shared, name: "Theirs", amount: 5, date: @day)
+    uncategorized = -> { BooksReadiness.new(@family, user: member, start_date: @day, end_date: @day).checks.find { |c| c.key == :uncategorized }.count }
+    assert_equal 1, uncategorized.call
 
-    @card.update!(exclude_from_reports: true)
-    assert_not_includes readiness.account_ids_to_filter, @card.id
-    assert_includes readiness.account_ids_to_filter, @checking.id
+    share.update!(include_in_finances: false)
+    assert_equal 0, uncategorized.call
   end
 
   private
