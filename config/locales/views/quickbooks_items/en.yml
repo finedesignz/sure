@@ -39,6 +39,7 @@ en:
       date: Date
       reason: Reason
       retry: Try again
+      returned_as: In Sure now
       transaction: Transaction
       unlink: Send anyway
     show:
@@ -70,7 +71,7 @@ en:
         subtitle: A sent transaction can't be taken back from here, so Sure waits until each one is settled.
         title: Waiting to send
       relinked:
-        subtitle: These came back after the original was deleted, for example with an account you imported again. They match a transaction QuickBooks already has, so Sure doesn't send them again.
+        subtitle: These came back after the original was deleted, for example with an account you imported again. They match the date, amount and account of a transaction QuickBooks already has, so Sure doesn't send them again. If one is really a different transaction, send it anyway.
         title: Already in QuickBooks
       requires_update: QuickBooks no longer accepts this connection. Reconnect to carry on.
       settings:

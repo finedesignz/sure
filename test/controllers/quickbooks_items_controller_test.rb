@@ -99,6 +99,18 @@ class QuickbooksItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to quickbooks_item_path(@item)
   end
 
+  test "names what took over a sent transaction, so a wrong match shows" do
+    entry = create_settled_transaction(amount: 77, name: "Lunch")
+    @item.outbox.each_posting(limit: 10) { |posting| @item.outbox.confirm!(posting, remote_type: "Purchase", remote_id: "1") }
+    entry.destroy!
+    create_settled_transaction(amount: 77, name: "Taxi")
+    @item.outbox.relink_returned_entries!
+
+    get quickbooks_item_url(@item)
+    assert_match "Lunch", response.body
+    assert_match "Taxi", response.body
+  end
+
   test "retries a refused posting" do
     posting = @item.outbox.next_postings(limit: 1).sole
     @item.outbox.reject!(posting, code: "6210", message: "The books are closed")

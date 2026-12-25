@@ -45,7 +45,8 @@
 
   <% if @relinked_postings.any? %>
     <%= settings_section title: t(".relinked.title"), subtitle: t(".relinked.subtitle") do %>
-      <%= render "quickbooks_items/postings", postings: @relinked_postings, label: t(".relinked.title"), action: :unlink %>
+      <%= render "quickbooks_items/postings", postings: @relinked_postings, label: t(".relinked.title"), action: :unlink, returned_names: @returned_names %>
+      <%= render "shared/pagination", pagy: @relinked_pagy if @relinked_pagy.pages > 1 %>
     <% end %>
   <% end %>
 
