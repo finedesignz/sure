@@ -61,7 +61,7 @@ en:
         title: Where things go
       paused: Nothing is sent yet. Choose your accounts, check where things go, then switch on sending.
       problems:
-        subtitle: QuickBooks refused these or never confirmed them. Fix the reason, then try again.
+        subtitle: QuickBooks refused these or never confirmed them. Fix the reason, then try again. If one was never confirmed, first check that it isn't in QuickBooks already.
         title: Needs attention
       queue:
         ready:
@@ -89,6 +89,7 @@ en:
       sending: Sending
     sync:
       success: Sync started.
+    unconfirmed: QuickBooks never confirmed this one, and Sure can't find it there. If it isn't in QuickBooks, try again.
     update:
       success: Settings saved.
     update_mappings:

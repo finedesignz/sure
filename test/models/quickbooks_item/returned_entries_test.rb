@@ -36,6 +36,27 @@ class QuickbooksItem::ReturnedEntriesTest < ActiveSupport::TestCase
     assert_empty send_all
   end
 
+  test "so does one another connection sent to the same company" do
+    entry = create_settled_transaction(amount: 30, name: "Theirs")
+    send_all
+    earlier = @item
+    earlier.update!(family: Family.create!(name: "Moved", currency: "USD"))
+    @item = create_quickbooks_item
+    entry.reload.update!(date: 5.days.ago.to_date)
+    entry.destroy!
+    again = create_settled_transaction(amount: 30)
+
+    assert_empty send_all
+    copy = @item.postings.relinked.sole
+    assert_nil copy.memo
+    assert_equal [ entry.id ], earlier.posting_entries.pluck(:entry_id)
+    assert_empty send_all
+    assert_equal 1, @item.postings.count
+
+    @item.outbox.unlink!(copy)
+    assert_equal [ [ again.id ] ], send_all.map { |posting| posting.posting_entries.pluck(:entry_id) }
+  end
+
   test "splits don't hide what was sent" do
     entry = create_settled_transaction(amount: 100)
     split_settled(entry, 60, 40)

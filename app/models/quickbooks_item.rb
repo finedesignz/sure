@@ -132,6 +132,9 @@ class QuickbooksItem < ApplicationRecord
     false
   end
 
+  # A claim another connection left this long without sending it was abandoned.
+  ABANDONED_CLAIM_AFTER = 1.day
+
   # What was sent to this company through any connection. A member who moves to
   # another family takes theirs along, but not every account it sent for.
   def company_posting_entries
@@ -140,6 +143,7 @@ class QuickbooksItem < ApplicationRecord
     # What QuickBooks refused elsewhere, it doesn't hold.
     elsewhere = QuickbooksPosting.where.not(status: "rejected")
       .where(quickbooks_item_id: QuickbooksItem.where(edition: edition, company_key: company_key).select(:id))
+      .where("quickbooks_postings.status = 'sent' OR quickbooks_postings.request_body IS NOT NULL OR quickbooks_postings.created_at > ?", ABANDONED_CLAIM_AFTER.ago)
     posting_entries.or(QuickbooksPostingEntry.where(quickbooks_posting_id: elsewhere.select(:id)))
   end
 
@@ -185,7 +189,10 @@ class QuickbooksItem < ApplicationRecord
   end
 
   def visible_logs
-    logs.where(posting: nil).or(logs.where(posting: visible_postings))
+    about_accounts = logs.where("quickbooks_logs.details ? 'mapping_key'")
+    logs.where(posting: nil).where.not(id: about_accounts.select(:id))
+      .or(about_accounts.where("quickbooks_logs.details ->> 'mapping_key' IN (?)", visible_mappings.select(:key)))
+      .or(logs.where(posting: visible_postings))
   end
 
   def visible_mappings
