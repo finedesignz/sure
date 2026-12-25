@@ -9,7 +9,30 @@ class LedgerAttributedTest < ActiveJob::TestCase
     end
   end
 
+  class FlakyJob < ApplicationJob
+    include LedgerAttributed
+    retry_on IOError, wait: 0, attempts: 2
+
+    def perform(account)
+      raise IOError, "busy" if executions == 1
+
+      account.entries.create!(name: "From a retry", amount: 1, currency: "USD", date: Date.current, entryable: Transaction.new)
+    end
+  end
+
   teardown { Current.reset }
+
+  test "a retried job keeps its user" do
+    user = users(:family_admin)
+    Current.session = user.sessions.create!
+    FlakyJob.perform_later(accounts(:depository))
+    Current.reset
+
+    perform_enqueued_jobs
+    perform_enqueued_jobs
+
+    assert_equal user, LedgerChange.where(entry_name: "From a retry").sole.user
+  end
 
   test "names the user who started the job without signing them in" do
     user = users(:family_admin)
