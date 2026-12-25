@@ -54,6 +54,26 @@ class BalanceSheet::NetWorthSeriesBuilderTest < ActiveSupport::TestCase
     assert_not_equal k0, k2
   end
 
+  # Removing a share writes neither the account nor any newer share, so the
+  # cached series has to notice that the set of accounts changed.
+  test "a removed share leaves the cached series when a newer share remains" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    member = users(:family_member)
+    period = Period.last_30_days
+    @family.accounts.each { |account| account.balances.destroy_all }
+    create_balance(account: @asset_account, date: Date.current, balance: 5000)
+    create_balance(account: @liability_account, date: Date.current, balance: 1000)
+    older_share = account_shares(:depository_shared_with_member)
+    older_share.update_columns(updated_at: 1.day.ago)
+
+    before = BalanceSheet::NetWorthSeriesBuilder.new(@family, user: member).net_worth_series(period: period)
+    older_share.destroy!
+    after = BalanceSheet::NetWorthSeriesBuilder.new(@family, user: member).net_worth_series(period: period)
+
+    assert_equal 4000, before.values.last.value.amount
+    assert_equal(-1000, after.values.last.value.amount)
+  end
+
   private
     def builder
       BalanceSheet::NetWorthSeriesBuilder.new(@family)
