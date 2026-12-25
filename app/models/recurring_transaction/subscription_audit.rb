@@ -253,7 +253,7 @@ class RecurringTransaction
         return nil unless net.positive?
 
         Money.new(net * series.schedule.occurrences_per_year, series.currency).exchange_to(family.currency)
-      rescue Money::ConversionError
+      rescue Money::ConversionError, Money::Currency::UnknownCurrencyError
         nil
       end
 
@@ -296,7 +296,7 @@ class RecurringTransaction
 
         @monthly[series.id] = begin
           series.monthly_equivalent_amount.abs.exchange_to(family.currency)
-        rescue Money::ConversionError
+        rescue Money::ConversionError, Money::Currency::UnknownCurrencyError
           nil
         end
       end

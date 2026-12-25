@@ -377,6 +377,17 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_nil audit.findings.first.monthly
   end
 
+  test "a currency Sure does not know is counted as unconvertible, not raised" do
+    series = create_subscription(name: "IMPORTED", amount: 10, currency: "XYZ", trial_ends_on: Date.current - 20)
+    series.recurring_price_changes.create!(effective_on: 2.months.ago.to_date, previous_amount: 5,
+                                           new_amount: 10, currency: "XYZ", source: "detected")
+
+    audit = Audit.new(@family)
+
+    assert_equal 1, audit.summary.unconvertible
+    assert_nil audit.findings.sole.monthly
+  end
+
   test "findings are costliest first" do
     create_subscription(name: "SMALL", amount: 4, trial_ends_on: Date.current - 20)
     create_subscription(name: "BIG", amount: 40, trial_ends_on: Date.current - 20, day: 21)
