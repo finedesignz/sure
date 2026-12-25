@@ -28,7 +28,7 @@
 
   <div class="bg-container rounded-xl shadow-border-xs p-4 space-y-4">
     <% if @ledger_changes.any? %>
-      <ul class="divide-y divide-divider">
+      <ul class="divide-y divide-subdued">
         <% @ledger_changes.each do |change| %>
           <li id="<%= dom_id(change) %>" class="py-3 flex flex-col md:flex-row md:justify-between gap-2">
             <div class="min-w-0 space-y-1">
