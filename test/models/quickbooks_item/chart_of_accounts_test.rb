@@ -81,6 +81,19 @@ class QuickbooksItem::ChartOfAccountsTest < ActiveSupport::TestCase
     assert_nil mapping.reload.remote_id
   end
 
+  test "names for Desktop are told apart by what QuickBooks Desktop will hold" do
+    item = create_quickbooks_item(edition: "desktop", company_key: "desktop-1")
+    plain = item.chart.for_category(item.family.categories.create!(name: "Snacks", color: "#000000"))
+    emoji = item.chart.for_category(item.family.categories.create!(name: "\u{1F354} Snacks", color: "#000000"))
+
+    assert_equal "Snacks", plain.remote_name
+    assert_equal "Snacks (Category)", emoji.remote_name
+
+    emoji.update!(remote_name: "Fast \u{1F354} food:\u{1F35F} Fries")
+    assert_equal "Fast food:Fries", emoji.remote_name
+    assert_not emoji.update(remote_name: "\u{1F354}")
+  end
+
   private
     def create_category(name, parent: nil)
       @family.categories.create!(name: name, color: "#12B76A", lucide_icon: "tag", parent: parent)

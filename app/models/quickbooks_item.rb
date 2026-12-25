@@ -88,6 +88,13 @@ class QuickbooksItem < ApplicationRecord
     EDITION_NAME_LIMITS.fetch(edition)
   end
 
+  # An account name as QuickBooks will hold it. Two names that differ only in what
+  # an edition drops are one account there.
+  def clean_account_name(name)
+    name = QuickbooksItem::Desktop::Qbxml.text(name) if desktop?
+    QuickbooksMapping.clean_path(name)
+  end
+
   # Accounts that may be sent: the sender can open them, reports include them,
   # and they are a kind QuickBooks can hold a register for.
   def selectable_accounts
