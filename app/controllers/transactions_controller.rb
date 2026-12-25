@@ -112,8 +112,8 @@ class TransactionsController < ApplicationController
   def clear_filter
     updated_params = {
       "q" => without_cleared_filter(search_params),
-      "page" => params[:page],
-      "per_page" => params[:per_page]
+      "page" => carried_page_params[:page],
+      "per_page" => carried_page_params[:per_page]
     }
 
     # Add flag to indicate filters were explicitly cleared
@@ -857,7 +857,7 @@ class TransactionsController < ApplicationController
     # Permitted search filters from the q param, with blank values and
     # unsupported ai_status / attachment_status values dropped.
     def search_params
-      cleaned_params = params.fetch(:q, {})
+      cleaned_params = search_param_group
               .permit(
                 :start_date, :end_date, :search, :amount,
                 :amount_operator, :active_accounts_only, :budget_id,
@@ -896,8 +896,8 @@ class TransactionsController < ApplicationController
         Current.session.update!(
           prev_transaction_page_params: {
             q: search_params,
-            page: params[:page],
-            per_page: params[:per_page].presence || stored_params["per_page"]
+            page: carried_page_params[:page],
+            per_page: carried_page_params[:per_page] || stored_params["per_page"]
           }
         )
       end

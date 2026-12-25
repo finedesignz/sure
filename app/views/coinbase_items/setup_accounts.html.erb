@@ -72,7 +72,7 @@
                 </div>
                 <div class="text-right flex-shrink-0">
                   <p class="text-sm font-medium text-primary">
-                    <%= number_with_delimiter(coinbase_account.current_balance || 0, delimiter: ",") %>
+                    <%= number_with_delimiter(coinbase_account.current_balance || 0) %>
                   </p>
                   <p class="text-xs text-secondary">
                     <%= coinbase_account.currency %>

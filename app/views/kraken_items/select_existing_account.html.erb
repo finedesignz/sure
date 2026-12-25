@@ -24,7 +24,7 @@
                 <div class="flex flex-col">
                   <span class="text-sm text-primary font-medium"><%= kraken_account.name.presence || kraken_account.id %></span>
                   <span class="text-xs text-secondary">
-                    <%= kraken_account.currency %> &bull; <%= number_with_delimiter(kraken_account.current_balance || 0, delimiter: ",") %>
+                    <%= kraken_account.currency %> &bull; <%= number_with_delimiter(kraken_account.current_balance || 0) %>
                   </span>
                 </div>
               </label>
