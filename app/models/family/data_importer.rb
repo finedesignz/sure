@@ -1099,7 +1099,6 @@ class Family::DataImporter
 
         reimbursement = TransactionReimbursement.find_or_initialize_by(transaction_id: transaction_id)
         created = reimbursement.new_record?
-        reimbursement.restoring = true
         reimbursement.update!(
           owed_by: data["owed_by"].to_s.first(TransactionReimbursement::OWED_BY_MAX_LENGTH),
           reimbursed_on: TransactionReimbursement.parse_date(data["reimbursed_on"])
@@ -1130,8 +1129,8 @@ class Family::DataImporter
 
         # The source's own state and times: a reopened question keeps its
         # answer and stays open.
-        times = { created_at: parse_import_time(data["created_at"]) }.compact
-        times[:answered_at] = parse_import_time(data["answered_at"]) if data.key?("answered_at")
+        times = { created_at: parse_import_time(data["created_at"]), answered_at: parse_import_time(data["answered_at"]) }.compact
+        times[:answered_at] = nil if data.key?("answered_at") && data["answered_at"].blank?
         question.update_columns(times) if times.any?
 
         increment_summary("TransactionQuestion", created ? :created : :updated)

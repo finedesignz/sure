@@ -43,27 +43,21 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     assert_equal [ part ], TransactionReimbursement.owed.to_a
   end
 
-  test "once a part is paid back the whole is not owed again after unsplitting" do
-    parent = create_transaction(account: accounts(:depository), amount: 100)
-    parent.transaction.create_reimbursement!
-    parts = parent.split!([ { name: "Theirs", amount: 30 }, { name: "Mine", amount: 70 } ])
-    parts.first.transaction.create_reimbursement!.update!(reimbursed_on: Date.current)
-
-    parent.unsplit!
-
-    assert_empty TransactionReimbursement.owed
-  end
-
-  test "restoring rows leaves the flag on a split whole as exported" do
+  test "a split can't be removed or changed while a part is marked paid back" do
     parent = create_transaction(account: accounts(:depository), amount: 100)
     whole = parent.transaction.create_reimbursement!
     parts = parent.split!([ { name: "Theirs", amount: 30 }, { name: "Mine", amount: 70 } ])
+    paid = parts.first.transaction.create_reimbursement!(reimbursed_on: Date.current)
+    unpaid = parts.last.transaction.create_reimbursement!
 
-    part = parts.first.transaction.create_reimbursement!(reimbursed_on: Date.current, restoring: true)
+    assert_raises(Entry::SplitPartPaidBackError) { parent.unsplit! }
+    assert_raises(Entry::SplitPartPaidBackError) { parent.resplit!([ { name: "All", amount: 100 } ]) }
+    assert_equal [ unpaid ], TransactionReimbursement.owed.to_a
 
-    assert TransactionReimbursement.exists?(whole.id)
-    assert_not_includes TransactionReimbursement.owed, whole
-    assert part.paid?
+    paid.update!(reimbursed_on: nil)
+    parent.unsplit!
+
+    assert_equal [ whole ], TransactionReimbursement.owed.to_a
   end
 
   test "a flag left on what became income or a transfer is not owed" do
@@ -199,6 +193,25 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     parent = target.entries.find_by!(name: "Hotel").transaction
     assert_equal "Globex", parent.reimbursement.owed_by
     assert_equal [ "Whole stay?" ], parent.questions.map(&:question)
+  end
+
+  test "an unreadable answer time in a file leaves the question as it was" do
+    source = Family.create!(name: "Source Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    create_transaction(account: account, amount: 12, name: "Parking").transaction.questions.create!(question: "Which visit?", answer: "March")
+
+    ndjson = nil
+    Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
+    target = families(:empty)
+    Family::DataImporter.new(target, ndjson.gsub(/"answered_at":"[^"]+"/, '"answered_at":"99999-01-01T00:00:00Z"')).import!
+
+    assert_not target.entries.find_by!(name: "Parking").transaction.questions.sole.open?
+  end
+
+  test "a date the database cannot hold is no date" do
+    assert_nil TransactionReimbursement.parse_date("0000-01-01")
+    assert_nil TransactionReimbursement.parse_date("2026-13-01")
+    assert_equal Date.new(2026, 3, 4), TransactionReimbursement.parse_date("2026-03-04")
   end
 
   private

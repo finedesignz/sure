@@ -14,7 +14,7 @@ class TransactionReimbursement < ApplicationRecord
 
   # Unpaid and still money going out: a flag left on a transaction since turned
   # into income or a transfer is owed nothing. A split's parts carry its amount,
-  # so once any part is flagged the flag on the whole stops counting.
+  # so while any part is flagged the flag on the whole doesn't count.
   scope :owed, -> {
     unpaid.joins(txn: :entry)
       .where("entries.amount > 0")
@@ -28,15 +28,12 @@ class TransactionReimbursement < ApplicationRecord
       SQL
   }
 
-  # Set by imports, which restore rows exactly as they were exported.
-  attr_accessor :restoring
-
-  after_save :release_split_parent, if: -> { paid? && !restoring }
-
   # An ISO date as a date field sends it, or nil.
   def self.parse_date(value)
     text = value.to_s
-    Date.iso8601(text) if text.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+    date = Date.iso8601(text) if text.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+    # The database has no year zero.
+    date if date&.year&.positive?
   rescue Date::Error
     nil
   end
@@ -52,13 +49,4 @@ class TransactionReimbursement < ApplicationRecord
   def paid?
     reimbursed_on.present?
   end
-
-  private
-    # Once a part is paid back the whole can't be owed again, even if the split
-    # is later removed. Until then its flag is kept, so unflagging the part
-    # brings it back.
-    def release_split_parent
-      parent = txn.entry&.parent_entry
-      self.class.unpaid.where(transaction_id: parent.entryable_id).delete_all if parent
-    end
 end

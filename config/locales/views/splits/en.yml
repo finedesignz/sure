@@ -42,6 +42,7 @@ en:
       submit: Update Split
       not_split: This transaction is not split.
       part_transferred: A part of this split is linked as a transfer. Remove that transfer before you edit or unsplit the split.
+      part_paid_back: A part of this split is marked paid back. Clear that date before you edit or unsplit the split.
     update:
       success: Split updated successfully
     child:
