@@ -64,8 +64,8 @@ class QuickbooksItem::ReturnedEntriesTest < ActiveSupport::TestCase
     transfer.inflow_transaction.entry.destroy!
     @item = create_quickbooks_item
     received = create_settled_transaction(account: accounts(:credit_card), amount: -250, category: nil)
-    Transfer.create!(outflow_transaction: Transaction.find(paid.id), inflow_transaction: received.entryable, status: "confirmed")
     paid.entry.reload.update!(date: 5.days.ago.to_date)
+    Transfer.create!(outflow_transaction: Transaction.find(paid.id), inflow_transaction: received.entryable, status: "confirmed")
 
     assert_empty send_all
     assert_equal({ sent_elsewhere: 2 }, @item.planner.waiting)
