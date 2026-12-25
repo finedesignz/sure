@@ -139,6 +139,9 @@ en:
       transfer_changed:
         one: 1 belongs to a transfer that was edited or matched differently after it was sent, so it is held back
         other: "%{count} belong to transfers that were edited or matched differently after they were sent, so they are held back"
+      transfer_refused:
+        one: 1 belongs to a transfer whose other side QuickBooks refused. See Needs attention.
+        other: "%{count} belong to transfers whose other side QuickBooks refused. See Needs attention."
       transfer_to_review:
         one: 1 is a suggested transfer you haven't confirmed
         other: "%{count} are suggested transfers you haven't confirmed"
@@ -149,6 +152,7 @@ en:
     callback:
       authorization_error: QuickBooks was not connected.
       company_mismatch: That is a different QuickBooks company, or one another member connected. Nothing was changed.
+      currency_unknown: QuickBooks didn't say what this company's home currency is, so it wasn't connected. Please try again.
       failed: "Connecting to QuickBooks failed: %{message}"
       invalid_callback: That sign-in has expired. Please connect again.
       reconnected: QuickBooks reconnected. Sending carries on.

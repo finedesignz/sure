@@ -178,6 +178,34 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     assert @item.postings.sole.sending?
   end
 
+  test "a posting the member settles during the lookup is not sent again" do
+    create_settled_transaction(amount: 10)
+    @company.before_create = ->(entity) { raise no_answer if entity == "Purchase" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @company.before_create = nil
+    @item.outbox.retry!(@item.postings.sole)
+    @company.define_singleton_method(:query_all) do |*, **|
+      QuickbooksItem.sole.outbox.settle!(QuickbooksPosting.sole)
+      []
+    end
+
+    travel(1.day) { deliver }
+    assert_empty @company.money
+    assert @item.postings.sole.sent?
+  end
+
+  test "creates no account once sending is switched off" do
+    create_settled_transaction
+    @company.define_singleton_method(:query_all) do |*, **|
+      QuickbooksItem.sole.update!(sending_enabled: false)
+      []
+    end
+
+    deliver
+    assert_empty @company.records["Account"]
+    assert_empty @item.postings
+  end
+
   test "a lookup that keeps failing ends with the member" do
     create_settled_transaction
     @company.before_create = ->(entity) { raise no_answer if entity == "Purchase" }

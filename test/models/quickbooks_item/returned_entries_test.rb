@@ -55,6 +55,36 @@ class QuickbooksItem::ReturnedEntriesTest < ActiveSupport::TestCase
     assert_empty send_all
   end
 
+  test "nor does a transfer carry along a leg sent elsewhere" do
+    transfer = create_settled_transfer
+    @item.mappings.find_by!(key: QuickbooksMapping.key_for(accounts(:depository))).update!(enabled: false)
+    assert_equal 1, send_all.size
+    @item.update!(family: Family.create!(name: "Moved", currency: "USD"))
+    paid = transfer.outflow_transaction
+    transfer.inflow_transaction.entry.destroy!
+    @item = create_quickbooks_item
+    received = create_settled_transaction(account: accounts(:credit_card), amount: -250, category: nil)
+    paid.entry.reload.update!(date: 5.days.ago.to_date)
+    Transfer.create!(outflow_transaction: Transaction.find(paid.id), inflow_transaction: received.entryable, status: "confirmed")
+
+    assert_empty send_all
+    assert_equal({ sent_elsewhere: 2 }, @item.planner.waiting)
+  end
+
+  test "a relink that fails halfway starts over" do
+    entry = create_settled_transaction(amount: 30)
+    send_all
+    entry.destroy!
+    create_settled_transaction(amount: 30)
+    @item.stubs(:log!).raises(IOError)
+
+    assert_raises(IOError) { @item.outbox.relink_returned_entries! }
+    assert_empty @item.postings.relinked
+    @item.unstub(:log!)
+    @item.outbox.relink_returned_entries!
+    assert_equal 1, @item.postings.relinked.count
+  end
+
   test "keeps the wording of a member who left to themselves" do
     entry = create_settled_transaction(amount: 30, name: "Private")
     send_all

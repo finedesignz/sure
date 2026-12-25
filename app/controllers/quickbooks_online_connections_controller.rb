@@ -36,6 +36,8 @@ class QuickbooksOnlineConnectionsController < ApplicationController
     redirect_to quickbooks_item_path(connection), notice: t(connection.sending_enabled? ? ".reconnected" : ".success"), status: :see_other
   rescue QuickbooksItem::Online::CompanyMismatch
     finish(alert: t(".company_mismatch"))
+  rescue QuickbooksItem::Online::CurrencyUnknown
+    finish(alert: t(".currency_unknown"))
   rescue Provider::QuickbooksOnline::Error => error
     finish(alert: t(".failed", message: error.message))
   end

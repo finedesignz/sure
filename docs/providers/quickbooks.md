@@ -32,6 +32,7 @@ back what is likely to change, because a sent transaction can't be taken back:
 | Currency | Never sent: it is not in the company's home currency |
 | Split | Never sent: QuickBooks already holds this money under a different split |
 | Transfer changed | Never sent: its other leg was edited since it was sent, or sent as part of a different transfer |
+| Transfer refused | QuickBooks took the other leg after all: it was refused, so there is nothing to cancel out |
 | Sent elsewhere | Never sent: it looks like one another connection sent to this company |
 | Account problem | QuickBooks can use the account it posts to. Checked again after a day, after a rename, or when the member presses Sync |
 
@@ -67,7 +68,7 @@ way to send. An edition must keep to this order:
      repeated under the same `request_id`, with growing delays, up to
      `MAX_ATTEMPTS`.
 
-Before a repeat, look for the record in QuickBooks. Not finding it is no proof: its
+Before a repeat, call `attempt!`, so looking counts as one, then look for the record in QuickBooks. Not finding it is no proof: its
 mark can be edited. So ask `may_repeat?` right before sending again. It says no, and
 leaves the posting to the member, when QuickBooks holds a record that looks like it,
 when three days have passed, or when the account was switched off. The member then

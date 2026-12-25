@@ -52,7 +52,7 @@ class QuickbooksItem::Planner
     # `counter_key` is the key of the mapping the other side posts to, and
     # `record` the category or account it stands for, if any.
     Draft = Data.define(:entry, :other_entry, :counter_key, :record, :transfer_leg)
-    Claim = Data.define(:kind, :counter_key, :amount, :account_id)
+    Claim = Data.define(:status, :kind, :counter_key, :amount, :account_id)
     private_constant :Draft, :Claim
 
     attr_reader :item, :only
@@ -113,6 +113,7 @@ class QuickbooksItem::Planner
       outflow = transfer.outflow_transaction_id == entry.entryable_id
       other = (outflow ? transfer.inflow_transaction : transfer.outflow_transaction)&.entry
       return :split_changed if other && split_changed?(other)
+      return :sent_elsewhere if other && sent_elsewhere?(other)
       return classify_second_leg(entry, other, claims[other.id]) if other && claims.key?(other.id)
       return draft(entry, QuickbooksMapping::TRANSFER_CLEARING, transfer_leg: true) unless sent_together?(entry, other)
       return :settling if settling?(other) || other.entryable.pending? || other.date > Date.current
@@ -124,6 +125,8 @@ class QuickbooksItem::Planner
     # Posting this one to the same place cancels it out there, unless the first has
     # been edited since.
     def classify_second_leg(entry, other, claim)
+      # QuickBooks holds nothing to cancel out.
+      return :transfer_refused if claim.status == "rejected"
       return :transfer_changed if claim.kind == "transfer" || !chart.known?(claim.counter_key)
       return :transfer_changed if claim.amount != other.amount || claim.account_id != other.account_id
 
@@ -198,7 +201,7 @@ class QuickbooksItem::Planner
     # What the legs that were already sent were posted as, by entry id.
     def claims
       @claims ||= item.company_posting_entries.joins(:quickbooks_posting).where(entry_id: transfer_legs.map(&:id))
-        .pluck(:entry_id, "quickbooks_postings.kind", Arel.sql("quickbooks_postings.document ->> 'counter_key'"), :amount, :account_id)
+        .pluck(:entry_id, "quickbooks_postings.status", "quickbooks_postings.kind", Arel.sql("quickbooks_postings.document ->> 'counter_key'"), :amount, :account_id)
         .to_h { |entry_id, *claim| [ entry_id, Claim.new(*claim) ] }
     end
 

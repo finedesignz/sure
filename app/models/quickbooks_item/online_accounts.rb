@@ -25,6 +25,9 @@ class QuickbooksItem::OnlineAccounts
     end
   end
 
+  # The member switched sending off before an account was created.
+  class SendingStopped < StandardError; end
+
   # QuickBooks didn't say whether it created the mapping's account.
   class Unavailable < Unusable; end
 
@@ -81,6 +84,8 @@ class QuickbooksItem::OnlineAccounts
     end
 
     def create(mapping, path, attributes)
+      raise SendingStopped unless QuickbooksItem.find(item.id).sending?
+
       chart[path.downcase] = item.with_online_api { |api, token, realm| api.create(token, realm, "Account", attributes.to_json) }
     rescue Provider::QuickbooksOnline::Error => error
       raise if error.reauthorize? || error.type == :rate_limited

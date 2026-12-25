@@ -40,15 +40,20 @@ class QuickbooksItem::OnlineCourier
         return unless outbox.may_repeat?(posting, alike: alike?(posting))
       else
         return reject_closed(posting) if closed?(posting)
+        return outbox.release_unsent! unless still_sent?(posting)
 
         document = document_for(posting).to_json
-        # Getting here may have taken several calls to QuickBooks.
-        return outbox.release_unsent! unless item.reload.sending? && item.sends?(posting)
+        # Looking up its accounts may have taken several calls to QuickBooks.
+        return outbox.release_unsent! unless still_sent?(posting)
 
         body = outbox.attempt!(posting, document)
       end
 
       create(posting, body)
+    rescue ActiveRecord::RecordNotFound
+      # Released or settled by the member in the meantime.
+    rescue QuickbooksItem::OnlineAccounts::SendingStopped
+      outbox.release_unsent!
     rescue QuickbooksItem::OnlineAccounts::Unusable => error
       outbox.hold!(posting, error.mapping, problem: error.message)
       stop_if_quickbooks_is_down(error)
@@ -58,6 +63,10 @@ class QuickbooksItem::OnlineCourier
       retry_at = (error.retry_after&.seconds || RATE_LIMIT_PAUSE).from_now if error.type == :rate_limited
       outbox.postpone!(posting, code: error.code || error.type.to_s, message: error.message, retry_at: retry_at)
       raise
+    end
+
+    def still_sent?(posting)
+      item.reload.sending? && item.sends?(posting)
     end
 
     # One account that can't be created shouldn't hold up the rest. A second one
