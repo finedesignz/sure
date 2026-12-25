@@ -12,6 +12,12 @@ class QuickbooksItem < ApplicationRecord
   include Syncable, Encryptable
   include Online
 
+  if encryption_ready?
+    encrypts :client_secret
+    encrypts :access_token
+    encrypts :refresh_token
+  end
+
   ACCOUNT_TYPES = { "Depository" => "bank", "CreditCard" => "credit_card" }.freeze
 
   # Longest name QuickBooks accepts for one account, per edition. A parent and

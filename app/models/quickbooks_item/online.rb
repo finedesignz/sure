@@ -9,12 +9,6 @@ module QuickbooksItem::Online
   class CompanyMismatch < StandardError; end
 
   included do
-    if encryption_ready?
-      encrypts :client_secret
-      encrypts :access_token
-      encrypts :refresh_token
-    end
-
     with_options if: :online? do
       validates :client_id, presence: true
       validates :client_secret, presence: true, on: :create
