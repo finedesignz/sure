@@ -856,7 +856,8 @@ class Import < ApplicationRecord
       return "" unless format
 
       # First, normalize spaces and remove any characters that aren't numbers, delimiters, separators, or minus signs
-      sanitized = value.to_s.strip
+      # Some banks write the minus sign as U+2212, which the cleanup below would drop.
+      sanitized = value.to_s.tr("\u2212", "-").strip
 
       # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
       negative = false

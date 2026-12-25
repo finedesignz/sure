@@ -48,13 +48,18 @@ module QifParser
   OPENING_BALANCE_PAYEES = [ "Opening Balance", "Eröffnungssaldo" ].freeze
 
   # Investment action types that create Trade records (buy or sell shares).
-  BUY_LIKE_ACTIONS  = %w[Buy ReinvDiv Cover].freeze
-  SELL_LIKE_ACTIONS = %w[Sell ShtSell].freeze
+  # An "X" suffix means the cash moved to or from another account; the action is
+  # otherwise the same. Anything unlisted is recorded as money going out.
+  BUY_LIKE_ACTIONS  = %w[Buy BuyX ReinvDiv ReinvInt ReinvLg ReinvMd ReinvSh Cover CoverX].freeze
+  SELL_LIKE_ACTIONS = %w[Sell SellX ShtSell ShtSellX].freeze
   TRADE_ACTIONS     = (BUY_LIKE_ACTIONS + SELL_LIKE_ACTIONS).freeze
 
   # Investment action types that create Transaction records.
-  INFLOW_TRANSACTION_ACTIONS  = %w[Div IntInc XIn CGLong CGShort MiscInc].freeze
-  OUTFLOW_TRANSACTION_ACTIONS = %w[XOut MiscExp].freeze
+  INFLOW_TRANSACTION_ACTIONS  = %w[
+    Div DivX IntInc IntIncX XIn CGLong CGLongX CGMid CGMidX CGShort CGShortX
+    MiscInc MiscIncX RtrnCap RtrnCapX ContribX
+  ].freeze
+  OUTFLOW_TRANSACTION_ACTIONS = %w[XOut MiscExp MiscExpX WithdrwX].freeze
 
   # Sections that hold lists rather than an account's transactions.
   NON_ACCOUNT_TYPES = %w[Tag Cat Class Security Prices Memorized].freeze
@@ -630,12 +635,19 @@ module QifParser
                         .compact
   end
 
-  # Strips thousands-separator commas and returns a clean decimal string.
+  # QIF does not say which decimal mark it uses. A comma is one when points group
+  # the thousands before it ("1.234,56"), or when it is the only comma and is not
+  # followed by exactly three digits ("12,50"). Otherwise commas group digits.
+  DECIMAL_COMMA_AMOUNT = /\A-?(\d{1,3}(\.\d{3})+,\d*|\d*,(\d{1,2}|\d{4,}))\z/
+  private_constant :DECIMAL_COMMA_AMOUNT
+
+  # Returns a clean decimal string with a point as the decimal mark, or nil.
   def self.parse_qif_amount(amount_str)
     return nil if amount_str.blank?
 
-    cleaned = amount_str.gsub(",", "").strip
-    cleaned =~ /\A-?\d+\.?\d*\z/ ? cleaned : nil
+    cleaned = amount_str.tr("\u2212", "-").gsub(/\p{Space}/, "").delete_prefix("+")
+    cleaned = cleaned.match?(DECIMAL_COMMA_AMOUNT) ? cleaned.delete(".").tr(",", ".") : cleaned.delete(",")
+    cleaned =~ /\A-?(\d+\.?\d*|\.\d+)\z/ ? cleaned : nil
   end
   private_class_method :parse_qif_amount
 
