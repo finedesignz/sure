@@ -49,6 +49,8 @@ class QifAmountParsingTest < ActiveSupport::TestCase
   test "keeps an amount that ends in its decimal mark" do
     assert_equal [ "-12.50", "-100" ], amounts("-12,50", "-100.")
     assert_equal [ "-1234", "100" ], amounts("-1,234", "100.")
+    assert_equal [ "-12.50", "1234." ], amounts("-12,50", "1,234.")
+    assert_equal [ "-1234." ], amounts("-1.234,")
   end
 
   test "only transaction sections decide the decimal mark" do
