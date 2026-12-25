@@ -126,6 +126,9 @@ en:
       transfer_to_review:
         one: 1 is a suggested transfer you haven't confirmed
         other: "%{count} are suggested transfers you haven't confirmed"
+      transfer_unconfirmed:
+        one: 1 waits until QuickBooks confirms the other side of its transfer
+        other: "%{count} wait until QuickBooks confirms the other side of their transfer"
       uncategorized:
         one: 1 needs a category
         other: "%{count} need a category"
