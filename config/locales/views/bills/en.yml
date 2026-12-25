@@ -257,6 +257,7 @@ en:
       subscription_monthly: A month
       subscription_annual: A year
       subscription_active: Active
+      subscription_audit_link: Audit subscriptions for waste
       subscription_price_changes: Price changes this year
       subscription_price_change_line: "%{from} → %{to} (%{percent}%)"
       any_type: Any type
