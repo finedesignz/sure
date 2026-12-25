@@ -229,11 +229,17 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     create_subscription(name: "APP PRO", amount: 8, day: 13, trial_ends_on: Date.current - 10, **leaving)
     create_subscription(name: "STREAMFLIX", amount: 22, day: 14, merchant: merchants(:netflix), **leaving)
     create_subscription(name: "STREAMFLIX", amount: 9, day: 20, merchant: merchants(:netflix))
+    dearer = create_subscription(name: "GYM", amount: 25, day: 21, **leaving)
+    dearer.recurring_price_changes.create!(effective_on: 2.months.ago.to_date, previous_amount: 20,
+                                           new_amount: 25, currency: "USD", source: "detected")
+    quiet = create_subscription(name: "GONE", amount: 5, day: 22, **leaving)
+    quiet.update_columns(created_at: 12.months.ago, last_occurrence_date: 8.months.ago.to_date)
 
     audit = Audit.new(@family)
 
     assert_empty audit.findings
-    assert_equal 4, audit.summary.subscription_count
+    assert_equal 6, audit.summary.subscription_count
+    assert_equal Money.new(0, "USD"), audit.summary.price_creep_annual
     assert_equal Money.new(0, "USD"), audit.summary.savings_annual
   end
 
@@ -297,6 +303,13 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal series.last_occurrence_date, finding.last_charged_on
     assert_not finding.savings?, "a series nobody charges saves nothing"
     assert_equal Money.new(0, "USD"), Audit.new(@family).summary.savings_annual
+  end
+
+  test "a converted trial that has gone quiet is only flagged as quiet" do
+    series = create_subscription(name: "APP PRO", amount: 8, manual: false, trial_ends_on: Date.current - 80)
+    series.update_columns(created_at: 12.months.ago, last_occurrence_date: Date.current - 70)
+
+    assert_equal [ :no_recent_payment ], Audit.new(@family).findings.sole.signals
   end
 
   test "a manual subscription quiet for a few months is left alone, as the Cleaner leaves it" do

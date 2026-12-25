@@ -33,9 +33,8 @@ class RecurringTransaction
     SAVINGS_SIGNALS = %i[duplicate trial_converted].freeze
 
     Finding = Data.define(:series, :signals, :monthly, :price_increase_annual, :last_charged_on) do
-      # A series nothing has charged lately saves nothing by being dropped.
       def savings?
-        signals.intersect?(SAVINGS_SIGNALS) && !signals.include?(:no_recent_payment)
+        signals.intersect?(SAVINGS_SIGNALS)
       end
 
       def annual
@@ -125,12 +124,14 @@ class RecurringTransaction
 
         subscriptions.map do |series|
           signals = []
-          signals << :duplicate if duplicates.include?(series.id)
-          signals << :same_merchant if same_merchant.include?(series.id) && !duplicates.include?(series.id)
-          signals << :trial_converted if trial_converted?(series)
-          signals << :renewal_soon if renewal_soon?(series)
-          signals << :price_rise if price_increase_annual(series)
-          signals << :no_recent_payment if no_recent_payment?(series)
+          unless leaving?(series)
+            signals << :duplicate if duplicates.include?(series.id)
+            signals << :same_merchant if same_merchant.include?(series.id) && !duplicates.include?(series.id)
+            signals << :trial_converted if trial_converted?(series)
+            signals << :renewal_soon if renewal_soon?(series)
+            signals << :price_rise if price_increase_annual(series)
+            signals << :no_recent_payment if no_recent_payment?(series)
+          end
 
           Finding.new(
             series: series,
@@ -211,18 +212,17 @@ class RecurringTransaction
       end
 
       # Ended before today and charged since: a trial ending today has not
-      # billed yet, and one with no charge after it may still be free.
+      # billed yet, and one with no charge after it may still be free. One that
+      # nothing has charged lately saves nothing by being dropped.
       def trial_converted?(series)
         ended = series.trial_ends_on
-        return false if leaving?(series) || ended.blank? || ended >= as_of || ended < as_of - TRIAL_LOOKBACK_DAYS
+        return false if no_recent_payment?(series) || ended.blank? || ended >= as_of || ended < as_of - TRIAL_LOOKBACK_DAYS
 
         charged = last_charge_on(series)
         charged.present? && charged >= ended
       end
 
       def renewal_soon?(series)
-        return false if leaving?(series)
-
         series.renews_on.present? && series.renews_on.between?(as_of, as_of + RENEWAL_LOOKAHEAD_DAYS)
       end
 
