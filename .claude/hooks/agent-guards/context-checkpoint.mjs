@@ -10,7 +10,8 @@ const every = Number(process.env.AGENT_GUARDS_CHECKPOINT_EVERY || 150);
 const mbLimit = Number(process.env.AGENT_GUARDS_TRANSCRIPT_MB || 4);
 const sid = String(inp.session_id || 'unknown').replace(/[^\w-]/g, '').slice(0, 80) || 'unknown';
 const p = join(stateDir(), `ctx-${sid}.json`);
-const st = readJson(p, { calls: 0, sizeWarned: false });
+const saved = readJson(p, null);
+const st = { calls: Number.isInteger(saved?.calls) ? saved.calls : 0, sizeWarned: saved?.sizeWarned === true };
 st.calls += 1;
 let mb = 0;
 try { if (inp.transcript_path) mb = statSync(inp.transcript_path).size / 1048576; } catch { /* no transcript */ }

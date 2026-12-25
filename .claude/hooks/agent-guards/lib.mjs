@@ -3,6 +3,9 @@ import { readFileSync, mkdirSync, appendFileSync, writeFileSync, existsSync } fr
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 
+// A guard only warns, so a fault of its own (odd input, unwritable state) must not report a hook error.
+process.on('uncaughtException', () => process.exit(0));
+
 export function readInput() {
   try {
     const v = JSON.parse(readFileSync(0, 'utf8') || '{}');
