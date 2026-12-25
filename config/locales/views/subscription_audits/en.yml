@@ -23,7 +23,7 @@ en:
           detail: You pay for this service twice and the other one costs more. Keep the one you need.
         same_merchant:
           label: Same merchant
-          detail: You have several subscriptions to this merchant that Sure cannot tell apart by name or price. They may be plans of one service or separate services, so check them. They are not counted in the savings.
+          detail: You have several subscriptions under this merchant or bank text that Sure cannot tell apart by name or price. They may be plans of one service or separate services, so check them. They are not counted in the savings.
         trial_converted:
           label: Trial ended
           detail: The trial ended on %{date} and it has been charged since. Cancel it if you did not mean to keep it.
