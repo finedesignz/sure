@@ -240,6 +240,27 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     assert @item.postings.sole.sent?
   end
 
+  test "holds what posts to an account in another currency" do
+    create_settled_transaction
+    @company.add("Account", "Name" => accounts(:depository).name, "AccountType" => "Bank", "CurrencyRef" => { "value" => "EUR" })
+
+    deliver
+    assert_empty @company.money
+    assert_match "EUR", @item.mappings.where.not(problem: nil).sole.problem
+  end
+
+  test "creates no account for one the member just switched off" do
+    create_settled_transaction
+    @company.define_singleton_method(:query_all) do |*, **|
+      QuickbooksItem.sole.update_settings({}, account_ids: [ Account.find_by!(accountable_type: "CreditCard").id ])
+      []
+    end
+
+    deliver
+    assert_empty @company.records["Account"]
+    assert_empty @item.postings
+  end
+
   test "creates no account once sending is switched off" do
     create_settled_transaction
     @company.define_singleton_method(:query_all) do |*, **|

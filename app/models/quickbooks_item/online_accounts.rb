@@ -25,14 +25,16 @@ class QuickbooksItem::OnlineAccounts
     end
   end
 
-  # The member switched sending off before an account was created.
+  # The member stopped sending before an account was created.
   class SendingStopped < StandardError; end
 
   # QuickBooks didn't say whether it created the mapping's account.
   class Unavailable < Unusable; end
 
-  def initialize(item)
+  # @param still_wanted [Proc] asked before an account is created
+  def initialize(item, still_wanted: -> { true })
     @item = item
+    @still_wanted = still_wanted
   end
 
   # @return [String] the QuickBooks account id
@@ -67,6 +69,10 @@ class QuickbooksItem::OnlineAccounts
       name = mapping.remote_name
       raise Unusable.new(mapping, I18n.t("quickbooks_items.online.account_inactive", name: name)) if account["Active"] == false
 
+      # An amount sent to an account in another currency is read as that currency.
+      currency = account.dig("CurrencyRef", "value")
+      raise Unusable.new(mapping, I18n.t("quickbooks_items.online.account_wrong_currency", name: name, currency: currency)) if currency.present? && currency != item.currency
+
       expected = REGISTER_TYPES[mapping.kind]
       usable = expected ? account["AccountType"] == expected : NOT_FOR_CATEGORIES.exclude?(account["AccountType"])
       raise Unusable.new(mapping, I18n.t("quickbooks_items.online.account_wrong_type", name: name, type: account["AccountType"])) unless usable
@@ -84,7 +90,7 @@ class QuickbooksItem::OnlineAccounts
     end
 
     def create(mapping, path, attributes)
-      raise SendingStopped unless QuickbooksItem.find(item.id).sending?
+      raise SendingStopped unless @still_wanted.call
 
       chart[path.downcase] = item.with_online_api { |api, token, realm| api.create(token, realm, "Account", attributes.to_json) }
     rescue Provider::QuickbooksOnline::Error => error
