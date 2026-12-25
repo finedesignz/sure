@@ -194,6 +194,27 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     assert @item.postings.sole.sent?
   end
 
+  test "keeps a posting the member settles while its repeat is refused for an account" do
+    create_settled_transaction(amount: 10)
+    @company.after_create = ->(entity) { raise no_answer if entity == "Purchase" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @company.after_create = nil
+    @company.forget_request_ids
+    @company.records["Purchase"].sole.merge!("DocNumber" => "1234", "TotalAmt" => 11)
+    @company.records["Account"].each { |account| account["FullyQualifiedName"] = "Merged #{account["Id"]}" }
+    @company.before_create = lambda do |entity|
+      next unless entity == "Purchase"
+
+      @company.before_create = nil
+      @item.outbox.settle!(QuickbooksPosting.sole)
+      raise refusal("610")
+    end
+
+    travel(1.day) { 2.times { deliver } }
+    assert_equal 1, @company.money.size
+    assert @item.postings.sole.sent?
+  end
+
   test "creates no account once sending is switched off" do
     create_settled_transaction
     @company.define_singleton_method(:query_all) do |*, **|

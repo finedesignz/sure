@@ -95,11 +95,14 @@ class QuickbooksItem::Outbox
 
   # Call right before sending. Returns the request to send: the one given the
   # first time, and that same one on every repeat. Raises RecordNotFound when the
-  # claim was released or settled meanwhile, in which case nothing may be sent.
+  # claim was released or settled meanwhile, or the member no longer sends it, in
+  # which case nothing may be sent.
   # Looking for a posting in QuickBooks counts as an attempt too.
   def attempt!(posting, request_body)
     posting.with_lock do
       raise ActiveRecord::RecordNotFound, "Settled meanwhile" unless posting.sending?
+      # The last moment to notice. Repeats have #may_repeat? instead.
+      raise ActiveRecord::RecordNotFound, "No longer sent" unless posting.handed_over? || still_sent?(posting)
 
       attempts = posting.attempts + 1
       posting.update!(
@@ -189,6 +192,14 @@ class QuickbooksItem::Outbox
     end
   end
 
+  # Drops a posting QuickBooks said it did not store, so its entries are planned
+  # afresh. One the member settled meanwhile stays.
+  def discard!(posting)
+    posting.with_lock { posting.destroy! if posting.sending? }
+  rescue ActiveRecord::RecordNotFound
+    # Released in the meantime.
+  end
+
   # A member asked to try again. QuickBooks holds nothing of a rejected posting,
   # so its entries are released and planned afresh. An unanswered one may have
   # arrived, so it stays as it is and the same request is repeated.
@@ -231,6 +242,11 @@ class QuickbooksItem::Outbox
 
   private
     attr_reader :item
+
+    def still_sent?(posting)
+      current = QuickbooksItem.find(item.id)
+      current.sending? && current.sends?(posting)
+    end
 
     def relink!(claims, root)
       whole = claims.one? && claims.first.entry_id == claims.first.root_entry_id && !root.split_parent?

@@ -160,6 +160,28 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert posting.reload.sent?
   end
 
+  test "hands nothing over that the member stopped sending at the last moment" do
+    posting = outbox.next_postings(limit: 1).sole
+    QuickbooksItem.find(@item.id).update_settings({}, account_ids: [])
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+
+    QuickbooksItem.find(@item.id).update_settings({ sending_enabled: false }, account_ids: [ accounts(:depository).id ])
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+    assert_not posting.reload.handed_over?
+  end
+
+  test "discards a refused posting, but never one the member settled" do
+    posting = unanswered_posting
+    outbox.settle!(QuickbooksPosting.find(posting.id))
+    outbox.discard!(posting)
+    assert posting.reload.sent?
+
+    posting.update!(status: :sending)
+    outbox.discard!(posting)
+    outbox.discard!(posting)
+    assert_empty @item.postings
+  end
+
   test "claims nothing more once sending is switched off" do
     3.times { create_settled_transaction }
 
