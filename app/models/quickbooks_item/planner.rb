@@ -52,7 +52,7 @@ class QuickbooksItem::Planner
     # `counter_key` is the key of the mapping the other side posts to, and
     # `record` the category or account it stands for, if any.
     Draft = Data.define(:entry, :other_entry, :counter_key, :record, :transfer_leg)
-    Claim = Data.define(:kind, :counter_key)
+    Claim = Data.define(:kind, :counter_key, :amount, :account_id)
     private_constant :Draft, :Claim
 
     attr_reader :item, :only
@@ -92,6 +92,7 @@ class QuickbooksItem::Planner
     def classify(entry)
       return :foreign_currency if entry.currency != item.currency
       return :split_changed if split_changed?(entry)
+      return :sent_elsewhere if sent_elsewhere?(entry)
       return :settling if settling?(entry)
 
       transaction = entry.entryable
@@ -111,18 +112,20 @@ class QuickbooksItem::Planner
 
       outflow = transfer.outflow_transaction_id == entry.entryable_id
       other = (outflow ? transfer.inflow_transaction : transfer.outflow_transaction)&.entry
-      return classify_second_leg(entry, claims[other.id]) if other && claims.key?(other.id)
+      return :split_changed if other && split_changed?(other)
+      return classify_second_leg(entry, other, claims[other.id]) if other && claims.key?(other.id)
       return draft(entry, QuickbooksMapping::TRANSFER_CLEARING, transfer_leg: true) unless sent_together?(entry, other)
-      return :split_changed if split_changed?(other)
       return :settling if settling?(other) || other.entryable.pending? || other.date > Date.current
 
       draft(entry, QuickbooksMapping.key_for(other.account), record: other.account, other_entry: other, transfer_leg: true) if outflow
     end
 
     # The first leg was sent on its own, perhaps before the transfer was matched.
-    # Posting this one to the same place cancels it out there.
-    def classify_second_leg(entry, claim)
+    # Posting this one to the same place cancels it out there, unless the first has
+    # been edited since.
+    def classify_second_leg(entry, other, claim)
       return :transfer_changed if claim.kind == "transfer" || !chart.known?(claim.counter_key)
+      return :transfer_changed if claim.amount != other.amount || claim.account_id != other.account_id
 
       draft(entry, claim.counter_key, transfer_leg: true)
     end
@@ -153,6 +156,11 @@ class QuickbooksItem::Planner
 
     def settling?(entry)
       entry.created_at > SETTLE_PERIOD.ago
+    end
+
+    def sent_elsewhere?(entry)
+      @sent_elsewhere_ids ||= QuickbooksItem::ReturnedEntries.new(item).sent_elsewhere_ids
+      @sent_elsewhere_ids.include?(entry.parent_entry_id || entry.id)
     end
 
     # QuickBooks already holds this money under a different split of it: the
@@ -190,8 +198,8 @@ class QuickbooksItem::Planner
     # What the legs that were already sent were posted as, by entry id.
     def claims
       @claims ||= item.company_posting_entries.joins(:quickbooks_posting).where(entry_id: transfer_legs.map(&:id))
-        .pluck(:entry_id, "quickbooks_postings.kind", Arel.sql("quickbooks_postings.document ->> 'counter_key'"))
-        .to_h { |entry_id, kind, counter_key| [ entry_id, Claim.new(kind: kind, counter_key: counter_key) ] }
+        .pluck(:entry_id, "quickbooks_postings.kind", Arel.sql("quickbooks_postings.document ->> 'counter_key'"), :amount, :account_id)
+        .to_h { |entry_id, *claim| [ entry_id, Claim.new(*claim) ] }
     end
 
     def enabled_account_ids

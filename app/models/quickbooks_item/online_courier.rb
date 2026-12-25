@@ -4,6 +4,8 @@ class QuickbooksItem::OnlineCourier
   RATE_LIMIT_PAUSE = 1.minute
   # Intuit saw this request id, or this DocNumber, before.
   ALREADY_SENT_CODES = %w[600 6140].freeze
+  # The record names an account that was deleted, merged or made inactive.
+  ACCOUNT_GONE_CODES = %w[610 2500].freeze
 
   def initialize(item)
     @item = item
@@ -31,20 +33,22 @@ class QuickbooksItem::OnlineCourier
     # would meet it too.
     def send_posting(posting)
       if posting.handed_over?
-        return if confirm_if_stored(posting)
-        return outbox.park!(posting, message: I18n.t("quickbooks_items.online.parked")) unless chosen?(posting)
-        return outbox.ask_member!(posting) unless posting.repeatable?
-
-        body = posting.request_body
+        # Looking counts as an attempt, so a lookup that keeps failing ends too.
+        body = outbox.attempt!(posting, posting.request_body)
+        record = find_record(posting)
+        return confirm(posting, record) if record
+        return unless outbox.may_repeat?(posting, alike: alike?(posting))
       else
         return reject_closed(posting) if closed?(posting)
 
-        body = document_for(posting).to_json
+        document = document_for(posting).to_json
         # Getting here may have taken several calls to QuickBooks.
-        return outbox.release_unsent! unless item.reload.sending? && chosen?(posting)
+        return outbox.release_unsent! unless item.reload.sending? && item.sends?(posting)
+
+        body = outbox.attempt!(posting, document)
       end
 
-      create(posting, outbox.attempt!(posting, body))
+      create(posting, body)
     rescue QuickbooksItem::OnlineAccounts::Unusable => error
       outbox.hold!(posting, error.mapping, problem: error.message)
       stop_if_quickbooks_is_down(error)
@@ -54,11 +58,6 @@ class QuickbooksItem::OnlineCourier
       retry_at = (error.retry_after&.seconds || RATE_LIMIT_PAUSE).from_now if error.type == :rate_limited
       outbox.postpone!(posting, code: error.code || error.type.to_s, message: error.message, retry_at: retry_at)
       raise
-    end
-
-    # Not finding it is no proof: someone may have changed the note it is known by.
-    def chosen?(posting)
-      (posting.posting_entries.pluck(:account_id) - item.enabled_account_ids).empty?
     end
 
     # One account that can't be created shouldn't hold up the rest. A second one
@@ -79,19 +78,46 @@ class QuickbooksItem::OnlineCourier
       raise unless error.refused?
 
       if ALREADY_SENT_CODES.include?(error.code)
-        confirm_if_stored(posting) || raise
-      else
+        record = find_record(posting) or raise
+        confirm(posting, record)
+      elsif ACCOUNT_GONE_CODES.include?(error.code) && accounts_changed?(posting)
+        # QuickBooks stored nothing, so it is planned afresh with the right account.
+        posting.destroy!
+      elsif posting.persisted?
         outbox.reject!(posting, code: error.code, message: error.message)
       end
     end
 
+    # Looks the posting's accounts up again. One that can't be used any more holds
+    # back what posts to it.
+    def accounts_changed?(posting)
+      mappings = [ posting.account_mapping, posting.counter_mapping ]
+      before = mappings.map(&:remote_id)
+      accounts.forget(mappings)
+      mappings.map { |mapping| accounts.id_for(mapping) } != before
+    rescue QuickbooksItem::OnlineAccounts::Unusable => error
+      outbox.hold!(posting, error.mapping, problem: error.message)
+      posting.destroy!
+      false
+    end
+
     # Intuit doesn't say how long it remembers a request id, so before repeating
     # one, look for the record itself.
-    def confirm_if_stored(posting)
+    def find_record(posting)
       where, match = QuickbooksItem::OnlineDocument.lookup(posting)
-      record = item.with_online_api { |api, token, realm| api.query_all(token, realm, entity(posting), where: where) }.find(&match)
-      confirm(posting, record) if record
-      record.present?
+      records(posting, where).find(&match)
+    end
+
+    # Whether QuickBooks holds a record of that day and amount that Sure doesn't
+    # know: maybe this one, with its number or note edited.
+    def alike?(posting)
+      ids = records(posting, "TxnDate = '#{posting.date.iso8601}'")
+        .select { |record| QuickbooksItem::OnlineDocument.alike?(posting, record) }.map { |record| record["Id"] }
+      (ids - item.postings.sent.where(remote_type: entity(posting), remote_id: ids).pluck(:remote_id)).any?
+    end
+
+    def records(posting, where)
+      item.with_online_api { |api, token, realm| api.query_all(token, realm, entity(posting), where: where) }
     end
 
     def confirm(posting, record)

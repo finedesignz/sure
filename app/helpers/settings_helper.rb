@@ -279,7 +279,7 @@ module SettingsHelper
     end
 
     def quickbooks_available?
-      admin_user? && preview_features_enabled?
+      QuickbooksItem::CONNECTABLE_EDITIONS.any? && admin_user? && preview_features_enabled?
     end
 
     def self_hosted_and_admin?

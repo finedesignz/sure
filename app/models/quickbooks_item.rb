@@ -110,6 +110,11 @@ class QuickbooksItem < ApplicationRecord
     ids.empty? ? [] : selectable_accounts.where(id: ids).pluck(:id)
   end
 
+  # Whether the member still sends every account the posting is about.
+  def sends?(posting)
+    (posting.posting_entries.pluck(:account_id) - enabled_account_ids).empty?
+  end
+
   def chart
     ChartOfAccounts.new(self)
   end

@@ -1,7 +1,10 @@
 <%= content_for :page_title, t(".title") %>
 
 <div class="space-y-4">
-  <p class="text-secondary"><%= t(".lede") %></p>
+  <div class="flex items-center gap-2">
+    <p class="text-secondary"><%= t(".lede") %></p>
+    <%= render DS::Pill.new(label: t("shared.preview"), size: :md) %>
+  </div>
 
   <% if @quickbooks_items.any? %>
     <%= render DS::Table.new(rows: @quickbooks_items, label: t(".connections")) do |table| %>

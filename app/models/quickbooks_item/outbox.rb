@@ -22,7 +22,8 @@ class QuickbooksItem::Outbox
     @item = item
   end
 
-  # Unanswered postings that may be repeated now, oldest first, then new ones.
+  # Unanswered postings to look for in QuickBooks now, oldest first, then new ones.
+  # Whether one that isn't there is sent again, #may_repeat? decides.
   def next_postings(limit:)
     each_posting(limit: limit).to_a
   end
@@ -60,12 +61,14 @@ class QuickbooksItem::Outbox
   def relink_returned_entries!
     returned = QuickbooksItem::ReturnedEntries.new(item).matches
     returned.each do |claims, root|
-      claims = take_over(claims) unless claims.first.quickbooks_item_id == item.id
       whole = claims.one? && claims.first.entry_id == claims.first.root_entry_id && !root.split_parent?
       claims.each do |claim|
         claim.update!(root_entry_id: root.id, account_id: root.account_id, relinked_at: Time.current,
                       **(whole ? { entry_id: root.id, relinked_from: claim.entry_id } : {}))
       end
+      # The wording of a member who has left stays with them.
+      claims.map(&:quickbooks_posting).uniq.reject { |posting| posting.user_id == item.user_id }
+        .each { |posting| posting.update!(document: posting.document.except("payee", "memo")) }
       item.log!("relinked", posting: claims.first.quickbooks_posting)
     end
   end
@@ -147,10 +150,38 @@ class QuickbooksItem::Outbox
     posting.update!(error_code: PARKED, error_message: message, next_attempt_at: LONGEST_PARKING.from_now)
   end
 
-  # Leaves it to the member whether to repeat a posting that is no longer
-  # #repeatable? and can't be found in QuickBooks.
-  def ask_member!(posting)
-    park!(posting, message: I18n.t("quickbooks_items.unconfirmed"))
+  # Whether an unanswered posting that could not be found in QuickBooks may be
+  # sent again. If not, it is left for the member or the next run.
+  #
+  # @param alike [Boolean] QuickBooks holds a record that could be this one, with
+  #   its mark edited away
+  def may_repeat?(posting, alike:)
+    current = QuickbooksItem.find(item.id)
+    return false unless current.sending?
+
+    if !current.sends?(posting)
+      park!(posting, message: I18n.t("quickbooks_items.parked"))
+      false
+    elsif posting.cleared_to_repeat?
+      posting.update!(cleared_to_repeat: false, repeat_until: REPEAT_FOR.from_now)
+      true
+    elsif alike || !posting.repeatable?
+      park!(posting, message: I18n.t("quickbooks_items.unconfirmed"))
+      false
+    else
+      true
+    end
+  end
+
+  # The member found an unanswered posting in QuickBooks. It keeps its claims, so
+  # it is never sent again.
+  def settle!(posting)
+    posting.with_lock do
+      next unless posting.sending? && posting.handed_over?
+
+      posting.update!(status: :sent, next_attempt_at: nil, error_code: nil, error_message: nil)
+      item.log!("settled", posting: posting)
+    end
   end
 
   # A member asked to try again. QuickBooks holds nothing of a rejected posting,
@@ -162,7 +193,7 @@ class QuickbooksItem::Outbox
         item.log!("retried", details: { kind: posting.kind, date: posting.date, amount: posting.amount.to_s })
         posting.destroy!
       elsif posting.sending?
-        posting.update!(attempts: 0, next_attempt_at: nil, repeat_until: REPEAT_FOR.from_now, error_code: nil, error_message: nil)
+        posting.update!(attempts: 0, next_attempt_at: nil, cleared_to_repeat: true, error_code: nil, error_message: nil)
         item.log!("retried", posting: posting)
       end
     end
@@ -195,22 +226,6 @@ class QuickbooksItem::Outbox
 
   private
     attr_reader :item
-
-    # Copies what another connection to the same company sent, so that this one's
-    # member can see it and say it is a different transaction. The other member's
-    # wording stays with them.
-    def take_over(claims)
-      QuickbooksPosting.transaction do
-        claims.group_by(&:quickbooks_posting).flat_map do |sent, covered|
-          posting = item.postings.create!(
-            **sent.slice(:kind, :date, :amount, :currency, :remote_type, :remote_id, :sent_at),
-            document: sent.document.except("payee", "memo"), status: :sent, user_id: item.user_id,
-            request_id: SecureRandom.hex(REQUEST_ID_BYTES)
-          )
-          covered.map { |claim| posting.posting_entries.create!(**claim.slice(:entry_id, :root_entry_id, :account_id, :date, :amount, :root_amount), quickbooks_item: item) }
-        end
-      end
-    end
 
     def claim_entry(posting, entry)
       posting.posting_entries.create!(

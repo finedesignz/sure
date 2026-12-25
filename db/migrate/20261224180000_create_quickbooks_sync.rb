@@ -50,8 +50,10 @@ class CreateQuickbooksSync < ActiveRecord::Migration[8.1]
       t.integer :attempts, null: false, default: 0
       t.datetime :last_attempt_at
       t.datetime :next_attempt_at
-      # After this, only the member may have an unanswered request repeated.
+      # After this, only the member may have an unanswered request repeated, by
+      # clearing it for one more sending.
       t.datetime :repeat_until
+      t.boolean :cleared_to_repeat, null: false, default: false
       t.string :error_code
       t.text :error_message
       t.string :remote_type

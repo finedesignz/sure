@@ -13,17 +13,14 @@ class QuickbooksItem::ReturnedEntries
   # @return [Array<Array(Array<QuickbooksPostingEntry>, Entry)>] the claims of one
   #   sent transaction, and the entry that stands for it now
   def matches
-    sent = gone_transactions
-    return [] if sent.empty?
+    match(gone(item.posting_entries))
+  end
 
-    by_money = sent.group_by { |claims| money(claims.first.date, claims.first.root_amount) }
-    unsent_roots(sent.map { |claims| claims.first.date }.uniq).filter_map do |root|
-      candidates = by_money[money(root.date, root.amount)] or next
-      index = candidates.index { |claims| claims.first.account_id == root.account_id } ||
-        candidates.index { |claims| replaced?(claims.first, root.account) } or next
-
-      [ candidates.delete_at(index), root ]
-    end
+  # Entries that seem to be what another connection sent to the same company. Sure
+  # can't settle those here: the record belongs to the other connection.
+  # @return [Set<String>] entry ids, of the whole for a split
+  def sent_elsewhere_ids
+    match(gone(claims_elsewhere)).map { |_claims, root| root.id }.to_set
   end
 
   private
@@ -33,21 +30,28 @@ class QuickbooksItem::ReturnedEntries
       [ date, amount.to_d ]
     end
 
-    # Claims by transaction, for those with no entry left.
-    def gone_transactions
-      gone(item.posting_entries).values + gone(sent_elsewhere).values
+    def match(sent)
+      return [] if sent.empty?
+
+      by_money = sent.group_by { |claims| money(claims.first.date, claims.first.root_amount) }
+      unsent_roots(sent.map { |claims| claims.first.date }.uniq).filter_map do |root|
+        candidates = by_money[money(root.date, root.amount)] or next
+        index = candidates.index { |claims| claims.first.account_id == root.account_id } ||
+          candidates.index { |claims| replaced?(claims.first, root.account) } or next
+
+        [ candidates.delete_at(index), root ]
+      end
     end
 
-    # What another connection sent to the same company and this one hasn't taken
-    # over yet. Only the account, or a company Intuit itself identifies, ties it to
-    # this family.
-    def sent_elsewhere
-      known = item.posting_entries.select(:entry_id)
-      renamed = item.posting_entries.where.not(relinked_from: nil).select(:relinked_from)
-      claims = item.company_posting_entries.where.not(quickbooks_item_id: item.id).where.not(entry_id: known).where.not(entry_id: renamed)
+    # What never left Sure doesn't count. Only the account, or a company Intuit
+    # itself identifies, ties a claim to this family.
+    def claims_elsewhere
+      claims = item.company_posting_entries.where.not(quickbooks_item_id: item.id)
+        .where(quickbooks_posting_id: QuickbooksPosting.sent.or(QuickbooksPosting.unanswered).select(:id))
       item.online? ? claims : claims.where(account_id: item.enabled_account_ids)
     end
 
+    # Claims by transaction, for those with no entry left.
     def gone(claims)
       claims.includes(:quickbooks_posting).joins(:quickbooks_posting)
         .where.not(quickbooks_postings: { status: "rejected" })
@@ -57,7 +61,7 @@ class QuickbooksItem::ReturnedEntries
             WHERE entries.id IN (quickbooks_posting_entries.entry_id, quickbooks_posting_entries.root_entry_id)
           )
         SQL
-        .order(:date, :created_at, :id).group_by { |claim| [ claim.quickbooks_item_id, claim.root_entry_id ] }
+        .order(:date, :created_at, :id).group_by { |claim| [ claim.quickbooks_item_id, claim.root_entry_id ] }.values
     end
 
     def unsent_roots(dates)

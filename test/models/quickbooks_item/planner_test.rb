@@ -185,6 +185,29 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
     assert_empty plan.documents
   end
 
+  test "nor one that can't be sent together with it" do
+    paid = create_settled_transaction(amount: 100)
+    @item.outbox.claim(plan.documents.sole)
+    split_settled(paid, 60, 40)
+    received = create_settled_transaction(account: @card, amount: -60)
+    Transfer.create!(outflow_transaction: paid.child_entries.find_by!(amount: 60).entryable, inflow_transaction: received.entryable, status: "confirmed")
+    @item.mappings.find_by!(key: QuickbooksMapping.key_for(@checking)).update!(enabled: false)
+
+    assert_empty plan.documents
+    assert_equal({ split_changed: 1 }, plan.waiting)
+  end
+
+  test "holds a leg whose other leg was edited after it was sent" do
+    transfer = create_settled_transfer(to: accounts(:connected))
+    @item.outbox.claim(plan.documents.sole)
+    @item.chart.for_account(accounts(:connected)).update!(enabled: true)
+    transfer.outflow_transaction.entry.update_columns(amount: 300)
+    transfer.inflow_transaction.entry.update_columns(amount: -300)
+
+    assert_empty plan.documents
+    assert_equal({ transfer_changed: 1 }, plan.waiting)
+  end
+
   test "still sends the parts left when only one part was sent" do
     entry = create_settled_transaction(amount: 100)
     split_settled(entry, 60, 40)

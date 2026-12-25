@@ -149,6 +149,76 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     end
   end
 
+  test "a record that could be the lost one, edited, is for the member to judge" do
+    create_settled_transaction(amount: 10)
+    @company.after_create = ->(entity) { raise no_answer if entity == "Purchase" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @company.after_create = nil
+    @company.forget_request_ids
+    @company.records["Purchase"].sole["DocNumber"] = "1234"
+
+    travel(1.day) { deliver }
+
+    assert_equal 1, @company.money.size
+    assert_equal [ @item.postings.sole ], @item.postings.needs_attention
+  end
+
+  test "sending switched off during the lookup repeats nothing" do
+    create_settled_transaction(amount: 10)
+    @company.before_create = ->(entity) { raise no_answer if entity == "Purchase" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @company.before_create = nil
+    @company.define_singleton_method(:query_all) do |*, **|
+      QuickbooksItem.sole.update!(sending_enabled: false)
+      []
+    end
+
+    travel(1.day) { deliver }
+    assert_empty @company.money
+    assert @item.postings.sole.sending?
+  end
+
+  test "a lookup that keeps failing ends with the member" do
+    create_settled_transaction
+    @company.before_create = ->(entity) { raise no_answer if entity == "Purchase" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @company.stubs(:query_all).raises(no_answer)
+
+    20.times { |day| travel_to((day + 1).days.from_now) { deliver rescue nil } }
+    assert_equal QuickbooksItem::Outbox::MAX_ATTEMPTS, @item.postings.sole.attempts
+    assert_equal [ @item.postings.sole ], @item.postings.needs_attention
+  end
+
+  test "an account gone since it was found holds what posts to it" do
+    create_settled_transaction(name: "First")
+    deliver
+    category = @item.mappings.find_by!(kind: "expense", key: QuickbooksMapping.key_for(categories(:food_and_drink)))
+    @company.records["Account"].find { |account| account["Id"] == category.remote_id }["Active"] = false
+    @company.before_create = ->(entity) { raise refusal("610") if entity == "Purchase" }
+    2.times { |index| create_settled_transaction(name: "Later #{index}") }
+
+    deliver
+    assert_match "inactive", category.reload.problem
+    assert_equal({ "sent" => 1 }, @item.postings.group(:status).count)
+    assert_equal 2, @item.reload.planner.waiting[:account_problem]
+  end
+
+  test "an account replaced since it was found is used from then on" do
+    create_settled_transaction(name: "First")
+    deliver
+    category = @item.mappings.find_by!(key: QuickbooksMapping.key_for(categories(:food_and_drink)))
+    old = @company.records["Account"].find { |account| account["Id"] == category.remote_id }
+    old["FullyQualifiedName"] = "Merged"
+    refusals = [ refusal("2500") ]
+    @company.before_create = ->(entity) { raise refusals.shift if entity == "Purchase" && refusals.any? }
+    create_settled_transaction(name: "Second")
+
+    deliver
+    deliver
+    assert_equal 2, @item.postings.sent.count
+    assert_not_equal old["Id"], category.reload.remote_id
+  end
+
   test "an account switched off while a transaction is prepared is not sent" do
     create_settled_transaction
     @company.define_singleton_method(:preferences) do

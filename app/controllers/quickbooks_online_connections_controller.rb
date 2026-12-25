@@ -33,7 +33,7 @@ class QuickbooksOnlineConnectionsController < ApplicationController
     connection = item.complete_online_authorization!(code: params[:code], realm_id: params[:realmId], redirect_uri: callback_url)
     # Fills in where things go. Nothing is sent before sending is switched on.
     connection.sync_later
-    redirect_to quickbooks_item_path(connection), notice: t(".success"), status: :see_other
+    redirect_to quickbooks_item_path(connection), notice: t(connection.sending_enabled? ? ".reconnected" : ".success"), status: :see_other
   rescue QuickbooksItem::Online::CompanyMismatch
     finish(alert: t(".company_mismatch"))
   rescue Provider::QuickbooksOnline::Error => error

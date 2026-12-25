@@ -286,6 +286,7 @@ Rails.application.routes.draw do
 
     resources :postings, only: [], controller: "quickbooks_postings" do
       post :retry, on: :member
+      post :settle, on: :member
       post :unlink, on: :member
     end
   end

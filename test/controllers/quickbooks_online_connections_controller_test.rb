@@ -35,6 +35,16 @@ class QuickbooksOnlineConnectionsControllerTest < ActionDispatch::IntegrationTes
     assert_response :success
   end
 
+  test "says that sending carries on after a reconnect" do
+    item = create_quickbooks_item(status: "requires_update")
+    post reauthorize_quickbooks_online_connection_url(item)
+    state = Rack::Utils.parse_query(URI.parse(response.location).query)["state"]
+
+    get callback_quickbooks_online_connections_url(code: "c", realmId: item.realm_id, state: state)
+    assert_equal I18n.t("quickbooks_online_connections.callback.reconnected"), flash[:notice]
+    assert item.reload.sending?
+  end
+
   test "refuses a callback it did not ask for, or that was used" do
     get callback_quickbooks_online_connections_url(code: "c", realmId: "77", state: "made-up")
     assert_redirected_to quickbooks_items_path

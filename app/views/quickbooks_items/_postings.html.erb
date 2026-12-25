@@ -11,8 +11,12 @@
   <% end %>
   <% if action %>
     <% table.with_column(t(".action"), align: :right) do |posting| %>
-      <%= render DS::Button.new(text: t("quickbooks_items.postings.#{action}"), variant: :outline, size: :sm, method: :post,
-            href: url_for(controller: "quickbooks_postings", action: action, quickbooks_item_id: posting.quickbooks_item_id, id: posting.id, only_path: true)) %>
+      <div class="flex flex-wrap justify-end gap-2">
+        <% [ action, (:settle if action == :retry && posting.sending?) ].compact.each do |name| %>
+          <%= render DS::Button.new(text: t("quickbooks_items.postings.#{name}"), variant: :outline, size: :sm, method: :post,
+                href: url_for(controller: "quickbooks_postings", action: name, quickbooks_item_id: posting.quickbooks_item_id, id: posting.id, only_path: true)) %>
+        <% end %>
+      </div>
     <% end %>
   <% end %>
 <% end %>

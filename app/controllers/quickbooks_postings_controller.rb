@@ -8,6 +8,12 @@ class QuickbooksPostingsController < ApplicationController
     finish
   end
 
+  # The member found it in QuickBooks.
+  def settle
+    @quickbooks_item.outbox.settle!(@posting)
+    finish
+  end
+
   # Sends a transaction Sure took for one it had sent before.
   def unlink
     @quickbooks_item.outbox.unlink!(@posting)
