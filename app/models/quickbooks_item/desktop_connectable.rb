@@ -5,6 +5,7 @@ module QuickbooksItem::DesktopConnectable
 
   included do
     prepend SameFile
+    validate :company_was_reviewed, on: :update, if: -> { desktop? && sending_enabled_changed?(to: true) }
     has_one :web_connector_session, class_name: "QuickbooksWebConnectorSession", dependent: :delete
   end
 
@@ -165,6 +166,12 @@ module QuickbooksItem::DesktopConnectable
   end
 
   private
+    # The first run says which company it is, and the page then which currency Sure
+    # takes it to use. Only after that is there something to switch on.
+    def company_was_reviewed
+      errors.add(:base, I18n.t("quickbooks_desktop.problems.not_met")) if company_key.nil?
+    end
+
     # Only a company that no other connection knows is new. One that is surely known
     # keeps its old connection, which knows what was sent: it takes over the login of
     # this one, which never sent anything. Anything in between is for the member.

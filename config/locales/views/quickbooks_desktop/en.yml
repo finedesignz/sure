@@ -18,6 +18,7 @@ en:
       company_taken: '"%{name}" may be connected in Sure already. Open that connection under Settings, QuickBooks, and reconnect it instead, so nothing is entered twice.'
       no_company_file: The Web Connector did not say which company file is open.
       no_answer: QuickBooks did not answer. The same request will be sent again.
+      not_met: Run the Web Connector once before you switch on sending, so you can check the company and its currency here first.
       not_opened: The Web Connector could not reach the company in QuickBooks. %{details}
       same_account: 'Both sides of a transfer go to the account "%{name}" in QuickBooks. Give one of them another name under "Where things go".'
       session_over: This run is over. The next one carries on from here.

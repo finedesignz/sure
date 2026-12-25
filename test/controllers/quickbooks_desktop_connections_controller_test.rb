@@ -88,6 +88,19 @@ class QuickbooksDesktopConnectionsControllerTest < ActionDispatch::IntegrationTe
     assert QuickbooksItem.authenticate_web_connector(item.web_connector_username, css_select("code").sole.text)
   end
 
+  test "sending can't be switched on before the company is known" do
+    item = create_desktop_item
+    item.update!(sending_enabled: false)
+
+    patch quickbooks_item_url(item), params: { quickbooks_item: { sending_enabled: "1" } }
+    assert_response :unprocessable_entity
+    assert_not item.reload.sending_enabled?
+
+    item.update!(company_key: "books")
+    patch quickbooks_item_url(item), params: { quickbooks_item: { sending_enabled: "1" } }
+    assert item.reload.sending_enabled?
+  end
+
   test "a new password ends the run under the old one" do
     item = create_desktop_item
     ticket = QuickbooksWebConnectorSession.start!(item, postings_total: 0)

@@ -157,7 +157,8 @@ Desktop 2014 or newer (qbXML 13.0) with the company file open.
 Setup: connect on the QuickBooks page, add the downloaded `.qwc` file to the Web
 Connector, allow access in QuickBooks, then enter the password. Sure shows the
 password once and stores a digest. The connection is `connected_at` from that
-moment, so the member can choose accounts before the first run.
+moment, so the member can choose accounts before the first run. Sending can be switched
+on only after it, once the page shows the company and its currency.
 
 | Part | Does |
 | --- | --- |
