@@ -242,7 +242,7 @@ class QuickbooksItem::Outbox
 
     def still_sent?(posting)
       current = QuickbooksItem.find(item.id)
-      wanted = posting.date >= current.start_date && (current.send_uncategorized? || !posting.uncategorized?)
+      wanted = posting.posting_entries.minimum(:date) >= current.start_date && (current.send_uncategorized? || !posting.uncategorized?)
       wanted && current.sending? && current.sends?(posting) && QuickbooksPosting.outdated.where(id: posting.id).none?
     end
 
