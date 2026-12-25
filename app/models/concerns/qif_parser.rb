@@ -345,7 +345,7 @@ module QifParser
           account_type: section[:type]
         )
 
-        transaction ? expand_investment_transaction(transaction) : []
+        transaction ? expand_investment_transaction(transaction, transfer_amount: parse_qif_amount(record["$"])) : []
       end
     end
   end
@@ -670,18 +670,32 @@ module QifParser
   end
   private_class_method :parse_qif_amount
 
-  def self.expand_investment_transaction(transaction)
+  # transfer_amount is the record's "$" field: the cash an "X" action moved,
+  # which can differ from the record's total.
+  def self.expand_investment_transaction(transaction, transfer_amount: nil)
     actions = EXPANDED_INVESTMENT_ACTIONS[transaction.action]
     return [ transaction ] unless actions
+
+    # A trade can't be published without a security. A reinvestment still counts
+    # as income; any other such record is left as it was written.
+    if transaction.security_name.blank? && actions.intersect?(TRADE_ACTIONS)
+      return [ transaction ] unless transaction.action.start_with?("Reinv")
+
+      actions -= TRADE_ACTIONS
+    end
 
     actions.map do |action|
       entry = transaction.dup
       entry.action = action
 
-      # The record's category belongs to the income or expense, not the transfer.
-      if actions.many? && CASH_TRANSFER_ACTIONS.include?(action)
-        entry.category = ""
-        entry.tags = []
+      if CASH_TRANSFER_ACTIONS.include?(action)
+        entry.amount = transfer_amount || transaction.amount
+
+        # The record's category belongs to the income or expense, not the transfer.
+        if actions.many?
+          entry.category = ""
+          entry.tags = []
+        end
       end
 
       entry

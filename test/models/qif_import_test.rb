@@ -1530,24 +1530,51 @@ class QifImportTest < ActiveSupport::TestCase
     %w[ReinvInt ReinvLg ReinvSh ReinvMd].each do |action|
       entries = import_investment_action(action, amount: "100.00")
 
-      assert_equal 0, entries.sum(&:amount), action
-      assert_equal 2, entries.find(&:trade?)&.entryable&.qty, action
+      assert_equal [ [ "Trade", 100 ], [ "Transaction", -100 ] ], types_and_amounts(entries), action
+      assert_equal 2, entries.find(&:trade?).entryable.qty, action
     end
   end
 
-  test "import! buys shares with transferred-in cash for BuyX" do
-    entries = import_investment_action("BuyX", amount: "100.00")
+  test "import! buys shares with transferred-in cash for BuyX and CvrShrtX" do
+    %w[BuyX CvrShrtX].each do |action|
+      entries = import_investment_action(action, amount: "100.00")
 
-    assert_equal 0, entries.sum(&:amount)
-    assert_equal 2, entries.find(&:trade?)&.entryable&.qty
+      assert_equal [ [ "Trade", 100 ], [ "Transaction", -100 ] ], types_and_amounts(entries), action
+      assert_equal 2, entries.find(&:trade?).entryable.qty, action
+    end
   end
 
-  test "import! removes shares and transfers the proceeds out for SellX" do
-    entries = import_investment_action("SellX", amount: "100.00")
+  test "import! removes shares and transfers the proceeds out for SellX and ShtSellX" do
+    %w[SellX ShtSellX].each do |action|
+      entries = import_investment_action(action, amount: "100.00")
 
-    assert_equal 0, entries.sum(&:amount)
-    assert_equal(-2, entries.find(&:trade?)&.entryable&.qty)
-    assert_equal(-100, entries.find(&:trade?)&.amount)
+      assert_equal [ [ "Trade", -100 ], [ "Transaction", 100 ] ], types_and_amounts(entries), action
+      assert_equal(-2, entries.find(&:trade?).entryable.qty, action)
+    end
+  end
+
+  test "import! transfers the \"$\" amount of an X action when it differs from the total" do
+    entries = import_investment_action("BuyX", amount: "100.00", transfer: "80.00")
+
+    assert_equal [ [ "Trade", 100 ], [ "Transaction", -80 ] ], types_and_amounts(entries)
+  end
+
+  test "import! keeps only the income of a reinvestment that names no security" do
+    entries = import_investment_action("ReinvInt", amount: "100.00", security: nil)
+
+    assert_equal [ [ "Transaction", -100 ] ], types_and_amounts(entries)
+  end
+
+  test "import! still publishes an X trade that names no security, as written" do
+    entries = import_investment_action("BuyX", amount: "100.00", security: nil)
+
+    assert_equal [ [ "Transaction", 100 ] ], types_and_amounts(entries)
+  end
+
+  test "parser keeps the category on the income, not on the transfer" do
+    rows = QifParser.parse_investment_transactions("!Type:Invst\nD1/17'22\nNDivX\nYACME\nT100.00\nLDividends/Taxable\n^\n")
+
+    assert_equal [ [ "Div", "Dividends", [ "Taxable" ] ], [ "XOut", "", [] ] ], rows.map { |r| [ r.action, r.category, r.tags ] }
   end
 
   test "import! records income and the transfer out for income paid elsewhere" do
@@ -2039,19 +2066,15 @@ class QifImportTest < ActiveSupport::TestCase
 
   private
 
-    def import_investment_action(action, amount:)
+    def types_and_amounts(entries)
+      entries.map { |e| [ e.entryable_type, e.amount.to_i ] }.sort
+    end
+
+    def import_investment_action(action, amount:, security: "ACME", transfer: nil)
       import = QifImport.create!(family: @family, account: accounts(:investment))
-      import.update!(raw_file_str: <<~QIF)
-        !Type:Invst
-        D1/17'22
-        N#{action}
-        YACME
-        I50.00
-        Q2
-        U#{amount}
-        T#{amount}
-        ^
-      QIF
+      lines = [ "!Type:Invst", "D1/17'22", "N#{action}", ("Y#{security}" if security), "I50.00", "Q2",
+                "U#{amount}", "T#{amount}", ("$#{transfer}" if transfer), "^" ]
+      import.update!(raw_file_str: "#{lines.compact.join("\n")}\n")
       import.generate_rows_from_csv
       import.sync_mappings
       Security::Resolver.any_instance.stubs(:resolve).returns(securities(:aapl))
