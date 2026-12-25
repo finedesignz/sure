@@ -61,7 +61,8 @@ way to send. An edition must keep to this order:
    `quickbooks_posting_entries` has
    a unique index on connection and entry, so an entry has at most one posting.
 2. `attempt!(posting, body)` saves the exact request before it leaves, and
-   returns what to send: on a repeat, the body saved the first time.
+   returns what to send: on a repeat, the body saved the first time. It raises
+   `RecordNotFound` when the entry was edited, or is no longer sent, since the claim.
 3. Then exactly one of:
    - `confirm!` when QuickBooks says it stored it;
    - `reject!` **only** when QuickBooks says it stored nothing;
@@ -118,7 +119,7 @@ that touches a credit card becomes a `JournalEntry`, because Intuit documents
 **Duplicates.** Every create carries the posting's `request_id` as Intuit's
 `requestid`, which makes it return its first response to a repeat. Intuit doesn't
 publish how long it remembers one, so before repeating a request the courier also
-looks for the record: by `DocNumber`, or for a deposit or transfer by date and the
+looks for the record: by `DocNumber`, or for a deposit or transfer, a month around its date, by the
 `[Sure <id>]` tag at the end of its note. An unmarked record of the same kind, day
 and amount might be it, edited, so then the member decides. Only a `ValidationFault` answer to a
 create rejects a posting. Timeouts, 5xx, 401, 403 and 429 leave it unanswered.

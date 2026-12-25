@@ -31,8 +31,11 @@ class QuickbooksPosting < ApplicationRecord
   # different amount, date, account or category since, or whose transfer was
   # undone. Sure never rewrites what
   # QuickBooks holds, so these are shown for a person to settle.
-  scope :changed_since_sent, -> {
-    sent.where(<<~SQL.squish, transfer_kinds: Transaction::TRANSFER_KINDS)
+  scope :changed_since_sent, -> { sent.outdated }
+
+  # Postings that no longer say what their entries do.
+  scope :outdated, -> {
+    where(<<~SQL.squish, transfer_kinds: Transaction::TRANSFER_KINDS)
       EXISTS (
         SELECT 1 FROM quickbooks_posting_entries claim
         LEFT JOIN entries ON entries.id = claim.entry_id
@@ -44,7 +47,11 @@ class QuickbooksPosting < ApplicationRecord
             OR entries.date <> claim.date
             OR entries.account_id <> claim.account_id
             OR (transactions.category_id IS DISTINCT FROM claim.category_id AND claim.relinked_at IS NULL)
-            OR ((quickbooks_postings.document ->> 'transfer_leg')::boolean AND transactions.kind NOT IN (:transfer_kinds)))
+            OR ((quickbooks_postings.document ->> 'transfer_leg')::boolean AND transactions.kind NOT IN (:transfer_kinds)
+              AND NOT EXISTS (
+                SELECT 1 FROM transfers
+                WHERE transfers.status = 'confirmed' AND transactions.id IN (transfers.inflow_transaction_id, transfers.outflow_transaction_id)
+              )))
       )
     SQL
   }
@@ -56,6 +63,14 @@ class QuickbooksPosting < ApplicationRecord
   # be dropped or refused on Sure's side.
   def handed_over?
     request_body.present?
+  end
+
+  # The mark a posting leaves in QuickBooks, as it stands in notes and memos.
+  MARK = /\[Sure (\h{20})\]/
+
+  # Whether a number, note or memo is the mark of a posting Sure knows.
+  def self.marked?(texts)
+    exists?(request_id: texts.compact.map { |text| text[MARK, 1] || text })
   end
 
   # QuickBooks answers a repeated request from memory, for a time it doesn't

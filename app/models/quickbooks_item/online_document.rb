@@ -32,17 +32,16 @@ class QuickbooksItem::OnlineDocument
       if entity_for(posting).in?(%w[Purchase JournalEntry])
         [ "DocNumber = #{Provider::QuickbooksOnline.quote(posting.request_id)}", ->(record) { record["DocNumber"] == posting.request_id } ]
       else
-        [ "TxnDate = '#{posting.date.iso8601}'", ->(record) { record["PrivateNote"].to_s.end_with?(tag(posting)) } ]
+        # Someone may have corrected the date.
+        [ "TxnDate >= '#{(posting.date - 31).iso8601}' and TxnDate <= '#{(posting.date + 31).iso8601}'", ->(record) { record["PrivateNote"].to_s.end_with?(tag(posting)) } ]
       end
     end
 
-    # Whether a record could be the posting, though nothing marks it as any posting.
-    # A journal entry may come without a total, so its first line stands in.
+    # Whether a record could be the posting, though nothing marks it as one Sure
+    # knows. A journal entry may come without a total, so its first line stands in.
     def alike?(posting, record)
-      return false if record["DocNumber"].to_s.match?(/\A\h{20}\z/) || record["PrivateNote"].to_s.match?(/\[Sure \h{20}\]\z/)
-
       amount = [ record["TotalAmt"], record["Amount"], record.dig("Line", 0, "Amount") ].find { |value| value.to_d.nonzero? }
-      amount.to_d == posting.amount.round(2)
+      amount.to_d == posting.amount.round(2) && !QuickbooksPosting.marked?(record.values_at("DocNumber", "PrivateNote"))
     end
 
     def tag(posting)
