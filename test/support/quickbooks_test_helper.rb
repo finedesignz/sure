@@ -9,6 +9,8 @@ module QuickbooksTestHelper
       company_key: "company-1", home_currency: "USD", start_date: 30.days.ago.to_date,
       connected_at: Time.current, sending_enabled: true
     }.merge(edition == "online" ? online_credentials : {}).merge(attributes))
+    let_manage_quickbooks(item.user)
+    item = QuickbooksItem.find(item.id)
     accounts.each { |account| item.chart.for_account(account).update!(enabled: true) }
     # Fixture transactions are not under test.
     Entry.where(account: item.selectable_accounts, entryable_type: "Transaction").update_all(date: 1.year.ago.to_date)
@@ -18,6 +20,12 @@ module QuickbooksTestHelper
   def online_credentials
     { company_key: "sandbox:4620816365", environment: "sandbox", client_id: "client", client_secret: "client-secret",
       access_token: "access-1", refresh_token: "refresh-1", access_token_expires_at: 50.minutes.from_now }
+  end
+
+  # Connections belong to admins who turned on preview features.
+  def let_manage_quickbooks(user)
+    user.update!(role: "admin") unless user.admin?
+    user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))
   end
 
   # A transaction old enough to have settled.

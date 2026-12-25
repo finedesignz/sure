@@ -52,14 +52,15 @@ class QuickbooksItem < ApplicationRecord
   # Leaves out Online sign-ins that were started and never finished.
   scope :listed, -> { where.not(edition: "online", company_key: nil) }
   scope :connected, -> { where.not(connected_at: nil) }
-  scope :syncable, -> { connected.good.where(user_id: User.where(active: true).select(:id)) }
+  scope :syncable, -> { connected.good.where(user_id: User.where(active: true, role: %w[admin super_admin]).select(:id)) }
 
   def connected?
     connected_at.present?
   end
 
   def sending?
-    connected? && good? && sending_enabled? && sender.present?
+    # Without the preview the member has no page to stop it on.
+    connected? && good? && sending_enabled? && sender&.preview_features_enabled? == true
   end
 
   def state
@@ -75,9 +76,9 @@ class QuickbooksItem < ApplicationRecord
     @mapped_names[mapping.record_id] || mapping.remote_name
   end
 
-  # The member the connection sends for, while they can still use this family.
+  # The member the connection sends for, while they may still manage it.
   def sender
-    user if user&.active? && user.family_id == family_id
+    user if user&.active? && user.admin? && user.family_id == family_id
   end
 
   def currency

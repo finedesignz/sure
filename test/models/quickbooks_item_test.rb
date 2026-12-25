@@ -28,6 +28,16 @@ class QuickbooksItemTest < ActiveSupport::TestCase
     assert_not_includes QuickbooksItem.syncable, @item
   end
 
+  test "stops when its sender may no longer manage it" do
+    users(:family_admin).update_columns(role: "member")
+
+    assert_not QuickbooksItem.find(@item.id).sending?
+    assert_not_includes QuickbooksItem.syncable, @item
+
+    users(:family_admin).update_columns(role: "admin", preferences: { "preview_features_enabled" => false })
+    assert_not QuickbooksItem.find(@item.id).sending?
+  end
+
   test "a sync delivers through the edition's courier and comes back for the rest" do
     courier = mock
     courier.expects(:deliver).once
@@ -74,6 +84,7 @@ class QuickbooksItemTest < ActiveSupport::TestCase
     @item.outbox.next_postings(limit: 1)
     @item.log!("rejected", posting: @item.postings.sole)
     heir = users(:family_member)
+    let_manage_quickbooks(heir)
     heir.account_shares.delete_all
 
     @item.adopt!(heir)
@@ -93,6 +104,7 @@ class QuickbooksItemTest < ActiveSupport::TestCase
 
     assert_equal [ posting ], @item.visible_postings
 
+    let_manage_quickbooks(users(:family_member))
     @item.adopt!(users(:family_member))
     assert_empty QuickbooksItem.find(@item.id).visible_postings
   end
@@ -113,6 +125,7 @@ class QuickbooksItemTest < ActiveSupport::TestCase
 
   test "follows its member to another family with its record" do
     member = users(:family_member)
+    let_manage_quickbooks(member)
     accounts(:depository).update!(owner: member)
     @item.update!(user: member)
     @item.outbox.next_postings(limit: 1)
