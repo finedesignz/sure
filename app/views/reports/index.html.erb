@@ -66,6 +66,14 @@
           <% end %>
         <% end %>
       <% end %>
+
+      <%= render DS::Link.new(
+        text: t("reports.index.check_books"),
+        variant: "outline",
+        size: "sm",
+        icon: "list-checks",
+        href: books_readiness_path(start_date: @start_date, end_date: @end_date)
+      ) %>
     </div>
 
     <%# Custom Date Range Picker (only shown when custom is selected) %>

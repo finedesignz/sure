@@ -698,6 +698,8 @@ Rails.application.routes.draw do
     resources :smart_fills, only: %i[create show destroy]
   end
 
+  get "books_readiness", to: "books_readinesses#show", as: :books_readiness
+
   resources :auto_matches, only: %i[index] do
     collection do
       patch :update_settings

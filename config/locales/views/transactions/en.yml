@@ -409,6 +409,7 @@ en:
           attachment_with: With attachment
           attachment_without: Without attachment
           budget: "Budget: %{name}"
+          books_check: Accounts in the books check
         attachment_filter:
           with: With attachment
           without: Without attachment

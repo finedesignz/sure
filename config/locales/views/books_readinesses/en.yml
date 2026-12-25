@@ -1,0 +1,27 @@
+---
+en:
+  books_readinesses:
+    show:
+      title: Books check
+      subtitle: What to settle before sending %{start_date} to %{end_date} to your accountant.
+      invalid_range: The end date must be on or after the start date.
+      from: From
+      to: To
+      update: Update
+      ready_title: Nothing to settle
+      ready_message: In this period nothing counted here lacks a category, is still pending, is in another currency or waits for a transfer match to be confirmed.
+      review: Review
+      scope_note: Counts leave out excluded transactions and accounts left out of your reports.
+      checks:
+        uncategorized:
+          title: Uncategorized transactions
+          description: Nobody else can tell what these were for.
+        pending:
+          title: Pending transactions
+          description: The bank has not posted these yet, so they can still change or disappear.
+        foreign_currency:
+          title: Transactions in another currency
+          description: Reports convert these at an exchange rate, so check the converted amounts.
+        unconfirmed_transfers:
+          title: Unconfirmed transfer matches
+          description: Until you confirm a match, its sides count as ordinary spending and income.
