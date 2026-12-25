@@ -61,6 +61,14 @@ class BooksReadinessTest < ActiveSupport::TestCase
     assert_equal 0, count(:unconfirmed_transfers, start_date: @day + 1, end_date: @day + 10)
   end
 
+  test "keeps an early start date and drops one no calendar uses" do
+    today = Date.current
+
+    assert_equal Date.new(1890, 1, 1), BooksReadiness.period_from(start_date: "1890-01-01")[:start_date]
+    assert_equal today.beginning_of_year, BooksReadiness.period_from(start_date: "-9999-01-01")[:start_date]
+    assert_nil BooksReadiness.period_from(start_date: (today + 1).iso8601)
+  end
+
   test "does not count a confirmed transfer" do
     create_transfer(from_account: @checking, to_account: @card, amount: 75, date: @day)
 

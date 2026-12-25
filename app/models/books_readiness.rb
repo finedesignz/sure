@@ -21,8 +21,8 @@ class BooksReadiness
     user.family.accounts.historical.included_in_reports.included_in_finances_for(user)
   end
 
-  # Years outside this are typing mistakes, and the database rejects the far ones.
-  READABLE_YEARS = 1900..2999
+  # Four-digit years. The database rejects dates far outside them.
+  READABLE_YEARS = 1000..9999
 
   # The period in request parameters, by default this year up to today; nil when
   # it ends before it starts.

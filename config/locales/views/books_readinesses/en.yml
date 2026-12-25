@@ -9,7 +9,7 @@ en:
       to: To
       update: Update
       ready_title: Nothing to settle
-      ready_message: Every transaction in this period is categorized, posted and in your currency, and none of its transfer matches is waiting.
+      ready_message: In this period nothing counted here lacks a category, is still pending, is in another currency or waits for a transfer match to be confirmed.
       review: Review
       scope_note: Counts leave out excluded transactions and accounts left out of your reports.
       checks:
