@@ -68,6 +68,8 @@ class ProviderConnectionStatusTest < ActiveSupport::TestCase
     expected_registry = Family.reflect_on_all_associations(:has_many).filter_map do |association|
       next unless association.name.to_s.end_with?("_items")
       next unless association.klass.included_modules.include?(Syncable)
+      # A destination Sure sends to, with no provider accounts to report on.
+      next if association.name == :quickbooks_items
 
       { association: association.name, type: association.klass.name }
     end
