@@ -2661,7 +2661,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     get export_balances_reports_path(start_date: "0001-01-01", end_date: "9999-12-31", format: :csv)
 
     assert_response :success
-    assert_operator CSV.parse(response.body).size, :<=, 50 * 12 + 3
+    assert_operator CSV.parse(response.body).size, :<=, 100 * 12 + 3
   end
 
   test "export_balances requires sign in" do

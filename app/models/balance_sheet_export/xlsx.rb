@@ -123,7 +123,9 @@ class BalanceSheetExport::Xlsx
         if value.is_a?(Date)
           number_cell(index, row_number, (value - EXCEL_EPOCH).to_i, DATE_STYLE)
         else
-          number_cell(index, row_number, value.to_d.round(decimal_places).to_s("F"), AMOUNT_STYLE)
+          amount = value.to_d.round(decimal_places)
+          amount = 0.to_d if amount.zero? # never write "-0.0"
+          number_cell(index, row_number, amount.to_s("F"), AMOUNT_STYLE)
         end
       end
 

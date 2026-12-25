@@ -12,12 +12,11 @@ class BalanceSheetExport
   Column = Struct.new(:key, :label, :kind, keyword_init: true)
 
   # A monthly series is built for the whole range, so an open-ended request
-  # would otherwise cost seconds per century.
-  # Wide enough for any "All time" chart.
-  MAX_YEARS = 50
-  MAX_FUTURE_YEARS = 1
-  # The first day Excel numbers correctly; the database rejects far older ones.
-  EARLIEST_DATE = Date.new(1900, 3, 1)
+  # would otherwise cost seconds per century. Longer than any real books, so
+  # the file covers what the chart shows.
+  MAX_YEARS = 100
+  # The dates Excel numbers correctly; the database rejects far older ones.
+  DATES = Date.new(1900, 3, 1)..Date.new(9999, 12, 31)
 
   attr_reader :family, :period
 
@@ -124,9 +123,8 @@ class BalanceSheetExport
     end
 
     def bounded(period)
-      latest = Date.current + MAX_FUTURE_YEARS.years
-      end_date = period.end_date.clamp(EARLIEST_DATE, latest)
-      start_date = period.start_date.clamp([ end_date - MAX_YEARS.years, EARLIEST_DATE ].max, end_date)
+      end_date = period.end_date.clamp(DATES)
+      start_date = period.start_date.clamp([ end_date - MAX_YEARS.years, DATES.begin ].max, end_date)
 
       return period if start_date == period.start_date && end_date == period.end_date
 

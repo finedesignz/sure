@@ -72,6 +72,8 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
 
   test "amounts that round to zero print without a minus sign" do
     export = BalanceSheetExport.new(@family, user: @user, period: @period)
+    sheet = BalanceSheetExport::Xlsx.new(sheet_name: "S", header: %w[Date A], rows: [ [ @period.start_date, BigDecimal("-0.001") ] ])
+    assert_includes sheet.send(:sheet_xml), "<v>0.0</v>"
 
     assert_equal "0.00", export.send(:fixed_point, BigDecimal("-0.001"))
     assert_equal "-12.50", export.send(:fixed_point, BigDecimal("-12.5"))
@@ -83,8 +85,15 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
       period: Period.custom(start_date: Date.new(1900, 1, 1), end_date: Date.new(9999, 12, 31))
     )
 
-    assert_equal Date.current + 1.year, export.period.end_date
-    assert_equal export.period.end_date - 50.years, export.period.start_date
+    assert_equal Date.new(9899, 12, 31)..Date.new(9999, 12, 31), export.period.date_range
+  end
+
+  test "any range the chart can sensibly show is exported as shown" do
+    [ [ Date.new(1960, 1, 1), Date.current ], [ Date.current + 3.years, Date.current + 4.years ] ].each do |first, last|
+      period = Period.custom(start_date: first, end_date: last)
+
+      assert_equal period.date_range, BalanceSheetExport.new(@family, user: @user, period: period).period.date_range
+    end
   end
 
   test "a range long before any books is moved to dates a spreadsheet can hold" do
