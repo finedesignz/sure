@@ -647,10 +647,11 @@ class SimplefinItemsController < ApplicationController
             .find_each(&:destroy!)
         end
 
-        # Move all entries to target account, and their change history with them
+        # Move all entries to target account. Earlier history stays with the
+        # source account and goes with it: re-pointing it would show the
+        # target's viewers entries that account never held.
         moved_entry_ids = source_account.entries.ids
         source_account.entries.update_all(account_id: target_account.id)
-        LedgerChange.where(account_id: source_account.id).update_all(account_id: target_account.id)
         LedgerChange.capture_entries(moved_entry_ids, action: "edited") do
           { "account" => [ source_account.name, target_account.name ] }
         end

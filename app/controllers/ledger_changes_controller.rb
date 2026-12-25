@@ -20,11 +20,12 @@ class LedgerChangesController < ApplicationController
   end
 
   def update
-    submitted = params.expect(family: [ :books_closed_on ])[:books_closed_on].presence
+    # Only an empty field reopens the books. Anything else that casts to nil is
+    # unreadable and would otherwise reopen them silently.
+    submitted = params.expect(family: [ :books_closed_on ])[:books_closed_on].to_s
     Current.family.books_closed_on = submitted
 
-    # An unreadable date casts to nil, which would silently reopen the books.
-    if (submitted && Current.family.books_closed_on.nil?) || !Current.family.save
+    if (submitted != "" && Current.family.books_closed_on.nil?) || !Current.family.save
       redirect_to change_history_path, alert: t(".invalid_date")
     else
       redirect_to change_history_path, notice: t(".updated")

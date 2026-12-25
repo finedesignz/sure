@@ -66,7 +66,7 @@ class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
   test "rejects a future or unreadable closing date without reopening the books" do
     @family.update!(books_closed_on: Date.new(2026, 6, 30))
 
-    [ (Date.current + 1).iso8601, "not a date" ].each do |value|
+    [ (Date.current + 1).iso8601, "not a date", "   " ].each do |value|
       patch change_history_url, params: { family: { books_closed_on: value } }
 
       assert_equal I18n.t("ledger_changes.update.invalid_date"), flash[:alert]
