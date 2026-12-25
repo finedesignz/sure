@@ -498,6 +498,9 @@ Rails.application.routes.draw do
     get :picker, on: :collection
   end
 
+  # Yearly payments by merchant, for preparing 1099s.
+  resources :vendor_payments, only: %i[index show]
+
   # Hub page fronting budgets + goals under a single "Plan" nav entry.
   resource :plan, only: :show
 

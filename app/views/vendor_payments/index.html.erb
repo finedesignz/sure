@@ -1,0 +1,72 @@
+<% content_for :page_header do %>
+  <header class="flex flex-wrap justify-between items-center gap-4 mb-6">
+    <h1 class="text-xl lg:text-3xl font-medium text-primary"><%= t(".title") %></h1>
+    <%= render DS::Link.new(
+      text: t(".export"),
+      variant: "outline",
+      icon: "download",
+      href: vendor_payments_path(format: :csv, year: @report.year, threshold: params[:threshold].presence),
+      data: { turbo: false }
+    ) %>
+  </header>
+<% end %>
+
+<div class="space-y-4">
+  <%= styled_form_with url: vendor_payments_path, method: :get, class: "flex flex-wrap items-end gap-3" do |form| %>
+    <div class="w-32"><%= form.select :year, @report.years, { label: t(".year"), selected: @report.year } %></div>
+    <div class="w-48">
+      <%= form.number_field :threshold,
+            label: t(".threshold", currency: @report.currency),
+            value: params[:threshold].presence && @threshold,
+            min: 0,
+            step: "any" %>
+    </div>
+    <div><%= form.submit t(".apply") %></div>
+  <% end %>
+
+  <% if @threshold %>
+    <p class="text-sm font-medium text-primary"><%= t(".threshold_in_use", amount: format_money(Money.new(@threshold, @report.currency))) %></p>
+  <% end %>
+  <p class="text-sm text-secondary"><%= t(".explanation") %></p>
+  <% if @report.year >= 2027 && params[:threshold].blank? && @threshold %>
+    <p class="text-sm text-secondary"><%= t(".threshold_may_change") %></p>
+  <% end %>
+
+  <% if (unassigned = @report.unassigned) %>
+    <div class="flex flex-wrap items-center justify-between gap-2 bg-container-inset rounded-lg p-4">
+      <p class="text-sm text-primary">
+        <%= t(".unassigned", count: unassigned.payments_count) %>
+        <span class="privacy-sensitive font-medium"><%= format_money(Money.new(unassigned.total, @report.currency)) %></span>
+      </p>
+      <%= render DS::Link.new(
+        text: t(".review_unassigned"),
+        variant: "outline",
+        href: vendor_payment_path(VendorPayments::NO_VENDOR_ID, year: @report.year)
+      ) %>
+    </div>
+  <% end %>
+
+  <% if [ *@report.vendors, @report.unassigned ].compact.any? { |vendor| vendor.unconverted_count > 0 } %>
+    <%= render DS::Alert.new(variant: "warning", message: t(".missing_rates", currency: @report.currency)) %>
+  <% end %>
+
+  <% if @report.vendors.any? %>
+    <%= render DS::Table.new(rows: @report.vendors, label: t(".title")) do |table| %>
+      <% table.with_column(t(".vendor"), row_header: true) do |vendor| %>
+        <%= link_to vendor.name,
+              vendor_payment_path(vendor.id, year: @report.year, threshold: params[:threshold].presence),
+              class: "font-medium text-primary hover:underline" %>
+        <% if vendor.meets?(@threshold) %>
+          <div class="mt-1"><%= render DS::Pill.new(label: t(".meets_threshold"), tone: :warning, marker: false) %></div>
+        <% end %>
+      <% end %>
+      <% table.with_column(t(".payments"), numeric: true) { |vendor| vendor.payments_count.to_s } %>
+      <% table.with_column(t(".paid_other"), numeric: true, class: "privacy-sensitive") { |vendor| format_money(Money.new(vendor.other_total, @report.currency)) } %>
+      <% table.with_column(t(".paid_by_card"), numeric: true, class: "privacy-sensitive") { |vendor| format_money(Money.new(vendor.card_total, @report.currency)) } %>
+      <% table.with_column(t(".total"), numeric: true, class: "privacy-sensitive") { |vendor| format_money(Money.new(vendor.total, @report.currency)) } %>
+      <% table.with_column(t(".money_back"), numeric: true, class: "privacy-sensitive") { |vendor| format_money(Money.new(vendor.refunds_total, @report.currency)) } %>
+    <% end %>
+  <% else %>
+    <%= render DS::EmptyState.new(icon: "receipt", title: t(".empty_title", year: @report.year), description: t(".empty_description")) %>
+  <% end %>
+</div>
