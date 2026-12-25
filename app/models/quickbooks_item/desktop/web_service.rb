@@ -52,10 +52,19 @@ class QuickbooksItem::Desktop::WebService
         conversation.prepare(item)
         next [ SecureRandom.uuid, NOTHING_TO_DO ] unless conversation.needed?(item)
 
-        [ QuickbooksWebConnectorSession.start!(item, postings_total: conversation.waiting_count(item)), OPEN_COMPANY ]
+        start_session(item, password, postings_total: conversation.waiting_count(item))
       end
     rescue ActiveRecord::RecordNotUnique
       [ SecureRandom.uuid, BUSY ]
+    end
+
+    # The password may have been replaced since it was checked.
+    def start_session(item, password, postings_total:)
+      item.with_lock do
+        next [ SecureRandom.uuid, NOT_VALID ] unless item.connected? && item.web_connector_password?(password)
+
+        [ QuickbooksWebConnectorSession.start!(item, postings_total: postings_total), OPEN_COMPANY ]
+      end
     end
 
     # An empty request makes the Web Connector ask for the last error.

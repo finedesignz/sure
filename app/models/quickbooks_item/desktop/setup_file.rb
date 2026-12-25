@@ -19,7 +19,7 @@ class QuickbooksItem::Desktop::SetupFile
     Nokogiri::XML::Builder.new(encoding: "utf-8") do |xml|
       xml.QBWCXML do
         # The Web Connector lists connections by this name, so two must not share it.
-        xml.AppName "#{Rails.configuration.x.product_name} #{item.id.first(4).upcase}"
+        xml.AppName "#{Rails.configuration.x.product_name} #{item.id.first(8).upcase}"
         xml.AppID ""
         xml.AppURL service_url
         xml.AppDescription I18n.t("quickbooks_desktop.setup_file.description").first(80)

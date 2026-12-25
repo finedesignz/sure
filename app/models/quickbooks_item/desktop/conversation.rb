@@ -57,12 +57,7 @@ class QuickbooksItem::Desktop::Conversation
       item.postings.unanswered.where(attempts: ...QuickbooksItem::Outbox::MAX_ATTEMPTS)
         .where("next_attempt_at > ?", Time.current)
         .where("error_code IS DISTINCT FROM ?", QuickbooksItem::Outbox::PARKED)
-        .any? { |posting| chosen?(item, posting) }
-    end
-
-    # Whether the member still sends every account it is about.
-    def chosen?(item, posting)
-      (posting.posting_entries.pluck(:account_id) - item.enabled_account_ids).empty?
+        .any? { |posting| item.sends?(posting) }
     end
   end
 
@@ -150,6 +145,8 @@ class QuickbooksItem::Desktop::Conversation
       # The session goes along when an earlier connection takes over.
       @item = session.quickbooks_item = known
 
+      # A single currency goes unnamed. The page has the member check it.
+      item.update!(home_currency: item.currency) if company.home_currency_name.nil? && item.home_currency.nil?
       state["company"] = { "closing_date" => company.closing_date&.iso8601, "home_currency_name" => company.home_currency_name }
       session.save!
       true
@@ -211,7 +208,11 @@ class QuickbooksItem::Desktop::Conversation
       return hold_back(posting, counter, problem(:same_account, name: counter.remote_name)) if account.remote_id == counter.remote_id
 
       # Looking the accounts up may have taken a while.
-      return set_aside(posting) { outbox.release_unsent! } unless self.class.chosen?(item, posting)
+      unless item.sends?(posting)
+        session.update!(posting: nil)
+        outbox.release_unsent!
+        return
+      end
 
       transmit(posting, account, counter)
     rescue QuickbooksItem::Desktop::Accounts::Unusable => error
@@ -232,21 +233,14 @@ class QuickbooksItem::Desktop::Conversation
     # file itself tells for sure. So look there first, which counts as an attempt.
     def repeat(posting)
       if state["absent"] == posting.id
-        return set_aside(posting) { outbox.park!(posting, message: problem(:parked)) } unless self.class.chosen?(item, posting)
-        return set_aside(posting) { outbox.ask_member!(posting) } unless posting.repeatable?
+        return ask("posting", posting.request_body) if outbox.may_repeat?(posting, alike: state["alike"])
 
-        return ask("posting", posting.request_body)
+        session.update!(posting: nil)
+        return
       end
 
       outbox.attempt!(posting, posting.request_body)
       ask("lookup", qbxml.posting_query(posting))
-    end
-
-    # Not found is no proof that QuickBooks doesn't have it: a memo can be edited.
-    def set_aside(posting)
-      session.update!(posting: nil)
-      yield
-      nil
     end
 
     def receive_lookup(posting, answer)
@@ -261,6 +255,7 @@ class QuickbooksItem::Desktop::Conversation
         outbox.confirm!(posting, remote_type: type, remote_id: record.at_xpath("./TxnID")&.text)
       else
         state["absent"] = posting.id
+        state["alike"] = result.alike?(posting, type)
         session.save!
       end
     end

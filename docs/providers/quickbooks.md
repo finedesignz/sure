@@ -181,10 +181,10 @@ The page offers "Check accounts again" instead when an account has a problem.
 - **Look first, then repeat.** QuickBooks answers a repeated message set from
   memory, but remembers only so many. So every memo ends in `[Sure <request_id>]`,
   and before a repeat Sure asks for the transactions of that type and day. Tag
-  found: confirmed. Not found: the same bytes go again, unless the member no longer
-  sends the account or three days have passed. Then the posting is parked, and later ones go on. Any other answer: nothing is
-  sent. A memo edited in QuickBooks no longer gives the posting away; then only the
-  message set does. The next new posting names the last one that was settled at the
+  found: confirmed. Not found: the same bytes go again, if `may_repeat?` says so. An
+  unmarked transaction of that type, day and amount might be it, edited, so then the
+  member decides. A parked posting lets later ones go on. Any other answer: nothing is
+  sent. The next new posting names the last one that was settled at the
   first sending as `oldMessageSetID`, which lets QuickBooks forget it.
 - **Nothing overtakes an unanswered posting.** Until it is due again, a run has
   nothing to do. Once it is out of attempts, it no longer holds up the rest.
@@ -204,5 +204,6 @@ The page offers "Check accounts again" instead when an account has a problem.
   `charge` and `card_credit` their credit card forms. `transfer` is a transfer
   between two bank accounts and a journal entry otherwise. The payee goes in the
   memo, because QuickBooks only takes payees already on its lists.
-- **Home currency** is read from a company with several currencies; otherwise it is
-  the family's.
+- **Home currency** is read from a company with several currencies. QuickBooks doesn't
+  tell it for one with a single currency, so Sure takes the family's and the page asks
+  the member to check it. It is stored then, so a later change in Sure doesn't move it.

@@ -18,7 +18,6 @@ en:
       no_company_file: The Web Connector did not say which company file is open.
       no_answer: QuickBooks did not answer. The same request will be sent again.
       not_opened: The Web Connector could not reach the company in QuickBooks. %{details}
-      parked: Sure can't tell whether QuickBooks got this transaction. Its account is no longer sent, so it isn't sent again.
       same_account: 'Both sides of a transfer go to the account "%{name}" in QuickBooks. Give one of them another name under "Where things go".'
       session_over: This run is over. The next one carries on from here.
       too_old: Sure needs QuickBooks Desktop 2014 or newer.
@@ -59,6 +58,7 @@ en:
       confirm_company_hint: Choose this only if you moved or renamed the file. If it is a copy or another company, open the right file in QuickBooks instead.
       ago: "%{time} ago"
       company: Company
+      currency: Sure sends amounts in %{currency}. QuickBooks doesn't say which currency a company with only one uses, so check that it is this one before you switch on sending.
       download: Download setup file
       last_contact: Last contact with the Web Connector
       never: Not yet

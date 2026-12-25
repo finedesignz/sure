@@ -24,6 +24,10 @@
         </div>
       </dl>
 
+      <% if quickbooks_item.company_key %>
+        <%= render DS::Alert.new(variant: :info, message: t(".currency", currency: quickbooks_item.currency)) %>
+      <% end %>
+
       <%= render "quickbooks_items/desktop_steps" %>
 
       <div class="flex flex-wrap items-center gap-2">

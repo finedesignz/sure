@@ -46,6 +46,10 @@ module QuickbooksItem::DesktopConnectable
     end
   end
 
+  def web_connector_password?(password)
+    ActiveSupport::SecurityUtils.secure_compare(web_connector_password_digest.to_s, self.class.digest_web_connector_secret(password))
+  end
+
   # Connects, or connects again after a disconnect, under a new password.
   #
   # The connection counts as connected from here on, before the Web Connector
@@ -55,9 +59,9 @@ module QuickbooksItem::DesktopConnectable
   # @return [String] the password, which is not stored
   def connect_web_connector!
     password = SecureRandom.base58(32)
-    web_connector_session&.finish!
 
     transaction do
+      lock! if persisted?
       already_connected = connected?
       update!(
         web_connector_username: web_connector_username || "sure-#{SecureRandom.base58(20)}",
@@ -68,6 +72,9 @@ module QuickbooksItem::DesktopConnectable
       )
       log!("connected") unless already_connected
     end
+    # Whoever signed in with the old password did so before the lock, so its run
+    # is here to be ended.
+    reload_web_connector_session&.finish!
     chart.prepare!
 
     password

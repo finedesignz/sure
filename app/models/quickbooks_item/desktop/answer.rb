@@ -44,6 +44,15 @@ class QuickbooksItem::Desktop::Answer
       records(type).first&.at_xpath("./TxnID")&.text.presence
     end
 
+    # Whether one of the transactions could be the posting with its memo edited:
+    # the same amount, and marked as no other posting.
+    def alike?(posting, type)
+      records(type).any? do |record|
+        amount = record.at_xpath("./Amount | ./DepositTotal | ./JournalDebitLine/Amount")&.text
+        amount.to_d == posting.amount.round(2) && record.xpath(".//Memo").none? { |memo| memo.text.match?(/\[Sure \h{20}\]/) }
+      end
+    end
+
     # The transaction with this in a memo.
     def record_by_memo(type, tag)
       records(type).find { |record| record.xpath(".//Memo").any? { |memo| memo.text.include?(tag) } }

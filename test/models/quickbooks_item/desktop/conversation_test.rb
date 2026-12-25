@@ -152,6 +152,20 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     end
   end
 
+  test "a transaction that could be the lost one, edited, is for the member to judge" do
+    create_settled_transaction(amount: 30)
+    ticket, request = reach_posting(@quickbooks)
+    @quickbooks.process(request)
+    @quickbooks.forget_message_sets
+    close(ticket)
+    @quickbooks.transactions.sole.xpath(".//Memo").each { |memo| memo.content = "Tidied by the bookkeeper" }
+
+    travel(10.minutes) { assert_equal 100, run_session(@quickbooks) }
+
+    assert_equal 1, @quickbooks.transactions.size
+    assert_equal [ @item.postings.sole ], @item.postings.needs_attention
+  end
+
   test "after a few days only the member has a request repeated" do
     create_settled_transaction
     ticket, = reach_posting(@quickbooks)
@@ -640,6 +654,21 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     assert_equal(-1, answer(old_ticket, posting_answer("check_added")))
     assert_equal "", next_request(old_ticket)
     assert @item.postings.sole.sending?
+  end
+
+  test "a password replaced during sign-in starts no run" do
+    create_settled_transaction
+    QuickbooksItem::Desktop::Conversation.stubs(:prepare).with { |item| QuickbooksItem.find(item.id).connect_web_connector! }
+
+    assert_equal "nvu", authenticate.last
+    assert_not QuickbooksWebConnectorSession.exists?
+  end
+
+  test "keeps the currency the member was shown" do
+    run_session(@quickbooks)
+    @item.family.update!(currency: "EUR")
+
+    assert_equal "USD", QuickbooksItem.find(@item.id).currency
   end
 
   test "of two sign-ins at the same moment, one is told to wait" do
