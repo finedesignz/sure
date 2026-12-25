@@ -1559,16 +1559,12 @@ class QifImportTest < ActiveSupport::TestCase
     assert_equal [ [ "Trade", 100 ], [ "Transaction", -80 ] ], types_and_amounts(entries)
   end
 
-  test "import! keeps only the income of a reinvestment that names no security" do
-    entries = import_investment_action("ReinvInt", amount: "100.00", security: nil)
+  test "import! keeps cash right for a reinvestment or X trade that names no security" do
+    %w[ReinvDiv ReinvInt BuyX SellX].each do |action|
+      entries = import_investment_action(action, amount: "100.00", security: nil)
 
-    assert_equal [ [ "Transaction", -100 ] ], types_and_amounts(entries)
-  end
-
-  test "import! still publishes an X trade that names no security, as written" do
-    entries = import_investment_action("BuyX", amount: "100.00", security: nil)
-
-    assert_equal [ [ "Transaction", 100 ] ], types_and_amounts(entries)
+      assert_equal [ [ "Transaction", -100 ], [ "Transaction", 100 ] ], types_and_amounts(entries), action
+    end
   end
 
   test "parser keeps the category on the income, not on the transfer" do

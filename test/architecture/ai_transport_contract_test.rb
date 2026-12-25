@@ -181,7 +181,7 @@ class AiTransportContractTest < ActiveSupport::TestCase
   # request Sure's resolver sends direct. RubyLLM's adapter applies Sure's decision instead.
   test "RubyLLM's adapter connects as Sure's proxy resolver decides, port-qualified NO_PROXY included" do
     with_env_overrides("HTTP_PROXY" => "http://proxy.internal:8888", "HTTPS_PROXY" => nil, "https_proxy" => nil,
-                       "http_proxy" => nil, "NO_PROXY" => "10.0.0.5:8080") do
+                       "http_proxy" => nil, "no_proxy" => nil, "NO_PROXY" => "10.0.0.5:8080") do
       adapter = Ai::Transport::Http::ProxyNetHttp.new(->(_env) { })
       connect = ->(url) { adapter.send(:build_connection, Faraday::Env.from(url: URI(url), request: Faraday::RequestOptions.new)) }
 

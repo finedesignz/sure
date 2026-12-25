@@ -676,12 +676,15 @@ module QifParser
     actions = EXPANDED_INVESTMENT_ACTIONS[transaction.action]
     return [ transaction ] unless actions
 
-    # A trade can't be published without a security. A reinvestment still counts
-    # as income; any other such record is left as it was written.
-    if transaction.security_name.blank? && actions.intersect?(TRADE_ACTIONS)
-      return [ transaction ] unless transaction.action.start_with?("Reinv")
+    # A trade can't be published without a security, so without one it stands
+    # as the cash it moves, which keeps the account's cash right.
+    if transaction.security_name.blank?
+      actions = actions.map do |action|
+        next "MiscExp" if BUY_LIKE_ACTIONS.include?(action)
+        next "MiscInc" if SELL_LIKE_ACTIONS.include?(action)
 
-      actions -= TRADE_ACTIONS
+        action
+      end
     end
 
     actions.map do |action|
