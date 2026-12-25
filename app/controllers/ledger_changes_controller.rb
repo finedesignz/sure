@@ -22,7 +22,7 @@ class LedgerChangesController < ApplicationController
   def update
     # Only an empty field reopens the books. Anything else that casts to nil is
     # unreadable and would otherwise reopen them silently.
-    submitted = params.expect(family: [ :books_closed_on ])[:books_closed_on].to_s
+    submitted = params.expect(family: [ :books_closed_on ])[:books_closed_on]
     Current.family.books_closed_on = submitted
 
     if (submitted != "" && Current.family.books_closed_on.nil?) || !Current.family.save
