@@ -81,6 +81,22 @@ class QuickbooksDesktopConnectionsControllerTest < ActionDispatch::IntegrationTe
     assert_not item.sending_enabled?
   end
 
+  test "the member confirms that a company file was moved" do
+    item = create_desktop_item(company_key: "books", company_file: 'C:\old.qbw', name: "Books")
+    item.update!(pending_company_name: "Books", pending_company_file: 'D:\new.qbw')
+
+    get quickbooks_item_url(item)
+    assert_match "belongs to", response.body
+    assert_select "form[action=?] input[name=company_file]", confirm_company_quickbooks_desktop_connection_path(item)
+
+    post confirm_company_quickbooks_desktop_connection_url(item), params: { company_file: 'E:\other.qbw' }
+    assert_equal I18n.t("quickbooks_desktop_connections.confirm_company.refused"), flash[:alert]
+
+    post confirm_company_quickbooks_desktop_connection_url(item), params: { company_file: 'D:\new.qbw' }
+    assert_redirected_to quickbooks_item_path(item)
+    assert_equal 'D:\new.qbw', item.reload.company_file
+  end
+
   test "is only for the admin whose connection it is, with preview features on" do
     item = create_desktop_item
     other = users(:family_member)
@@ -93,6 +109,8 @@ class QuickbooksDesktopConnectionsControllerTest < ActionDispatch::IntegrationTe
     get quickbooks_desktop_connection_url(item)
     assert_response :not_found
     patch quickbooks_desktop_connection_url(item)
+    assert_response :not_found
+    post confirm_company_quickbooks_desktop_connection_url(item)
     assert_response :not_found
 
     sign_in @user

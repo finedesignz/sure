@@ -248,27 +248,10 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     @item.update!(name: "Rock Castle Construction", company_key: "rock castle construction", company_file: COMPANY_FILE)
     ticket = sign_in_web_connector
 
-    # The connection asks QuickBooks itself before it gives up.
-    request = next_request(ticket, host_answer: company_answer(name: "Other Company"), company_file: 'C:\Books\other.qbw')
-    assert_match "CompanyQueryRq", request
-    assert_equal(-1, answer(ticket, company_answer(name: "Other Company")))
-
-    assert_match(/"Other Company" is open.*"Rock Castle Construction"/, last_error(ticket))
+    assert_equal "", next_request(ticket, host_answer: company_answer(name: "Other Company"), company_file: 'C:\Books\other.qbw')
+    assert_match(/found "Other Company" at C:.*belongs to "Rock Castle Construction"/, last_error(ticket))
     assert_empty @item.postings
     assert_equal "sync_failed", @item.logs.recent.first.event
-  end
-
-  test "knows a moved file and a renamed company by its stamp" do
-    @item.update!(company_key: "rock castle construction", company_file: 'D:\Old\books.qbw')
-    create_settled_transaction
-
-    run_session(@quickbooks, host_answer: company_answer(stamp: @item.web_connector_file_id))
-    assert_equal COMPANY_FILE, @item.reload.company_file
-
-    create_settled_transaction(name: "Another")
-    run_session(@quickbooks, host_answer: company_answer(name: "New Name", stamp: @item.web_connector_file_id))
-    assert_equal "New Name", @item.reload.name
-    assert_equal 2, @quickbooks.transactions.size
   end
 
   test "a claim released meanwhile is not sent" do
@@ -310,7 +293,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
   end
 
   test "takes over the connection of a member who left" do
-    create_quickbooks_item(edition: "desktop", company_key: "rock castle construction", user: users(:family_member), accounts: [])
+    create_quickbooks_item(edition: "desktop", company_key: "rock castle construction", company_file: COMPANY_FILE, user: users(:family_member), accounts: [])
     users(:family_member).update_columns(active: false)
 
     run_session(@quickbooks)
@@ -326,7 +309,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     ticket = sign_in_web_connector
 
     assert_equal "", next_request(ticket, host_answer: company_answer)
-    assert_match "already has another connection", last_error(ticket)
+    assert_match "may be connected in Sure already", last_error(ticket)
     assert_empty @item.postings
   end
 

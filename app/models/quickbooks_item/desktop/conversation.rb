@@ -63,6 +63,7 @@ class QuickbooksItem::Desktop::Conversation
   def next_request(host_answer:, company_file:, qbxml_version:)
     return "" if session.last_error
     stop(:no_answer) if session.step
+    stop(:company_changed) if state["company"] && company_file.present? && company_file != state["company_file"]
 
     unless state["company"]
       stop(:too_old) if qbxml_version < QuickbooksItem::Desktop::Qbxml::VERSION
@@ -129,18 +130,23 @@ class QuickbooksItem::Desktop::Conversation
       stop(:unknown_company) if company.nil? && last_chance
       return false unless company
 
-      path = state["company_file"]
-      unless item.recognizes_company?(name: company.name, path: path, stamped: company.stamps.include?(item.web_connector_file_id))
-        stop(:wrong_company, open: company.name, expected: item.name) if last_chance
-        return false
-      end
-      # The session goes with the connection when an earlier one takes over.
-      @item = item.bind_company(name: company.name, path: path) || stop(:company_taken, name: company.name)
-      session.quickbooks_item = item
+      open = { name: company.name, path: state["company_file"], stamps: company.stamps }
+      # The stamp decides in some cases, and the Web Connector may have left it out.
+      return false if company.stamps.empty? && !last_chance && !item.same_company?(**open)
+
+      known = item.meet_company(**open) or refuse_company(open)
+      # The session goes along when an earlier connection takes over.
+      @item = session.quickbooks_item = known
 
       state["company"] = { "closing_date" => company.closing_date&.iso8601, "home_currency_name" => company.home_currency_name }
       session.save!
       true
+    end
+
+    def refuse_company(open)
+      stop(:no_company_file) if open[:path].blank?
+      stop(:company_taken, name: open[:name]) if item.company_key.nil?
+      stop(:wrong_company, name: open[:name], path: open[:path], expected: item.name, expected_path: item.company_file)
     end
 
     def read_company(xml)

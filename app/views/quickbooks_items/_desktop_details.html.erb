@@ -1,6 +1,15 @@
 <%# locals: (quickbooks_item:) %>
 <%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
   <div class="space-y-4">
+    <% if quickbooks_item.connected? && quickbooks_item.pending_company_file %>
+      <%= render DS::Alert.new(variant: :warning, message: t("quickbooks_desktop.problems.wrong_company",
+            name: quickbooks_item.pending_company_name, path: quickbooks_item.pending_company_file,
+            expected: quickbooks_item.name, expected_path: quickbooks_item.company_file)) %>
+      <%= render DS::Button.new(text: t(".confirm_company"), variant: :outline, method: :post,
+            href: confirm_company_quickbooks_desktop_connection_path(quickbooks_item),
+            params: { company_file: quickbooks_item.pending_company_file }) %>
+      <p class="text-xs text-secondary"><%= t(".confirm_company_hint") %></p>
+    <% end %>
     <% if quickbooks_item.connected? %>
       <dl class="text-sm space-y-1">
         <div class="flex flex-wrap gap-2">

@@ -26,6 +26,11 @@ module QuickbooksItem::DesktopConnectable
     def normalize_company_name(name)
       name.to_s.squish.downcase
     end
+
+    # Windows ignores case, and takes either slash.
+    def normalize_company_file(path)
+      path.to_s.strip.tr("/", "\\").downcase
+    end
   end
 
   # Connects, or connects again after a disconnect, under a new password.
@@ -54,35 +59,64 @@ module QuickbooksItem::DesktopConnectable
     password
   end
 
-  # Whether an open company file is the one this connection was first used with.
-  # A file can move and a company can be renamed, and a copy carries the stamp of
-  # the original, so two of the three have to agree.
+  # What an open company file has in common with this connection. A name alone says
+  # little, a file can be moved or copied, and a copy keeps the stamp.
   #
-  # @param stamped [Boolean] the file carries this connection's web_connector_file_id
-  def recognizes_company?(name:, path:, stamped:)
-    return true if company_key.nil?
-
-    same_path = path.present? && path.casecmp?(company_file.to_s)
-    [ self.class.normalize_company_name(name) == company_key, same_path, stamped ].count(true) >= 2
+  # @param stamps [Array<String>] the web_connector_file_ids the file carries
+  # @return [Array<Symbol>] of :name, :path and :stamp
+  def company_matches(name:, path:, stamps:)
+    { name: company_key.present? && self.class.normalize_company_name(name) == company_key,
+      path: company_file.present? && self.class.normalize_company_file(path) == self.class.normalize_company_file(company_file),
+      stamp: web_connector_file_id.present? && stamps.include?(web_connector_file_id) }.select { |_, same| same }.keys
   end
 
-  # Ties the connection to the open company. A company connected before keeps its
-  # old connection, which knows what was sent: that one takes over the login, and
-  # this one, which never sent anything, goes.
-  #
-  # @return [QuickbooksItem, nil] the connection to go on with, or nil when the
-  #   company belongs to another one in use
-  def bind_company(name:, path:)
-    key = self.class.normalize_company_name(name)
-    earlier = family.quickbooks_items.desktop.where(company_key: key).where.not(id: id).first
-    return if earlier && !(company_key.nil? && earlier.free_for?(user))
+  # Whether the open file is surely the one this connection belongs to: in its
+  # place, and with its name or its stamp.
+  def same_company?(**open)
+    matches = company_matches(**open)
+    matches.include?(:path) && matches.size > 1
+  end
 
-    bound = earlier || self
-    transaction do
-      bound.take_over_login!(self) if earlier
-      bound.update!(name: name, company_key: key, company_file: path.presence || company_file)
+  # Settles which connection may write to the open company, if any. The only way to
+  # it, because a posting must never reach another company than the one it was made
+  # for.
+  #
+  # @return [QuickbooksItem, nil] this connection, an earlier one that takes over
+  #   from it, or nil when nothing may be sent
+  def meet_company(name:, path:, stamps:)
+    open = { name: name, path: path, stamps: stamps }
+    return if path.blank?
+
+    # Two connections could otherwise each find the company free.
+    family.with_lock do
+      if company_key
+        same_company?(**open) && rename_company(name) ? self : note_other_company(name: name, path: path)
+      else
+        bind_company(open)
+      end
     end
-    bound
+  end
+
+  # The member says that the company file found elsewhere is this one, moved. Sure
+  # can't tell that from a copy.
+  #
+  # @param path [String] the file the member was shown
+  # @return [Boolean] false when another was found since, or belongs to another connection
+  def confirm_company_moved!(path)
+    family.with_lock do
+      reload
+      open = { name: pending_company_name, path: pending_company_file, stamps: [] }
+      next false if pending_company_file.blank? || path != pending_company_file || other_connections_of(open).any?
+
+      update!(name: pending_company_name, company_key: self.class.normalize_company_name(pending_company_name),
+              company_file: pending_company_file, pending_company_name: nil, pending_company_file: nil)
+      true
+    end
+  end
+
+  # The family's other connections with anything in common with a company file.
+  def other_connections_of(open)
+    family.quickbooks_items.desktop.where.not(id: id).select { |item| item.company_matches(**open).any? }
   end
 
   # Whether a member who connects this company again gets this connection.
@@ -108,4 +142,32 @@ module QuickbooksItem::DesktopConnectable
     last = logs.recent.first
     log!("sync_failed", level: "error", message: message) unless last&.event == "sync_failed" && last.message == message
   end
+
+  private
+    # Only a company that no other connection knows is new. One that is surely known
+    # keeps its old connection, which knows what was sent: it takes over the login of
+    # this one, which never sent anything. Anything in between is for the member.
+    def bind_company(open)
+      others = other_connections_of(open)
+      earlier = others.first
+      return if others.many? || (earlier && !(earlier.same_company?(**open) && earlier.free_for?(user)))
+
+      transaction do
+        earlier&.take_over_login!(self)
+        (earlier || self).tap { |item| item.update!(name: open[:name], company_key: self.class.normalize_company_name(open[:name]), company_file: open[:path]) }
+      end
+    end
+
+    # @return [Boolean] false when the new name is another connection's
+    def rename_company(name)
+      key = self.class.normalize_company_name(name)
+      return false if family.quickbooks_items.desktop.where(company_key: key).where.not(id: id).exists?
+
+      update!(name: name, company_key: key, pending_company_name: nil, pending_company_file: nil)
+    end
+
+    def note_other_company(name:, path:)
+      update!(pending_company_name: name, pending_company_file: path)
+      nil
+    end
 end

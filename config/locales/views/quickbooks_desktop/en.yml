@@ -13,7 +13,9 @@ en:
       account_not_added: 'QuickBooks did not add the account "%{name}": %{reason}'
       account_not_found_out: 'QuickBooks could not look up the account "%{name}": %{reason}'
       closing_date: The books in QuickBooks are closed through %{date}. Change the closing date there, or enter this transaction yourself.
-      company_taken: '"%{name}" already has another connection in Sure. Only one may send to it, or transactions would be entered twice.'
+      company_changed: Another company was opened in QuickBooks during the run. The next run carries on.
+      company_taken: '"%{name}" may be connected in Sure already. Open that connection under Settings, QuickBooks, and reconnect it instead, so nothing is entered twice.'
+      no_company_file: The Web Connector did not say which company file is open.
       no_answer: QuickBooks did not answer. The same request will be sent again.
       not_opened: The Web Connector could not reach the company in QuickBooks. %{details}
       session_over: This run is over. The next one carries on from here.
@@ -22,10 +24,13 @@ en:
       unexpected_answer: The Web Connector passed on an answer Sure did not ask for.
       unknown_company: QuickBooks did not say which company is open, or its preferences could not be read.
       unknown_currency: Sure could not find the currency code of "%{currency}", the home currency in QuickBooks.
-      wrong_company: '"%{open}" is open in QuickBooks, but this connection belongs to "%{expected}". Open that company, or connect this one separately in Sure.'
+      wrong_company: 'The Web Connector found "%{name}" at %{path}, but this connection belongs to "%{expected}" at %{expected_path}. Nothing was sent.'
     setup_file:
       description: Sends your transactions to QuickBooks
   quickbooks_desktop_connections:
+    confirm_company:
+      refused: That company file could not be confirmed. Another was found since, or it belongs to another connection.
+      success: Company file updated. The next run sends to it.
     password:
       continue: Choose accounts
       copied: Copied!
@@ -43,6 +48,8 @@ en:
       subtitle: Intuit's Web Connector asks Sure for new transactions and enters them in QuickBooks.
       title: QuickBooks Desktop
     desktop_details:
+      confirm_company: This is the same company, moved
+      confirm_company_hint: Choose this only if you moved or renamed the file. If it is a copy or another company, open the right file in QuickBooks instead.
       ago: "%{time} ago"
       company: Company
       download: Download setup file

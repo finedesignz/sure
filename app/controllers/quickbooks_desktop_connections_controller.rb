@@ -4,7 +4,7 @@ class QuickbooksDesktopConnectionsController < ApplicationController
 
   before_action :require_admin!
   before_action :require_preview_features!
-  before_action :set_quickbooks_item, only: %i[show update]
+  before_action :set_quickbooks_item, only: %i[show update confirm_company]
 
   # The setup file for the Web Connector.
   def show
@@ -23,6 +23,12 @@ class QuickbooksDesktopConnectionsController < ApplicationController
   # record, so nothing it already sent goes out twice.
   def update
     show_new_password
+  end
+
+  # The member settles that a company file found in another place is the same one.
+  def confirm_company
+    flash_message = @quickbooks_item.confirm_company_moved!(params[:company_file]) ? { notice: t(".success") } : { alert: t(".refused") }
+    redirect_to quickbooks_item_path(@quickbooks_item), **flash_message, status: :see_other
   end
 
   private

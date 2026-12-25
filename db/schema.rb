@@ -2160,6 +2160,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_190000) do
     t.datetime "follow_up_at", precision: 0
     t.string "home_currency"
     t.string "name", null: false
+    t.string "pending_company_file"
+    t.string "pending_company_name"
     t.text "refresh_token"
     t.boolean "send_uncategorized", default: false, null: false
     t.boolean "sending_enabled", default: false, null: false

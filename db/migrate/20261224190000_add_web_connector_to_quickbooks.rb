@@ -8,6 +8,9 @@ class AddWebConnectorToQuickbooks < ActiveRecord::Migration[8.1]
       t.datetime :web_connector_seen_at
       # Where QuickBooks keeps the company file, as the Web Connector reports it.
       t.string :company_file
+      # Another company file it found open, until the member says whether it is the same.
+      t.string :pending_company_name
+      t.string :pending_company_file
       # The last answered request, whose recovery record QuickBooks may now drop.
       t.string :answered_request_id
 
