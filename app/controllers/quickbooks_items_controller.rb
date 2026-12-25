@@ -7,7 +7,7 @@ class QuickbooksItemsController < ApplicationController
   before_action :set_breadcrumbs, only: %i[index show]
 
   def index
-    @quickbooks_items = quickbooks_items.ordered
+    @quickbooks_items = quickbooks_items.listed.ordered
   end
 
   def show

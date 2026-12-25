@@ -96,6 +96,43 @@ same company (`company_key`) must reuse that row. Resetting the family's financi
 data deletes both. A connection follows its member to another family. Once its
 member is gone, another admin who connects the company adopts it, paused.
 
+## QuickBooks Online
+
+[`Provider::QuickbooksOnline`](../../app/models/provider/quickbooks_online.rb) is the
+API client, [`QuickbooksItem::Online`](../../app/models/quickbooks_item/online.rb)
+holds the sign-in and [`OnlineCourier`](../../app/models/quickbooks_item/online_courier.rb)
+sends.
+
+**Setup.** Create an app at [developer.intuit.com](https://developer.intuit.com/) with
+the accounting scope, add the callback address the page shows to its redirect
+URIs, and enter its Client ID and secret. Intuit gives an app separate keys for
+test companies (sandbox) and live ones, and approves live keys only after a
+questionnaire. Live callback addresses must be https.
+
+**Records.** An expense, card charge or card refund becomes a `Purchase`, money in
+becomes a `Deposit`, and a transfer between bank accounts a `Transfer`. A transfer
+that touches a credit card becomes a `JournalEntry`, because Intuit documents
+`Transfer` for asset accounts only.
+
+**Duplicates.** Every create carries the posting's `request_id` as Intuit's
+`requestid`, which makes it return its first response to a repeat. Intuit doesn't
+publish how long it remembers one, so before repeating a request the courier also
+looks for the record: by `DocNumber`, or for a deposit or transfer, a month around its date, by the
+`[Sure <id>]` tag in its note. An unmarked record of the same kind, day
+and amount might be it, edited, so then the member decides. Only a `ValidationFault` answer to a
+create, or closed books before one, rejects a posting. Timeouts, 5xx, 401, 403 and 429 leave it unanswered.
+
+**Accounts.** A mapping's account is matched by full name, inactive ones included,
+and created when missing. A category may point at any account that isn't a bank,
+credit card, receivable or payable account. An account that is inactive, of the
+wrong type or currency, or can't be created holds what posts to it, not the rest. When a create is
+refused because an account is gone, both of its accounts are looked up again.
+
+**Tested** against responses written from Intuit's documentation, not against a
+sandbox or live company. Check these in a sandbox first: a journal entry for a card
+payment, a card refund, a deposit against an expense account, and creating a
+credit card account without a subtype.
+
 ## Adding an edition
 
 - An edition Sure pushes to registers a class in `QuickbooksItem::COURIERS`. The

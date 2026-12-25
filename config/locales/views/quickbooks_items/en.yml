@@ -1,6 +1,18 @@
 ---
 en:
   quickbooks_items:
+    connect_online:
+      client_id: Client ID
+      client_secret: Client secret
+      connect: Connect to QuickBooks Online
+      environment: QuickBooks company
+      environments:
+        production: Live company
+        sandbox: Test company (sandbox)
+      step_1_html: Sign in at %{link} and create an app with the accounting scope (com.intuit.quickbooks.accounting).
+      step_2_html: Under Redirect URIs, add %{callback_url}
+      step_3: Copy the Client ID and Client secret below. Development keys open test companies only, and production keys live companies only.
+      title: Connect QuickBooks Online
     destroy:
       success: QuickBooks disconnected. The record of what was sent is kept, so reconnecting won't send it again.
     editions:
@@ -34,6 +46,17 @@ en:
       credit_card: credit card
       expense: expense
       income: income
+    online:
+      account_inactive: The QuickBooks account "%{name}" is inactive. Make it active in QuickBooks, or choose another under Where things go.
+      account_not_created: "QuickBooks could not create the account \"%{name}\": %{message}"
+      account_wrong_currency: The QuickBooks account "%{name}" is kept in %{currency}. Sure sends only your home currency, so choose another under Where things go.
+      account_wrong_type: The QuickBooks account "%{name}" is of type %{type}, which doesn't fit here. Choose another under Where things go.
+      books_closed: The books in QuickBooks are closed through %{date}.
+    online_details:
+      disconnected: This company is disconnected. Reconnect to carry on where Sure left off.
+      production: Live company
+      reconnect: Reconnect
+      sandbox: Test company
     parked: Sure can't tell whether QuickBooks got this one, and its account is switched off, so it isn't sent again.
     postings:
       action: Action
@@ -132,6 +155,16 @@ en:
       uncategorized:
         one: 1 needs a category
         other: "%{count} need a category"
+  quickbooks_online_connections:
+    callback:
+      authorization_error: QuickBooks was not connected.
+      company_mismatch: That is a different QuickBooks company, or one another member connected. Nothing was changed.
+      currency_unknown: QuickBooks didn't say what this company's home currency is, so it wasn't connected. Please try again.
+      failed: "Connecting to QuickBooks failed: %{message}"
+      invalid_callback: That sign-in has expired. Please connect again.
+      reconnected: QuickBooks reconnected. Sending carries on.
+      success: QuickBooks connected. Nothing is sent until you switch on sending.
+    redirect_blocked: The QuickBooks sign-in page could not be opened.
   quickbooks_postings:
     settle:
       success: Marked as already in QuickBooks.

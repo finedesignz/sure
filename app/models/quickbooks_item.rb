@@ -10,6 +10,13 @@
 # reconnect.
 class QuickbooksItem < ApplicationRecord
   include Syncable, Encryptable
+  include Online
+
+  if encryption_ready?
+    encrypts :client_secret
+    encrypts :access_token
+    encrypts :refresh_token
+  end
 
   ACCOUNT_TYPES = { "Depository" => "bank", "CreditCard" => "credit_card" }.freeze
 
@@ -19,10 +26,10 @@ class QuickbooksItem < ApplicationRecord
 
   # Editions Sure pushes to during a sync, and the class that does it. It answers
   # #deliver, taking postings from the outbox.
-  COURIERS = {}.freeze
+  COURIERS = { "online" => "QuickbooksItem::OnlineCourier" }.freeze
 
   # Editions a member can connect today.
-  CONNECTABLE_EDITIONS = [].freeze
+  CONNECTABLE_EDITIONS = %w[online].freeze
 
   enum :edition, { online: "online", desktop: "desktop" }, validate: true
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
@@ -42,6 +49,8 @@ class QuickbooksItem < ApplicationRecord
   before_validation -> { self.start_date ||= Date.current }, on: :create
 
   scope :ordered, -> { order(created_at: :desc, id: :desc) }
+  # Leaves out Online sign-ins that were started and never finished.
+  scope :listed, -> { where.not(edition: "online", company_key: nil) }
   scope :connected, -> { where.not(connected_at: nil) }
   scope :syncable, -> { connected.good.where(user_id: User.where(active: true, role: %w[admin super_admin]).select(:id)) }
 
@@ -207,6 +216,7 @@ class QuickbooksItem < ApplicationRecord
 
   def disconnect!
     update!(connected_at: nil, sending_enabled: false, status: :good)
+    revoke_online_authorization if online?
     log!("disconnected")
   end
 
