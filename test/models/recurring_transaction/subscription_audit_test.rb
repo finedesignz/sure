@@ -223,10 +223,18 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_in_delta 10, audit.findings.sole.monthly.amount, 0.001
   end
 
-  test "a plan already set to be cancelled is not advised to cancel before it renews" do
-    create_subscription(name: "CLOUD YEARLY", amount: 120, renews_on: Date.current + 20, cancelled_on: Date.current + 5, interval: :yearly)
+  test "a plan set to be cancelled counts until then and draws no advice" do
+    leaving = { cancelled_on: Date.current + 10 }
+    create_subscription(name: "CLOUD YEARLY", amount: 120, renews_on: Date.current + 20, interval: :yearly, **leaving)
+    create_subscription(name: "APP PRO", amount: 8, day: 13, trial_ends_on: Date.current - 10, **leaving)
+    create_subscription(name: "STREAMFLIX", amount: 22, day: 14, merchant: merchants(:netflix), **leaving)
+    create_subscription(name: "STREAMFLIX", amount: 9, day: 20, merchant: merchants(:netflix))
 
-    assert_empty Audit.new(@family).findings
+    audit = Audit.new(@family)
+
+    assert_empty audit.findings
+    assert_equal 4, audit.summary.subscription_count
+    assert_equal Money.new(0, "USD"), audit.summary.savings_annual
   end
 
   test "a price rise in the last year is annualised into price creep, not savings" do

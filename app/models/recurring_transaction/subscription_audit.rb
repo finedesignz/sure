@@ -109,6 +109,12 @@ class RecurringTransaction
         charged.nil? || charged <= cancelled_on + FINAL_BILL_DAYS
       end
 
+      # Set to end on a later day: counted until then, but the user has decided,
+      # so it draws no advice.
+      def leaving?(series)
+        series.cancelled_on.present? && series.cancelled_on > as_of
+      end
+
       def all_findings
         @all_findings ||= build_findings
       end
@@ -137,11 +143,12 @@ class RecurringTransaction
       end
 
       # Live subscriptions Sure can price and that are being charged; a series
-      # that cannot be converted, or that has never been charged or not lately
-      # (so is not what the user is paying for), neither competes nor is flagged.
+      # that cannot be converted, that has never been charged or not lately (so
+      # is not what the user is paying for) or that is already set to end,
+      # neither competes nor is flagged.
       def comparable_subscriptions
         @comparable_subscriptions ||= subscriptions.select do |series|
-          monthly_in_family_currency(series) && last_charge_on(series) && !no_recent_payment?(series)
+          monthly_in_family_currency(series) && last_charge_on(series) && !no_recent_payment?(series) && !leaving?(series)
         end
       end
 
@@ -207,14 +214,14 @@ class RecurringTransaction
       # billed yet, and one with no charge after it may still be free.
       def trial_converted?(series)
         ended = series.trial_ends_on
-        return false if ended.blank? || ended >= as_of || ended < as_of - TRIAL_LOOKBACK_DAYS
+        return false if leaving?(series) || ended.blank? || ended >= as_of || ended < as_of - TRIAL_LOOKBACK_DAYS
 
         charged = last_charge_on(series)
         charged.present? && charged >= ended
       end
 
       def renewal_soon?(series)
-        return false if series.cancelled_on.present?
+        return false if leaving?(series)
 
         series.renews_on.present? && series.renews_on.between?(as_of, as_of + RENEWAL_LOOKAHEAD_DAYS)
       end
