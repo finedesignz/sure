@@ -1038,8 +1038,8 @@ class Family::DataImporter
           merchant_id: new_merchant_id,
           kind: data["kind"] || "standard"
         )
-        label = activity_label_from(data)
-        transaction.investment_activity_label = label if label
+        # A blank label is a cleared one; an older export with no key keeps it.
+        transaction.investment_activity_label = activity_label_from(data) if data.key?("investment_activity_label")
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
