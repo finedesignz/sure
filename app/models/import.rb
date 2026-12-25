@@ -224,7 +224,7 @@ class Import < ApplicationRecord
 
     def parse_csv_str(csv_str, col_sep: ",")
       CSV.parse(
-        normalize_line_endings(csv_str).strip,
+        without_bom(normalize_line_endings(csv_str)).strip,
         headers: true,
         col_sep: col_sep,
         converters: [ ->(str) { str&.strip } ],
@@ -235,6 +235,12 @@ class Import < ApplicationRecord
     # Ruby's CSV auto-detects the row separator from the first newline it sees
     # (ignoring quotes), so files mixing LF and CRLF (e.g. a quoted multi-line
     # header followed by CRLF rows) fail to parse. Normalize to LF first.
+    # Drops a leading UTF-8 byte order mark, whatever encoding the bytes are
+    # tagged with. It would otherwise become part of the first header.
+    def without_bom(str)
+      str.delete_prefix("\uFEFF".b.force_encoding(str.encoding))
+    end
+
     def normalize_line_endings(csv_str)
       (csv_str || "").gsub(/\r\n?/, "\n")
     end
@@ -825,7 +831,7 @@ class Import < ApplicationRecord
     end
 
     def normalize_header(header)
-      header.to_s.strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
+      self.class.without_bom(header.to_s).strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
     end
 
     def parsed_csv
@@ -856,8 +862,10 @@ class Import < ApplicationRecord
       return "" unless format
 
       # First, normalize spaces and remove any characters that aren't numbers, delimiters, separators, or minus signs
-      # Some banks write the minus sign as U+2212, which the cleanup below would drop.
-      sanitized = value.to_s.tr("\u2212", "-").strip
+      sanitized = value.to_s.strip
+      # Some banks write the minus sign as U+2212, which the cleanup below would
+      # drop. With a type column the direction comes from that column instead.
+      sanitized = sanitized.tr("\u2212", "-") unless amount_type_strategy == "custom_column"
 
       # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
       negative = false

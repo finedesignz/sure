@@ -638,6 +638,8 @@ class QifImport < Import
       when "XIn"     then payee || "Cash Transfer In"
       when "XOut"    then payee || "Cash Transfer Out"
       when "CGLong"  then payee || (security ? "Capital Gain (Long): #{security}" : "Capital Gain (Long)")
+      when "CGMid"   then payee || (security ? "Capital Gain (Mid): #{security}" : "Capital Gain (Mid)")
+      when "RtrnCap" then payee || (security ? "Return of Capital: #{security}" : "Return of Capital")
       when "CGShort" then payee || (security ? "Capital Gain (Short): #{security}" : "Capital Gain (Short)")
       when "MiscInc" then payee || trn.memo.presence || "Miscellaneous Income"
       when "MiscExp" then payee || trn.memo.presence || "Miscellaneous Expense"

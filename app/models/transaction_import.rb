@@ -159,12 +159,12 @@ class TransactionImport < Import
       headers.any? && (Family::DataExporter::TRANSACTIONS_CSV_HEADERS - headers).empty?
     end
 
-    # Column labels must match the parsed headers exactly, which keep a BOM and
-    # the file's own spelling (e.g. "Date"), so map each export column to it.
+    # Column labels must match the parsed headers exactly, which have no BOM and
+    # keep the file's own spelling (e.g. "Date"), so map each export column to it.
     # Read from the file itself: a Sure export skips no rows, whatever
     # rows_to_skip the import had before the template reset it.
     def sure_export_labels
-      headers = header_record(raw_file_str, col_sep)
+      headers = header_record(utf8_without_bom(raw_file_str), col_sep)
       SURE_EXPORT_LABELS.transform_values do |label|
         headers.find { |header| export_header_key(header) == label } || label
       end
