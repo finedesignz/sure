@@ -50,7 +50,7 @@ en:
       account_not_created: "QuickBooks could not create the account \"%{name}\": %{message}"
       account_wrong_type: The QuickBooks account "%{name}" is of type %{type}, which doesn't fit here. Choose another under Where things go.
       books_closed: The books in QuickBooks are closed through %{date}.
-      parked: QuickBooks never confirmed this one, and its account is switched off. Sure sends it again only if you switch the account back on.
+      parked: QuickBooks never confirmed this one, and its account is switched off. Sure doesn't send it again while it is.
     online_details:
       disconnected: This company is disconnected. Reconnect to carry on where Sure left off.
       production: Live company
@@ -62,6 +62,7 @@ en:
       date: Date
       reason: Reason
       retry: Try again
+      returned_as: In Sure now
       transaction: Transaction
       unlink: Send anyway
     show:
@@ -93,7 +94,7 @@ en:
         subtitle: A sent transaction can't be taken back from here, so Sure waits until each one is settled.
         title: Waiting to send
       relinked:
-        subtitle: These came back after the original was deleted, for example with an account you imported again. They match a transaction QuickBooks already has, so Sure doesn't send them again.
+        subtitle: These came back after the original was deleted, for example with an account you imported again. They match the date, amount and account of a transaction QuickBooks already has, so Sure doesn't send them again. If one is really a different transaction, send it anyway.
         title: Already in QuickBooks
       requires_update: QuickBooks no longer accepts this connection. Reconnect to carry on.
       settings:
