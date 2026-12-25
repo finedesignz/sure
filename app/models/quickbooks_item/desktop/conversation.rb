@@ -304,9 +304,12 @@ class QuickbooksItem::Desktop::Conversation
 
     def refuse(posting, result)
       answered(posting)
-      # The account was removed since Sure found it. Look it up again next time.
+      # The account was removed since Sure found it, so look it up again.
       if result.reference_missing?
-        item.mappings.where(id: [ posting.account_mapping.id, posting.counter_mapping.id ]).update_all(remote_id: nil)
+        mappings = [ posting.account_mapping, posting.counter_mapping ]
+        item.mappings.where(id: mappings).update_all(remote_id: nil)
+        known_accounts.forget(mappings)
+        session.save!
       end
       outbox.reject!(posting, code: result.code, message: result.message)
     end

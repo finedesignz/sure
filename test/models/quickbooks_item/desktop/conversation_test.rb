@@ -288,6 +288,34 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     assert_empty @item.mappings.where.not(remote_id: nil)
   end
 
+  test "looks it up again in the same run too" do
+    2.times { create_settled_transaction }
+    ticket, = reach_posting
+    answer(ticket, result_answer("CheckAdd", code: 3120, message: "Object not found"))
+
+    assert_match "AccountQueryRq", next_request(ticket)
+  end
+
+  test "a joining member's transactions stay sent although the company was renamed meanwhile" do
+    qb = FakeQuickbooks.new
+    member = User.create!(family: families(:empty), email: "joining@example.com", password: "Password1!x", first_name: "J", role: "admin")
+    account = families(:empty).accounts.create!(name: "Shop checking", owner: member, balance: 0, currency: "USD", accountable: Depository.new)
+    @item = create_desktop_item(family: families(:empty), user: member, accounts: [ account ], send_uncategorized: true)
+    create_settled_transaction(account: account, category: nil)
+    run_session(qb)
+    assert_equal 1, qb.transactions.size
+
+    @item = create_desktop_item(send_uncategorized: true)
+    run_session(qb, host_answer: company_answer(name: "Rock Castle LLC"))
+    member.transfer_to_family!(families(:dylan_family), role: "member")
+    account.reload.account_shares.find_or_create_by!(user: users(:family_admin)) { |share| share.permission = "full_control" }
+    @item = QuickbooksItem.find(@item.id)
+    @item.chart.for_account(account).update!(enabled: true)
+    Entry.where(account: account).update_all(date: 5.days.ago.to_date) # the helper re-dates earlier entries
+
+    assert_equal 0, @item.planner.ready_count
+  end
+
   test "a record in use holds back one of the accounts until the next session" do
     create_settled_transaction
     ticket, request = reach_posting

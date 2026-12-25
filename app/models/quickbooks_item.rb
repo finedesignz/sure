@@ -154,7 +154,7 @@ class QuickbooksItem < ApplicationRecord
 
     # What QuickBooks refused elsewhere, it doesn't hold.
     elsewhere = QuickbooksPosting.where.not(status: "rejected")
-      .where(quickbooks_item_id: QuickbooksItem.where(edition: edition, company_key: company_key).select(:id))
+      .where(quickbooks_item_id: same_company_items.select(:id))
     posting_entries.or(QuickbooksPostingEntry.where(quickbooks_posting_id: elsewhere.select(:id)))
   end
 
@@ -219,6 +219,10 @@ class QuickbooksItem < ApplicationRecord
   end
 
   private
+    def same_company_items
+      QuickbooksItem.where(edition: edition, company_key: company_key)
+    end
+
     def selectable_account_ids
       @selectable_account_ids ||= selectable_accounts.pluck(:id).to_set
     end

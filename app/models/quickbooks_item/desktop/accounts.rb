@@ -37,6 +37,11 @@ class QuickbooksItem::Desktop::Accounts
     records.each { |record| store(value(record, "FullName"), record) }
   end
 
+  # Has them looked up again.
+  def forget(mappings)
+    mappings.each { |mapping| known.delete(paths(mapping).last.downcase) }
+  end
+
   def added(name, record)
     record ? store(name, record) : known.delete(name.downcase)
   end

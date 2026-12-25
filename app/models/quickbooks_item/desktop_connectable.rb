@@ -4,10 +4,23 @@ module QuickbooksItem::DesktopConnectable
   extend ActiveSupport::Concern
 
   included do
+    prepend SameFile
     has_one :web_connector_session, class_name: "QuickbooksWebConnectorSession", dependent: :delete
   end
 
   LOGIN = %w[web_connector_username web_connector_password_digest web_connector_file_id web_connector_seen_at].freeze
+
+  # Desktop knows a company by its name, which can change for one connection
+  # before another hears of it. Its file tells as well. Too wide a match does no
+  # harm: what was sent is compared by entry.
+  module SameFile
+    private
+      def same_company_items
+        return super unless desktop? && company_file.present?
+
+        super.or(QuickbooksItem.desktop.where("LOWER(company_file) = ?", company_file.downcase))
+      end
+  end
 
   class_methods do
     # @return [QuickbooksItem, nil] the same nil for a wrong name and a wrong password
