@@ -163,6 +163,18 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     assert_equal [ @item.postings.sole ], @item.postings.needs_attention
   end
 
+  test "looks for a deposit a month around its date" do
+    entry = create_settled_transaction(amount: -10)
+    @company.after_create = ->(entity) { raise no_answer if entity == "Deposit" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @company.after_create = nil
+
+    travel(1.day) { deliver }
+    where = @company.requests.select { |request| request[0] == :query }.last[2]
+    assert_equal "TxnDate >= '#{(entry.date - 31).iso8601}' and TxnDate <= '#{(entry.date + 31).iso8601}'", where
+    assert @item.postings.sole.sent?
+  end
+
   test "sending switched off during the lookup repeats nothing" do
     create_settled_transaction(amount: 10)
     @company.before_create = ->(entity) { raise no_answer if entity == "Purchase" }
