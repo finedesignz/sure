@@ -296,6 +296,8 @@ export default class extends Controller {
     // Axes first, so the series draw over them. Text in currentColor: the
     // container carries the text token, so the axis follows the theme.
     const styleAxis = (g) => {
+      // The app's font, not the axis's generic sans-serif.
+      g.attr("font-family", null);
       g.selectAll("text")
         .style("fill", "currentColor")
         .style("opacity", 0.7)

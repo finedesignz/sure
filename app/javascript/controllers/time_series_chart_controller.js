@@ -373,6 +373,8 @@ export default class extends Controller {
           .tickSize(0)
           .tickFormat(d3.timeFormat("%b %d, %Y")),
       )
+      // The app's font, not the axis's generic sans-serif.
+      .attr("font-family", null)
       .select(".domain")
       .remove();
 

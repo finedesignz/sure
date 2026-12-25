@@ -227,6 +227,8 @@ export default class extends Controller {
           .tickPadding(8)
           .tickFormat((d) => this._formatCompact(d)),
       )
+      // The app's font, not the axis's generic sans-serif.
+      .attr("font-family", null)
       .call((g) => g.select(".domain").remove())
       .selectAll("text")
       .attr("data-settled-resize-edge", "right")
@@ -259,6 +261,7 @@ export default class extends Controller {
           // one and never roll past the selected month's end.
           .tickFormat((day) => axisLabels[day - 1] ?? String(day)),
       )
+      .attr("font-family", null)
       .call((g) => g.select(".domain").remove())
       .selectAll("text")
       .attr("class", "text-secondary fill-current")

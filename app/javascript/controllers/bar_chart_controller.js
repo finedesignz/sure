@@ -26,6 +26,9 @@ export default class extends Controller {
 
   connect() {
     this._install();
+    // The labels are measured to choose what fits, so measure again whenever a
+    // font arrives and replaces the fallback they were measured in.
+    document.fonts?.addEventListener("loadingdone", this._reinstall);
     document.addEventListener("turbo:load", this._reinstall);
     // The month labels step down (full, short, every other) as the chart
     // narrows: a resize across one of those steps redraws then, rather than
@@ -41,6 +44,7 @@ export default class extends Controller {
   disconnect() {
     this._teardown();
     document.removeEventListener("turbo:load", this._reinstall);
+    document.fonts?.removeEventListener("loadingdone", this._reinstall);
     this._settledResize?.stop();
   }
 
@@ -139,6 +143,9 @@ export default class extends Controller {
       .append("g")
       .attr("transform", `translate(0,${innerHeight})`)
       .call(d3.axisBottom(x0).tickSize(0))
+      // D3 axes ask for the machine's generic sans-serif; use the app's font,
+      // so which labels fit doesn't depend on what the machine has installed.
+      .attr("font-family", null)
       .call((g) => g.select(".domain").remove())
       .selectAll("text")
       .attr("class", (_d, i) => (data[i].highlighted ? "text-primary fill-current" : "text-secondary fill-current"))
