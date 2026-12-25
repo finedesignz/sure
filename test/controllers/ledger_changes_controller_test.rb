@@ -94,6 +94,25 @@ class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: /Amount: -\$100\.00 → -€125\.00/
   end
 
+  test "renders for every role, showing only accounts the person can open" do
+    entry = create_transaction(account: accounts(:depository), name: "Shared entry")
+    entry.update!(amount: 55)
+
+    [ @admin, @member ].each do |user|
+      sign_in user
+      get change_history_url
+
+      assert_response :success
+      assert_select "li", text: /Shared entry/
+    end
+
+    sign_in users(:intro_user)
+    get change_history_url
+
+    assert_response :success
+    assert_select "li", text: /Shared entry/, count: 0
+  end
+
   test "renders every kind of change" do
     category = categories(:food_and_drink)
     merchant = merchants(:netflix)

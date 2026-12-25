@@ -250,6 +250,41 @@ class LedgerChangeTest < ActiveSupport::TestCase
     assert_equal [ @account.currency, entry.created_at.to_date ], [ change.currency, change.entry_date ]
   end
 
+  test "deleting or merging a category records each old name" do
+    category = categories(:food_and_drink)
+    replacement = @family.categories.create!(name: "Meals", color: "#000000")
+    entry = create_transaction(account: @account, category: category)
+    sign_in_as @user
+    old_name = category.name
+
+    category.replace_and_destroy!(replacement)
+
+    assert_equal [ old_name, "Meals" ], LedgerChange.edited.where(entry_id: entry.id).sole.field_changes["category"]
+  end
+
+  test "a financial data reset removes the history with the accounts" do
+    Provider::Registry.stubs(:plaid_provider_for_region).returns(nil)
+    sign_in_as @user
+    entry = create_transaction(account: @account)
+    @family.update!(books_closed_on: Date.current)
+
+    Family::FinancialDataReset.new(family: @family, dry_run: false, confirmed: true).call
+
+    assert_empty LedgerChange.where(family_id: @family.id)
+    assert_not Entry.exists?(entry.id)
+  end
+
+  test "deleting a family removes its history" do
+    family = Family.create!(name: "Leaving")
+    account = family.accounts.create!(name: "Theirs", balance: 0, currency: "USD", accountable: Depository.new)
+    family.update!(books_closed_on: Date.current)
+    create_transaction(account: account)
+
+    assert_difference -> { LedgerChange.where(family_id: family.id).count }, -1 do
+      family.destroy!
+    end
+  end
+
   test "rows cannot be edited or deleted" do
     sign_in_as @user
     entry = create_transaction(account: @account)
