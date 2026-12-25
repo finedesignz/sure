@@ -23,6 +23,12 @@ brand behind it (on-chain wallets) omits the domain and sets `logo_icon` instead
 Institution logos are a separate concept and belong on accounts through
 `Account#logo_url`, never on a provider.
 
+## QuickBooks
+
+QuickBooks is a destination, not a source: it has no provider accounts and no
+adapter. Read [QuickBooks sync](../providers/quickbooks.md) before changing it,
+above all the rules that keep a transaction from being posted twice.
+
 ## Support diagnostics
 
 When a provider sync/import path encounters a recoverable error, suspicious partial
