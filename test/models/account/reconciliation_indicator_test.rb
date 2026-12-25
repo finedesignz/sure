@@ -42,6 +42,20 @@ class Account::ReconciliationIndicatorTest < ActiveSupport::TestCase
     assert_equal :matched, Account::ReconciliationIndicator.for_accounts([ @account ])[@account.id]
   end
 
+  test "needs attention when the statement's movement is not in the account's transactions" do
+    Account.stubs(:manual).returns(Account.where.not(id: @account.id))
+    period_end = Date.new(2026, 1, 31)
+    statement = AccountStatement.create_from_upload!(
+      family: @account.family,
+      account: @account,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2026-01-31,100\n")
+    )
+    statement.update!(period_start_on: Date.new(2026, 1, 1), period_end_on: period_end, opening_balance: 0, closing_balance: 100)
+    @account.balances.create!(date: period_end, balance: 100, currency: @account.currency, cash_inflows: 100)
+
+    assert_equal :needs_attention, Account::ReconciliationIndicator.for_accounts([ @account ])[@account.id]
+  end
+
   test "needs attention for an unreconciled transaction after a matched statement period" do
     Account.stubs(:manual).returns(Account.where.not(id: @account.id))
     period_end = Date.new(2026, 1, 31)
