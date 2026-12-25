@@ -10,6 +10,7 @@ class QuickbooksItemTest < ActiveSupport::TestCase
 
   test "disconnecting keeps the record of what was sent" do
     @item.outbox.next_postings(limit: 1)
+    Provider::QuickbooksOnline.any_instance.stubs(:revoke)
 
     assert_no_difference -> { QuickbooksPosting.count } do
       @item.disconnect!

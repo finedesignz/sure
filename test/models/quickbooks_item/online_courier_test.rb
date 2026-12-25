@@ -1,0 +1,255 @@
+require "test_helper"
+
+class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
+  include QuickbooksTestHelper
+
+  # Stands in for a QuickBooks company: keeps what is created, answers lookups,
+  # and honors request ids as Intuit documents them.
+  class FakeCompany
+    attr_reader :records, :requests
+    attr_accessor :preferences, :before_create, :after_create
+
+    def initialize(accounts: [])
+      @records = Hash.new { |hash, entity| hash[entity] = [] }
+      @requests = []
+      @answers = {}
+      @preferences = {}
+      accounts.each { |account| add("Account", account) }
+    end
+
+    def query_all(_token, _realm, entity, where:)
+      @requests << [ :query, entity, where ]
+      records[entity]
+    end
+
+    def create(_token, _realm, entity, body, request_id: nil)
+      @requests << [ :create, entity, body, request_id ]
+      before_create&.call(entity)
+      record = (request_id && @answers[request_id]) || add(entity, JSON.parse(body))
+      @answers[request_id] = record if request_id
+      after_create&.call(entity)
+      record
+    end
+
+    def add(entity, attributes)
+      parent = records["Account"].find { |account| account["Id"] == attributes.dig("ParentRef", "value") }
+      name = [ parent && parent["FullyQualifiedName"], attributes["Name"] ].compact.join(":")
+      record = { "Id" => (records.values.sum(&:size) + 1).to_s, "Active" => true, "FullyQualifiedName" => name }.merge(attributes)
+      records[entity] << record
+      record
+    end
+
+    def money = records.except("Account").values.flatten
+  end
+
+  setup do
+    @item = create_quickbooks_item(access_token_expires_at: 1.month.from_now)
+    @company = FakeCompany.new
+    company = @company
+    api = Object.new
+    api.define_singleton_method(:query_all) { |*args, **options| company.query_all(*args, **options) }
+    api.define_singleton_method(:create) { |*args, **options| company.create(*args, **options) }
+    api.define_singleton_method(:preferences) { |*| company.preferences }
+    Provider::QuickbooksOnline.stubs(:new).returns(api)
+  end
+
+  test "posts each kind as the record QuickBooks has for it" do
+    create_settled_transaction(amount: 12.5, name: "Lunch", merchant: merchants(:netflix))
+    create_settled_transaction(amount: -900, name: "Pay")
+    create_settled_transaction(account: accounts(:credit_card), amount: 40)
+    create_settled_transaction(account: accounts(:credit_card), amount: -8)
+    create_settled_transfer(amount: 250)
+
+    deliver
+
+    assert_equal 5, @item.postings.sent.count
+    cash, charge, refund = @company.records["Purchase"].sort_by { |purchase| purchase.dig("Line", 0, "Amount") }.then { |list| [ list[1], list[2], list[0] ] }
+    assert_equal [ "Cash", nil, "#{merchants(:netflix).name} - Lunch" ], cash.values_at("PaymentType", "Credit", "PrivateNote")
+    assert_equal account_id("Checking Account"), cash.dig("AccountRef", "value")
+    assert_equal account_id("Food & Drink"), cash.dig("Line", 0, "AccountBasedExpenseLineDetail", "AccountRef", "value")
+    assert_equal [ "CreditCard", nil ], charge.values_at("PaymentType", "Credit")
+    assert_equal [ "CreditCard", true ], refund.values_at("PaymentType", "Credit")
+
+    deposit = @company.records["Deposit"].sole
+    assert_equal account_id("Checking Account"), deposit.dig("DepositToAccountRef", "value")
+    assert_equal 900.0, deposit.dig("Line", 0, "Amount")
+
+    # A card payment: the card is owed less, the bank account holds less.
+    lines = @company.records["JournalEntry"].sole["Line"].to_h { |line| line["JournalEntryLineDetail"].then { |detail| [ detail["PostingType"], detail.dig("AccountRef", "value") ] } }
+    assert_equal({ "Debit" => account_id("Credit Card"), "Credit" => account_id("Checking Account") }, lines)
+  end
+
+  test "moves money between bank accounts as a Transfer" do
+    @item.chart.for_account(accounts(:connected)).update!(enabled: true)
+    create_settled_transfer(to: accounts(:connected))
+
+    deliver
+
+    transfer = @company.records["Transfer"].sole
+    assert_equal [ account_id("Checking Account"), account_id("Plaid Depository Account") ],
+                 [ transfer.dig("FromAccountRef", "value"), transfer.dig("ToAccountRef", "value") ]
+  end
+
+  test "sends nothing twice, however often it runs" do
+    create_settled_transaction
+
+    3.times { deliver }
+
+    assert_equal 1, @company.money.size
+  end
+
+  test "an answer lost on the way does not post twice" do
+    create_settled_transaction(amount: 10)
+    create_settled_transaction(amount: -10)
+    2.times do |round|
+      @company.after_create = ->(entity) { raise no_answer unless entity == "Account" }
+      assert_raises(Provider::QuickbooksOnline::Error) { travel(round.hours) { deliver } }
+    end
+    assert_equal 2, @company.money.size
+
+    @company.after_create = nil
+    travel(1.day) { deliver }
+
+    assert_equal 2, @company.money.size
+    assert_equal 2, @item.postings.sent.count
+    assert_equal @company.money.map { |record| record["Id"] }.sort, @item.postings.pluck(:remote_id).sort
+  end
+
+  test "a request that never arrived is repeated unchanged" do
+    entry = create_settled_transaction(amount: 10)
+    @company.before_create = ->(entity) { raise no_answer unless entity == "Account" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    entry.update!(amount: 11)
+
+    @company.before_create = nil
+    travel(1.day) { deliver }
+
+    first, second = @company.requests.select { |request| request[0] == :create && request[1] == "Purchase" }
+    assert_equal first, second
+    assert_equal 10.0, @company.money.sole.dig("Line", 0, "Amount")
+  end
+
+  test "a failed lookup never rejects a posting that may be stored" do
+    create_settled_transaction
+    @company.after_create = ->(entity) { raise no_answer unless entity == "Account" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+
+    @company.stubs(:query_all).raises(refusal("4000"))
+    travel(1.day) { assert_raises(Provider::QuickbooksOnline::Error) { deliver } }
+
+    assert @item.postings.sole.sending?
+  end
+
+  test "a refusal is recorded and the rest carries on" do
+    create_settled_transaction(name: "Bad", date: 6.days.ago.to_date)
+    create_settled_transaction(name: "Good")
+    refusals = [ refusal("2500") ]
+    @company.before_create = ->(entity) { raise refusals.shift if entity == "Purchase" && refusals.any? }
+
+    deliver
+
+    assert_equal({ "Bad" => "rejected", "Good" => "sent" }, @item.postings.to_h { |posting| [ posting.memo, posting.status ] })
+  end
+
+  test "a duplicate number means it is already there" do
+    create_settled_transaction
+    @company.after_create = ->(entity) { raise refusal("6140") if entity == "Purchase" }
+
+    deliver
+
+    assert @item.postings.sole.sent?
+  end
+
+  test "waits when Intuit asks to slow down" do
+    create_settled_transaction
+    limited = Provider::QuickbooksOnline::Error.new("Slow down", :rate_limited, status: 429)
+    @company.before_create = ->(entity) { raise limited if entity == "Purchase" }
+
+    freeze_time do
+      assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+      assert_equal 1.minute.from_now, @item.postings.sole.next_attempt_at
+    end
+  end
+
+  test "does not send into closed books" do
+    create_settled_transaction(date: 5.days.ago.to_date)
+    @company.preferences = { "AccountingInfoPrefs" => { "BookCloseDate" => 5.days.ago.to_date.iso8601 } }
+
+    deliver
+
+    assert_empty @company.money
+    assert_equal "closed", @item.postings.sole.error_code
+  end
+
+  test "names the currency only for a company with several" do
+    create_settled_transaction
+    @company.preferences = { "CurrencyPrefs" => { "MultiCurrencyEnabled" => true } }
+
+    deliver
+
+    assert_equal({ "value" => "USD" }, @company.money.sole["CurrencyRef"])
+  end
+
+  test "uses accounts the company already has, whatever their case" do
+    @company.add("Account", "Name" => "checking account", "AccountType" => "Bank")
+    draw = @company.add("Account", "Name" => "Owner's draw", "AccountType" => "Equity")
+    @item.chart.for_category(categories(:food_and_drink)).update!(remote_name: "Owner's Draw")
+    create_settled_transaction
+
+    deliver
+
+    assert_equal 2, @company.records["Account"].size
+    assert_equal draw["Id"], @company.money.sole.dig("Line", 0, "AccountBasedExpenseLineDetail", "AccountRef", "value")
+  end
+
+  test "creates a missing sub-account under its parent" do
+    @item.chart.for_category(categories(:food_and_drink)).update!(remote_name: "Meals:Team lunches")
+    create_settled_transaction
+
+    deliver
+
+    parent, child = @company.records["Account"].select { |account| account["FullyQualifiedName"].start_with?("Meals") }
+    assert_equal [ parent["Id"], "Expense" ], [ child.dig("ParentRef", "value"), child["AccountType"] ]
+  end
+
+  test "refuses an account that is inactive or of the wrong type" do
+    @company.add("Account", "Name" => "Checking Account", "AccountType" => "Expense")
+    create_settled_transaction(date: 6.days.ago.to_date)
+    deliver
+    assert_equal [ "rejected", "account" ], @item.postings.sole.then { |posting| [ posting.status, posting.error_code ] }
+
+    @company.records["Account"].first.merge!("AccountType" => "Bank", "Active" => false)
+    @item.outbox.retry!(@item.postings.sole)
+    deliver
+    assert_match(/inactive/, @item.postings.sole.error_message)
+    assert_empty @company.money
+  end
+
+  test "stops as soon as the member switches sending off" do
+    create_settled_transaction(date: 6.days.ago.to_date)
+    create_settled_transaction
+    @company.after_create = ->(entity) { @item.class.where(id: @item.id).update_all(sending_enabled: false) if entity == "Purchase" }
+
+    deliver
+
+    assert_equal 1, @company.money.size
+  end
+
+  private
+    def deliver
+      item = QuickbooksItem.find(@item.id)
+      QuickbooksItem::OnlineCourier.new(item).deliver
+    end
+
+    def account_id(name)
+      @company.records["Account"].find { |account| account["FullyQualifiedName"] == name }.fetch("Id")
+    end
+
+    def no_answer
+      Provider::QuickbooksOnline::Error.new("No answer", :no_answer)
+    end
+
+    def refusal(code)
+      Provider::QuickbooksOnline::Error.new("Refused", :validation, status: 400, code: code)
+    end
+end

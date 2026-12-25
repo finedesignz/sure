@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_183000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2145,14 +2145,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_180000) do
   end
 
   create_table "quickbooks_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.text "access_token"
+    t.datetime "access_token_expires_at"
+    t.string "client_id"
+    t.text "client_secret"
     t.string "company_key"
     t.datetime "connected_at"
     t.datetime "created_at", null: false
     t.string "edition", null: false
+    t.string "environment"
     t.uuid "family_id", null: false
     t.datetime "follow_up_at", precision: 0
     t.string "home_currency"
     t.string "name", null: false
+    t.text "refresh_token"
     t.boolean "send_uncategorized", default: false, null: false
     t.boolean "sending_enabled", default: false, null: false
     t.date "start_date", null: false

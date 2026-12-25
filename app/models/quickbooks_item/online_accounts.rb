@@ -1,0 +1,76 @@
+# Finds the QuickBooks Online account behind a mapping, creating it when the
+# company has none by that name. Lasts for one sync: it reads the company's
+# chart once, and only if a mapping has no QuickBooks id yet.
+class QuickbooksItem::OnlineAccounts
+  # What Sure creates, as [AccountType, AccountSubType].
+  NEW_ACCOUNT_TYPES = {
+    "bank" => [ "Bank", "Checking" ],
+    "credit_card" => [ "Credit Card", nil ],
+    "expense" => [ "Expense", nil ],
+    "income" => [ "Income", nil ],
+    "clearing" => [ "Other Current Asset", "OtherCurrentAssets" ]
+  }.freeze
+  REGISTER_TYPES = { "bank" => "Bank", "credit_card" => "Credit Card" }.freeze
+  # A category may point at anything else, such as an owner's draw.
+  NOT_FOR_CATEGORIES = [ "Bank", "Credit Card", "Accounts Receivable", "Accounts Payable" ].freeze
+  DUPLICATE_NAME = "6240".freeze
+
+  # The mapping names an account this kind of transaction can't use.
+  class Unusable < StandardError; end
+
+  def initialize(item)
+    @item = item
+  end
+
+  # @return [String] the QuickBooks account id
+  def id_for(mapping)
+    return mapping.remote_id if mapping.remote_id.present?
+
+    account = find(mapping.remote_name) || create_path(mapping)
+    check!(mapping, account)
+    mapping.update!(remote_id: account["Id"])
+    mapping.remote_id
+  end
+
+  private
+    attr_reader :item
+
+    def find(name)
+      chart[name.downcase]
+    end
+
+    def chart
+      @chart ||= item.with_online_api { |api, token, realm| api.query_all(token, realm, "Account", where: "Active in (true, false)") }
+        .index_by { |account| account["FullyQualifiedName"].to_s.downcase }
+    end
+
+    def check!(mapping, account)
+      name = mapping.remote_name
+      raise Unusable, I18n.t("quickbooks_items.online.account_inactive", name: name) if account["Active"] == false
+
+      expected = REGISTER_TYPES[mapping.kind]
+      usable = expected ? account["AccountType"] == expected : NOT_FOR_CATEGORIES.exclude?(account["AccountType"])
+      raise Unusable, I18n.t("quickbooks_items.online.account_wrong_type", name: name, type: account["AccountType"]) unless usable
+    end
+
+    # Creates each missing level of "Parent:Child", from the top.
+    def create_path(mapping)
+      type, subtype = NEW_ACCOUNT_TYPES.fetch(mapping.kind)
+      segments = mapping.remote_name.split(":")
+      segments.each_index.reduce(nil) do |parent, index|
+        path = segments.first(index + 1).join(":")
+        find(path) || create(path, { "Name" => segments[index], "AccountType" => type, "AccountSubType" => subtype,
+                                     "ParentRef" => (parent && { "value" => parent["Id"] }) }.compact)
+      end
+    end
+
+    def create(path, attributes)
+      chart[path.downcase] = item.with_online_api { |api, token, realm| api.create(token, realm, "Account", attributes.to_json) }
+    rescue Provider::QuickbooksOnline::Error => error
+      raise unless error.refused?
+
+      # An earlier attempt may have got through although its answer didn't.
+      @chart = nil if error.code == DUPLICATE_NAME
+      find(path) || raise(Unusable, error.message)
+    end
+end

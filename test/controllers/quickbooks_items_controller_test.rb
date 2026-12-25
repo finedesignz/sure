@@ -85,6 +85,7 @@ class QuickbooksItemsControllerTest < ActionDispatch::IntegrationTest
 
   test "disconnecting keeps the connection's record" do
     @item.outbox.next_postings(limit: 1)
+    Provider::QuickbooksOnline.any_instance.expects(:revoke)
 
     assert_no_difference -> { QuickbooksPosting.count } do
       delete quickbooks_item_url(@item)

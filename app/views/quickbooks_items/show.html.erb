@@ -16,6 +16,10 @@
     <% end %>
   </div>
 
+  <% if @quickbooks_item.online? %>
+    <%= render "quickbooks_items/online_details", quickbooks_item: @quickbooks_item %>
+  <% end %>
+
   <% if @quickbooks_item.requires_update? %>
     <%= render DS::Alert.new(variant: :warning, message: t(".requires_update")) %>
   <% elsif @quickbooks_item.state == :paused %>

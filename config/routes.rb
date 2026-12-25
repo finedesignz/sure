@@ -273,6 +273,11 @@ Rails.application.routes.draw do
       post :new_connection
     end
   end
+  resources :quickbooks_online_connections, only: :create do
+    get :callback, on: :collection
+    post :reauthorize, on: :member
+  end
+
   resources :quickbooks_items, only: %i[index show update destroy] do
     member do
       post :sync
