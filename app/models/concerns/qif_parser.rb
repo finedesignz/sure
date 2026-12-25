@@ -54,6 +54,8 @@ module QifParser
   BUY_LIKE_ACTIONS  = %w[Buy ReinvDiv ReinvInt ReinvLg ReinvMd ReinvSh Cover CvrShrt].freeze
   SELL_LIKE_ACTIONS = %w[Sell ShtSell].freeze
   TRADE_ACTIONS     = (BUY_LIKE_ACTIONS + SELL_LIKE_ACTIONS).freeze
+  # Without a security these cannot be trades, and are kept as cash entries.
+  REINVESTED_INCOME_ACTIONS = %w[ReinvInt ReinvLg ReinvMd ReinvSh].freeze
 
   # Investment action types that create Transaction records.
   INFLOW_TRANSACTION_ACTIONS  = %w[Div IntInc XIn CGLong CGMid CGShort MiscInc RtrnCap ContribX].freeze
@@ -160,6 +162,10 @@ module QifParser
     content = normalize_line_endings(content).delete_prefix("\uFEFF")
 
     content.match(/^!Option:(MDY|DMY)[ \t]*$/i)&.captures&.first&.upcase
+  end
+
+  def self.trade?(action, ticker)
+    TRADE_ACTIONS.include?(action) && (ticker.present? || !REINVESTED_INCOME_ACTIONS.include?(action))
   end
 
   # Parses all transactions from the file, excluding the Opening Balance entry.
@@ -644,11 +650,14 @@ module QifParser
   # "1.234" could be either, so the rest of the file decides.
   DECIMAL_COMMA_AMOUNT = /\A-?(\d{1,3}(\.\d{3})+,\d*|\d{1,3}(\.\d{3}){2,}|\d*,(\d{1,2}|\d{4,})|(0|\d{4,})?,\d+)\z/
   DECIMAL_POINT_AMOUNT = /\A-?(\d{1,3}(,\d{2,3})+\.\d*|\d{1,3}(,\d{3}){2,}|\d*\.(\d{1,2}|\d{4,})|(0|\d{4,})?\.\d+)\z/
-  private_constant :DECIMAL_COMMA_AMOUNT, :DECIMAL_POINT_AMOUNT
+  # With a decimal comma, points may only group thousands, so "1.2.3" is not a number.
+  WELL_FORMED_COMMA_AMOUNT = /\A-?(\d{1,3}(\.\d{3})*|\d+)?(,\d*)?\z/
+  private_constant :DECIMAL_COMMA_AMOUNT, :DECIMAL_POINT_AMOUNT, :WELL_FORMED_COMMA_AMOUNT
 
   # True when some value in the file has a decimal comma and none a decimal point.
   def self.decimal_comma?(content)
-    amounts = content.scan(/^[TUIQ$](.+)$/).map { |(value)| normalize_amount(value) }
+    lines = transaction_sections(content).flat_map { |section| section[:content].scan(/^[TUIQ$](.+)$/) }
+    amounts = lines.map { |(value)| normalize_amount(value) }
     amounts.any? { |a| a.match?(DECIMAL_COMMA_AMOUNT) } && amounts.none? { |a| a.match?(DECIMAL_POINT_AMOUNT) }
   end
   private_class_method :decimal_comma?
@@ -664,6 +673,8 @@ module QifParser
 
     cleaned = normalize_amount(amount_str)
     comma = cleaned.match?(DECIMAL_COMMA_AMOUNT) || (decimal_comma && !cleaned.match?(DECIMAL_POINT_AMOUNT))
+    return nil if comma && !cleaned.match?(WELL_FORMED_COMMA_AMOUNT)
+
     cleaned = comma ? cleaned.delete(".").tr(",", ".") : cleaned.delete(",")
     cleaned =~ /\A-?(\d+\.?\d*|\.\d+)\z/ ? cleaned : nil
   end

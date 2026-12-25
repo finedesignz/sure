@@ -42,6 +42,40 @@ class QifAmountParsingTest < ActiveSupport::TestCase
     %w[SellX DivX BuyX].each { |action| assert_not_includes QifParser::TRADE_ACTIONS + QifParser::INFLOW_TRANSACTION_ACTIONS, action }
   end
 
+  test "does not turn a malformed amount into a number" do
+    assert_equal [ "12.50" ], amounts("12,50", "1.2.3")
+  end
+
+  test "only transaction sections decide the decimal mark" do
+    content = "!Type:Memorized\nT-12,50\n^\n!Type:Bank\nD01/15/2024\nT-1,234\nPShop\n^\n"
+
+    assert_equal [ "-1234" ], QifParser.parse(content).map(&:amount)
+  end
+
+  test "a reinvestment without a security stays a cash entry" do
+    import = QifImport.create!(family: families(:dylan_family), account: accounts(:investment),
+      raw_file_str: "!Type:Invst\nD01/15/2024\nNReinvInt\nT5.00\n^\n")
+    import.generate_rows_from_csv
+
+    assert_difference -> { Transaction.count }, 1 do
+      import.import!
+    end
+  end
+
+  test "keeps a binary tagged value and its minus sign readable" do
+    import = families(:dylan_family).imports.create!(type: "TransactionImport", number_format: "1.234,56")
+
+    assert_equal "-5.00", import.send(:sanitize_number, "\u22125,00 \u20AC".b)
+    assert_equal "5.00", import.send(:sanitize_number, "5,00 \u20AC".b)
+  end
+
+  test "a column label saved with a byte order mark still finds its column" do
+    import = families(:dylan_family).imports.create!(type: "ActualImport")
+    import.update_columns(account_col_label: "\uFEFFAccount")
+
+    assert_equal "Account", import.reload.account_col_label
+  end
+
   test "a byte order mark does not hide the first column" do
     import = families(:dylan_family).imports.create!(type: "YnabImport", number_format: "1,234.56", date_format: "%d/%m/%Y")
     import.update!(raw_file_str: "\uFEFFAccount,Date,Payee,Outflow,Inflow\nCash,15/01/2024,Shop,5.00,0.00\n".b)

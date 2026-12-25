@@ -256,7 +256,7 @@ class QifImport < Import
       mapped_rows = inv_transactions.map.with_index(1) do |trn, index|
         source_row_number = source_row_offset + index
 
-        if QifParser::TRADE_ACTIONS.include?(trn.action)
+        if QifParser.trade?(trn.action, trn.security_ticker)
           qty = trade_qty_for(trn.action, trn.qty)
 
           {
@@ -399,8 +399,7 @@ class QifImport < Import
 
     def import_investment_rows!
       investment_rows  = rows.select { |r| r.resource_type == "Invst" }
-      trade_rows       = investment_rows.select { |r| QifParser::TRADE_ACTIONS.include?(r.entity_type) }
-      transaction_rows = investment_rows.reject { |r| QifParser::TRADE_ACTIONS.include?(r.entity_type) }
+      trade_rows, transaction_rows = investment_rows.partition { |r| QifParser.trade?(r.entity_type, r.ticker) }
 
       if trade_rows.any?
         trades = trade_rows.map do |row|
@@ -635,8 +634,8 @@ class QifImport < Import
       case trn.action
       when "Div"     then payee || (security ? "Dividend: #{security}" : "Dividend")
       when "IntInc"  then payee || (security ? "Interest: #{security}" : "Interest")
-      when "XIn"     then payee || "Cash Transfer In"
-      when "XOut"    then payee || "Cash Transfer Out"
+      when "XIn", "ContribX" then payee || "Cash Transfer In"
+      when "XOut", "WithdrwX" then payee || "Cash Transfer Out"
       when "CGLong"  then payee || (security ? "Capital Gain (Long): #{security}" : "Capital Gain (Long)")
       when "CGMid"   then payee || (security ? "Capital Gain (Mid): #{security}" : "Capital Gain (Mid)")
       when "RtrnCap" then payee || (security ? "Return of Capital: #{security}" : "Return of Capital")

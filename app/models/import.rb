@@ -91,6 +91,16 @@ class Import < ApplicationRecord
 
   AMOUNT_TYPE_STRATEGIES = %w[signed_amount custom_column].freeze
 
+  # Labels saved while headers still carried a byte order mark must keep matching.
+  %w[
+    account amount category currency date entity_type exchange_operating_mic name notes price qty tags ticker
+  ].each do |column|
+    define_method("#{column}_col_label") do
+      label = super()
+      label && self.class.without_bom(label)
+    end
+  end
+
   belongs_to :family
   belongs_to :account, optional: true
   belongs_to :account_statement, optional: true
@@ -865,7 +875,10 @@ class Import < ApplicationRecord
       sanitized = value.to_s.strip
       # Some banks write the minus sign as U+2212, which the cleanup below would
       # drop. With a type column the direction comes from that column instead.
-      sanitized = sanitized.tr("\u2212", "-") unless amount_type_strategy == "custom_column"
+      # Replaced byte for byte: the cell can be tagged as binary.
+      unless amount_type_strategy == "custom_column"
+        sanitized = sanitized.b.gsub("\u2212".b, "-").force_encoding(sanitized.encoding)
+      end
 
       # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
       negative = false
