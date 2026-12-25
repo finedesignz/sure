@@ -59,7 +59,8 @@ module QuickbooksItem::Desktop::Qbxml
       end
     end
 
-    # Every transaction of a posting's kind on its day, to look for its #tag.
+    # Every transaction of a posting's kind around its day, to look for its #tag.
+    # Someone may have corrected the date.
     # Not narrowed to the account: a filter that leaves out too much would have the
     # posting sent again.
     def posting_query(posting)
@@ -67,8 +68,8 @@ module QuickbooksItem::Desktop::Qbxml
       message_set do |xml|
         xml.public_send(:"#{type}QueryRq", requestID: posting.request_id) do
           xml.TxnDateRangeFilter do
-            xml.FromTxnDate posting.date.iso8601
-            xml.ToTxnDate posting.date.iso8601
+            xml.FromTxnDate((posting.date - 31).iso8601)
+            xml.ToTxnDate((posting.date + 31).iso8601)
           end
           # A journal entry has its memos on its lines only.
           xml.IncludeLineItems true if type == "JournalEntry"

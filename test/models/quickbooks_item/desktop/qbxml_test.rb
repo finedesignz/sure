@@ -82,7 +82,7 @@ class QuickbooksItem::Desktop::QbxmlTest < ActiveSupport::TestCase
 
   # As in Intuit's reference: the date filter, then IncludeLineItems, which only a
   # journal entry needs because its memos are on the lines.
-  test "looks for a posting of each type on its day" do
+  test "looks for a posting of each type a month around its day" do
     { "expense" => "Check", "deposit" => "Deposit", "charge" => "CreditCardCharge", "card_credit" => "CreditCardCredit",
       "transfer" => "Transfer" }.each do |kind, type|
       assert_equal %w[TxnDateRangeFilter], query_for(type, request_for(kind)).elements.map(&:name)

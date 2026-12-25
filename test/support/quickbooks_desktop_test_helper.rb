@@ -135,9 +135,9 @@ module QuickbooksDesktopTestHelper
       end
 
       def find_transactions(type, query)
-        date = query.at_xpath("./TxnDateRangeFilter/FromTxnDate").text
-        found = transactions.each_with_index.select { |element, _| element.name == "#{type}AddRq" && element.at_xpath(".//TxnDate").text == date }
-        records = found.map { |element, index| "<#{type}Ret><TxnID>T#{index + 1}</TxnID>#{element.at_xpath(".//Memo").to_xml}<Amount>#{element.at_xpath(".//Amount").text}</Amount></#{type}Ret>" }
+        from, to = %w[From To].map { |edge| query.at_xpath("./TxnDateRangeFilter/#{edge}TxnDate").text }
+        found = transactions.each_with_index.select { |element, _| element.name == "#{type}AddRq" && element.at_xpath(".//TxnDate").text.between?(from, to) }
+        records = found.map { |element, index| "<#{type}Ret><TxnID>T#{index + 1}</TxnID>#{element.at_xpath(".//Memo").to_xml}<TxnDate>#{element.at_xpath(".//TxnDate").text}</TxnDate><Amount>#{element.at_xpath(".//Amount").text}</Amount></#{type}Ret>" }
         result("#{type}Query", records.join, code: records.any? ? 0 : 1, id: query["requestID"])
       end
 

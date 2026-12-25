@@ -185,7 +185,7 @@ The page offers "Check accounts again" instead when an account has a problem.
   `requestID`. An answer that names another posting, or none, settles nothing.
 - **Look first, then repeat.** QuickBooks answers a repeated message set from
   memory, but remembers only so many. So every memo ends in `[Sure <request_id>]`,
-  and before a repeat Sure asks for the transactions of that type and day. Tag
+  and before a repeat Sure asks for the transactions of that type a month around its day. Tag
   found: confirmed. Not found: the same bytes go again, if `may_repeat?` says so. An
   unmarked transaction of that type, day and amount might be it, edited, so then the
   member decides. A parked posting lets later ones go on. Any other answer: nothing is

@@ -147,7 +147,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
       assert_equal request, repeated
       query = @quickbooks.requests.last
       assert_match "<CheckQueryRq", query
-      assert_includes query, "<FromTxnDate>#{entry.date.iso8601}</FromTxnDate><ToTxnDate>#{entry.date.iso8601}</ToTxnDate>"
+      assert_includes query, "<FromTxnDate>#{(entry.date - 31).iso8601}</FromTxnDate><ToTxnDate>#{(entry.date + 31).iso8601}</ToTxnDate>"
       assert_equal 2, @item.postings.sole.attempts
     end
   end
@@ -164,6 +164,29 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
 
     assert_equal 1, @quickbooks.transactions.size
     assert_equal [ @item.postings.sole ], @item.postings.needs_attention
+  end
+
+  test "finds a lost transaction whose date was corrected" do
+    entry = create_settled_transaction
+    ticket, request = reach_posting(@quickbooks)
+    @quickbooks.process(request)
+    @quickbooks.forget_message_sets
+    close(ticket)
+    @quickbooks.transactions.sole.at_xpath(".//TxnDate").content = (entry.date - 9).iso8601
+
+    travel(10.minutes) { run_session(@quickbooks) }
+    assert_equal 1, @quickbooks.transactions.size
+    assert @item.postings.sole.sent?
+  end
+
+  test "sends a transaction edited while its accounts were looked up as it is now" do
+    entry = create_settled_transaction(amount: 100)
+    ticket = sign_in_web_connector
+    request = next_request(ticket, host_answer: company_answer)
+    entry.update!(amount: 200)
+    finish_session(ticket, request)
+
+    assert_equal "200.00", @quickbooks.transactions.sole.at_xpath(".//Amount").text
   end
 
   test "a purchase just like one QuickBooks confirmed is still repeated" do
