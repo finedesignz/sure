@@ -54,12 +54,13 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
     end
   end
 
-  test "returns raised and lowered text as plain characters, except digits touching a number" do
+  test "returns raised and lowered letters and signs as plain characters, and digits as drawn" do
     {
       "1st April 2026" => [ [ 12, 0, "1" ], [ 7, 5, "st" ], [ 12, 0, " April 2026" ] ],
-      "Period 01-04-2026" => [ [ 14, 0, "Period " ], [ 8, -2, "01-04-2026" ] ],
-      "Period 2026" => [ [ 14, 0, "Period " ], [ 8, 5, "2026" ] ],
+      "Period ₀₁-₀₄-₂₀₂₆" => [ [ 14, 0, "Period " ], [ 8, -2, "01-04-2026" ] ],
       "1,234.56¹²" => [ [ 12, 0, "1,234.56" ], [ 7, 5, "12" ] ],
+      "¹1,234.56" => [ [ 7, 5, "1" ], [ 12, 0, "1,234.56" ] ],
+      "-1,234.56" => [ [ 7, 5, "-" ], [ 12, 0, "1,234.56" ] ],
       "1,234⁵⁰" => [ [ 12, 0, "1,234" ], [ 7, 5, "50" ] ]
     }.each do |expected, runs|
       drawn = runs.map { |size, rise, text| "/F1 #{size} Tf #{rise} Ts (#{text}) Tj" }.join(" ")

@@ -53,6 +53,20 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     assert_equal [ Date.new(2026, 4, 1), Date.new(2026, 4, 30) ], [ result.period_start_on, result.period_end_on ]
   end
 
+  test "reads raised and lowered digits as a period but never as part of an amount" do
+    text = "Statement period ₀₁-₀₄-₂₀₂₆ - ₃₀-₀₄-₂₀₂₆\nOpening balance¹ 234.56\nClosing balance ² 734.56³"
+    result = AccountStatement::TextMetadataParser.parse(text)
+
+    assert_equal [ Date.new(2026, 4, 1), Date.new(2026, 4, 30) ], [ result.period_start_on, result.period_end_on ]
+    assert_equal [ BigDecimal("234.56"), BigDecimal("734.56") ], balances(result).to_h.values_at(:opening_balance, :closing_balance)
+  end
+
+  test "prefers a period printed at full size over one read from raised digits" do
+    result = AccountStatement::TextMetadataParser.parse("Offer ⁰¹-⁰¹-²⁰²⁵ - ³¹-⁰¹-²⁰²⁵\n¹1 April 2026 - 30 April 2026²")
+
+    assert_equal [ Date.new(2026, 4, 1), Date.new(2026, 4, 30) ], [ result.period_start_on, result.period_end_on ]
+  end
+
   test "reads period, balances and IBAN from a summary table" do
     result = AccountStatement::TextMetadataParser.parse(LAYOUT_TEXT)
 

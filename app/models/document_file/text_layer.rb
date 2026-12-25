@@ -2,14 +2,12 @@
 # pages and how to handle a PDF the reader cannot open; errors propagate.
 module DocumentFile::TextLayer
   # The reader returns smaller text just above or below its line as Unicode
-  # superscripts and subscripts: "1ˢᵗ April", or a whole date as "₀₁₋₀₄₋₂₀₂₆".
-  SCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎"
-  PLAIN_DIGITS = "0123456789+\\-=()" * 2
-  SCRIPT_LETTERS = "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"
-  PLAIN_LETTERS = "abcdefghijklmnoprstuvwxyzaehijklmnoprstuvx"
-  # Digits touching a number are a footnote mark or small cents. They stay as
-  # they are, or "1,234.56¹" would read as another amount.
-  SCRIPT_TEXT = /[#{SCRIPT_LETTERS}]+|(?<![\d.,#{SCRIPT_DIGITS}])[#{SCRIPT_DIGITS}]+/
+  # superscripts and subscripts, such as "1ˢᵗ April" or a raised label. Letters
+  # and signs are returned as plain characters. Digits stay as they are: a
+  # footnote mark next to an amount would become part of it.
+  SCRIPT_FORMS = "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ⁺⁻₊₋"
+  PLAIN_FORMS = "abcdefghijklmnoprstuvwxyzaehijklmnoprstuvx+\\-+\\-"
+
   def self.pages(content, max_pages: nil)
     pages = PDF::Reader.new(StringIO.new(content.to_s)).pages
     pages = pages.first(max_pages) if max_pages
@@ -23,8 +21,6 @@ module DocumentFile::TextLayer
     plain(pages.last.text) if pages.size > after
   end
 
-  def self.plain(text)
-    text.gsub(SCRIPT_TEXT) { |script| script.tr(SCRIPT_DIGITS, PLAIN_DIGITS).tr(SCRIPT_LETTERS, PLAIN_LETTERS) }
-  end
+  def self.plain(text) = text.tr(SCRIPT_FORMS, PLAIN_FORMS)
   private_class_method :plain
 end

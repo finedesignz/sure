@@ -62,6 +62,7 @@ class AccountStatement::TextMetadataParser
     %w[december dicembre dezember décembre decembre diciembre dezembro]
   ].each_with_index.flat_map { |names, index| names.map { |name| [ name, index + 1 ] } }.to_h.freeze
 
+  SCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉"
   ORDINAL = /(?:st|nd|rd|th|er)?/i
   MONTH_NAME = /[[:alpha:]]{3,10}/
   DATE_FORMATS = {
@@ -218,16 +219,23 @@ class AccountStatement::TextMetadataParser
 
   private
 
+    # Small text beside a larger label can come with its digits as superscripts
+    # or subscripts ("₀₁-₀₄-₂₀₂₆"). They are read as digits only here, and only
+    # when the text has no other period: in an amount they are footnote marks.
+    def parse_period
+      period_in(@text) || period_in(@text.tr(SCRIPT_DIGITS, "0123456789" * 2))
+    end
+
     # The dates next to the opening and closing balance belong to the
     # statement itself, so they win over the first date range in the text,
     # which can be a promotion ("dal 3 luglio 2024 al 30 giugno 2025").
-    def parse_period
-      label_period || range_period
+    def period_in(text)
+      label_period(text) || range_period(text)
     end
 
-    def label_period
-      opening_on = date_after_label(OPENING_PATTERN)
-      closing_on = date_after_label(CLOSING_PATTERN)
+    def label_period(text)
+      opening_on = date_after_label(text, OPENING_PATTERN)
+      closing_on = date_after_label(text, CLOSING_PATTERN)
       return nil unless opening_on && closing_on
 
       # A balance dated at a month end is the previous period's closing
@@ -236,13 +244,13 @@ class AccountStatement::TextMetadataParser
       valid_period(start_on, closing_on)
     end
 
-    def range_period
-      first_period(PERIOD_PATTERN) { |raw| parse_date(raw) } ||
-        first_period(TWO_DIGIT_YEAR_PERIOD) { |raw| parse_two_digit_year_date(raw) }
+    def range_period(text)
+      first_period(text, PERIOD_PATTERN) { |raw| parse_date(raw) } ||
+        first_period(text, TWO_DIGIT_YEAR_PERIOD) { |raw| parse_two_digit_year_date(raw) }
     end
 
-    def first_period(pattern)
-      @text.to_enum(:scan, pattern).each do
+    def first_period(text, pattern)
+      text.to_enum(:scan, pattern).each do
         match = Regexp.last_match
         period = valid_period(yield(match[:start]), yield(match[:end]))
         return period if period
@@ -256,8 +264,8 @@ class AccountStatement::TextMetadataParser
       [ start_on, end_on ]
     end
 
-    def date_after_label(pattern)
-      @text.each_line do |line|
+    def date_after_label(text, pattern)
+      text.each_line do |line|
         match = line.match(pattern)
         next unless match
 
