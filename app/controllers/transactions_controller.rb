@@ -28,12 +28,13 @@ class TransactionsController < ApplicationController
     @q.delete(:budget_id) unless @budget_filter
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
     filters = @q.except(:budget_id, :books_check)
+    listed_account_ids = @accessible_account_ids
     # q[books_check] keeps the rows the books check counts (BooksReadiness).
     if @q[:books_check]
       filters = filters.merge(active_accounts_only: false, excluded: false)
-      @accessible_account_ids = BooksReadiness.accounts_for(Current.user).pluck(:id)
+      listed_account_ids = BooksReadiness.accounts_for(Current.user).pluck(:id)
     end
-    @search = Transaction::Search.new(Current.family, filters: filters, accessible_account_ids: @accessible_account_ids, budget: @budget_filter)
+    @search = Transaction::Search.new(Current.family, filters: filters, accessible_account_ids: listed_account_ids, budget: @budget_filter)
 
     # transactions_scope already joins entries; Transaction.reverse_chronological
     # would join them a second time and slow the page count.

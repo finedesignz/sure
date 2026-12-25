@@ -58,6 +58,16 @@ class BooksReadinessesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a listed transfer still names an account left out of reports" do
+    accounts(:credit_card).update!(exclude_from_reports: true, name: "Quiet card")
+    create_transfer(from_account: accounts(:depository), to_account: accounts(:credit_card), amount: 75, date: @day)
+
+    get transactions_url(q: { books_check: 1, start_date: @day, end_date: @day })
+
+    assert_response :success
+    assert_select "span.text-secondary", text: /→\s+Quiet card/
+  end
+
   test "reports link to the check for the period shown" do
     get reports_path(period_type: :custom, start_date: "2020-03-01", end_date: "2020-03-31")
 
