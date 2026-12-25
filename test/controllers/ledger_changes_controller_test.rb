@@ -74,6 +74,26 @@ class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "renders every kind of change" do
+    category = categories(:food_and_drink)
+    merchant = merchants(:netflix)
+    entry = create_transaction(account: accounts(:depository), name: "Lunch", amount: 100, date: Date.new(2026, 6, 30))
+
+    patch transaction_url(entry), params: { entry: { date: "2026-07-15", name: "Team lunch", currency: "EUR", excluded: "1" } }
+    patch transaction_url(entry), params: { entry: { entryable_type: "Transaction", entryable_attributes: { id: entry.entryable_id, category_id: category.id, merchant_id: merchant.id, kind: "one_time" } } }
+    Current.set(session: @admin.sessions.create!) { entry.reload.update!(account: accounts(:credit_card)) }
+
+    recorded = LedgerChange.where(entry_id: entry.id).flat_map { _1.field_changes.keys }.uniq
+    assert_empty %w[date name currency excluded category merchant kind account] - recorded
+
+    get change_history_url
+
+    assert_response :success
+    [ "June 30, 2026 → July 15, 2026", "Lunch → Team lunch", "USD → EUR", "no → yes", category.name, merchant.name, "One time", accounts(:credit_card).name ].each do |text|
+      assert_select "p", text: /#{Regexp.escape(text)}/
+    end
+  end
+
   test "a null closing date does not reopen the books" do
     @family.update!(books_closed_on: Date.new(2026, 6, 30))
 
