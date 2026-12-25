@@ -31,7 +31,7 @@ class Family::DataImporter
     end
   end
 
-  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding Valuation Budget BudgetCategory Rule].freeze
+  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction TransactionReimbursement TransactionQuestion Transfer RejectedTransfer Trade Holding Valuation Budget BudgetCategory Rule].freeze
   PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
   VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
@@ -79,6 +79,8 @@ class Family::DataImporter
     "RecurringPriceChange" => "recurring_price_changes",
     "RecurringMatchRejection" => "recurring_match_rejections",
     "Transaction" => "transactions",
+    "TransactionReimbursement" => "transaction_reimbursements",
+    "TransactionQuestion" => "transaction_questions",
     "Transfer" => "transfers",
     "RejectedTransfer" => "rejected_transfers",
     "Trade" => "trades",
@@ -134,6 +136,8 @@ class Family::DataImporter
       import_provider_merchants(records["ProviderMerchant"] || [])
       import_recurring_transactions(records["RecurringTransaction"] || [])
       import_transactions(records["Transaction"] || [])
+      import_transaction_reimbursements(records["TransactionReimbursement"] || [])
+      import_transaction_questions(records["TransactionQuestion"] || [])
       # Bills: rules and occurrences need their series, allocations and the
       # rest also need transactions, so all of it replays here.
       import_recurrence_rules(records["RecurrenceRule"] || [])
@@ -1044,6 +1048,10 @@ class Family::DataImporter
         transaction.extra = transaction.extra.merge(data["extra"]) if data["extra"].is_a?(Hash)
 
         entry ||= Entry.new(entryable: transaction)
+        # An earlier run of the same session may have made the parts already.
+        # Splitting again would count the money twice, and moving only the
+        # parent would leave the parts behind.
+        already_split = entry.persisted? && entry.split_parent?
         entry.assign_attributes(
           account: account,
           date: Date.parse(data["date"].to_s),
@@ -1053,6 +1061,7 @@ class Family::DataImporter
           notes: data["notes"],
           excluded: data["excluded"] || false
         )
+        entry.restore_attributes(%w[amount currency date excluded]) if already_split
         if @import_session
           entry.external_id = session_entry_external_id("Transaction", old_id)
           entry.source = session_entry_source
@@ -1066,7 +1075,9 @@ class Family::DataImporter
         map_source!(:transactions, old_id, transaction)
         split_rows = importable_split_rows(data)
 
-        if split_rows.any?
+        if already_split
+          # The parts stay as the earlier run left them.
+        elsif split_rows.any?
           @created_entry_ids << entry.id if created
           import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
         else
@@ -1080,6 +1091,67 @@ class Family::DataImporter
 
         increment_summary("Transaction", created ? :created : :updated)
       end
+    end
+
+    # A follow-up whose transaction isn't in the file is skipped, as a rejected
+    # transfer is. A re-run updates the rows it made rather than adding more.
+    def import_transaction_reimbursements(records)
+      records.each do |record|
+        data = record["data"]
+        transaction_id = mapped_id(:transactions, data["transaction_id"], record_type: "TransactionReimbursement", required: false)
+        # A retry can point at a part that has since been removed.
+        unless transaction_id && @family.transactions.exists?(id: transaction_id)
+          increment_summary("TransactionReimbursement", :skipped)
+          next
+        end
+
+        reimbursement = TransactionReimbursement.find_or_initialize_by(transaction_id: transaction_id)
+        created = reimbursement.new_record?
+        reimbursement.owed_by = data["owed_by"].to_s.first(TransactionReimbursement::OWED_BY_MAX_LENGTH)
+        paid_on = TransactionReimbursement.parse_date(data["reimbursed_on"])
+        # An unreadable date leaves what is there; only a blank one clears it.
+        reimbursement.reimbursed_on = paid_on if paid_on || data["reimbursed_on"].blank?
+        reimbursement.save!
+        increment_summary("TransactionReimbursement", created ? :created : :updated)
+      end
+    end
+
+    def import_transaction_questions(records)
+      # One row per record, though two questions may read the same.
+      claimed = []
+
+      records.each do |record|
+        data = record["data"]
+        transaction_id = mapped_id(:transactions, data["transaction_id"], record_type: "TransactionQuestion", required: false)
+        text = data["question"].to_s.strip.first(TransactionQuestion::MAX_LENGTH)
+        unless transaction_id && text.present? && @family.transactions.exists?(id: transaction_id)
+          increment_summary("TransactionQuestion", :skipped)
+          next
+        end
+
+        matches = TransactionQuestion.where(transaction_id: transaction_id, question: text).where.not(id: claimed)
+        question = matches.order(:created_at, :id).first || TransactionQuestion.new(transaction_id: transaction_id, question: text)
+        created = question.new_record?
+        question.answer = data["answer"].to_s.first(TransactionQuestion::MAX_LENGTH)
+        question.save!
+        claimed << question.id
+
+        # The source's own state and times: a reopened question keeps its
+        # answer and stays open.
+        times = { created_at: parse_import_time(data["created_at"]), answered_at: parse_import_time(data["answered_at"]) }.compact
+        times[:answered_at] = nil if data.key?("answered_at") && data["answered_at"].blank?
+        question.update_columns(times) if times.any?
+
+        increment_summary("TransactionQuestion", created ? :created : :updated)
+      end
+    end
+
+    # Nil for anything the database could not hold as a timestamp.
+    def parse_import_time(value)
+      time = Time.zone.parse(value.to_s) if value.present?
+      time if time&.year&.between?(1, 9999)
+    rescue ArgumentError
+      nil
     end
 
     def mapped_tag_ids(old_tag_ids, record_type:)
@@ -1142,6 +1214,7 @@ class Family::DataImporter
 
         map_source!(:transactions, row[:old_id], transaction) if row[:old_id].present?
         @created_entry_ids << child_entry.id
+        increment_summary("Transaction", :split_parts)
       end
     end
 

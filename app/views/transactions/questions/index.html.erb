@@ -1,0 +1,78 @@
+<div class="space-y-4 pb-6 lg:pb-12">
+  <header class="flex flex-wrap items-center justify-between gap-2">
+    <h1 class="text-xl text-primary font-medium"><%= t(".title") %></h1>
+    <% if @open.any? %>
+      <%= render DS::Link.new(
+            text: t(".export"),
+            icon: "download",
+            variant: "outline",
+            href: transactions_questions_path(format: :csv),
+            data: { turbo: false }
+          ) %>
+    <% end %>
+  </header>
+
+  <% if @open.empty? %>
+    <div class="bg-container rounded-xl shadow-border-xs">
+      <%= render DS::EmptyState.new(icon: "circle-help", title: t(".empty_title"), description: t(".empty_description")) %>
+    </div>
+  <% end %>
+
+  <% [ [ @open, nil ], [ @answered, t(".answered_title") ] ].each do |questions, heading| %>
+    <% next if questions.empty? %>
+    <section class="space-y-2">
+      <% if heading %>
+        <h2 class="text-sm text-secondary font-medium"><%= heading %></h2>
+      <% end %>
+
+      <% questions.each do |question| %>
+        <% entry = question.entry %>
+        <div class="bg-container rounded-xl shadow-border-xs p-4 space-y-2" id="<%= dom_id(question) %>">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <%= link_to entry.name, transaction_path(entry),
+                    class: "text-sm font-medium text-primary hover:underline break-words",
+                    data: { turbo_frame: "drawer", turbo_prefetch: false } %>
+              <p class="text-xs text-secondary"><%= l(entry.date, format: :long) %> • <%= entry.account.name %></p>
+            </div>
+            <p class="text-sm font-medium text-primary whitespace-nowrap privacy-sensitive"><%= format_money(-entry.amount_money) %></p>
+          </div>
+          <p class="text-sm text-primary whitespace-pre-line break-words"><%= question.question %></p>
+
+          <% if question.open? && @answerable_ids.include?(question.id) %>
+            <%= styled_form_with url: transaction_question_path(entry, question),
+                  method: :patch,
+                  scope: :transaction_question,
+                  namespace: dom_id(question),
+                  class: "space-y-2" do |f| %>
+              <%= hidden_field_tag :from_list, "true" %>
+              <%= f.text_area :answer,
+                    value: question.answer,
+                    label: t(".answer_label"),
+                    placeholder: t(".answer_placeholder"),
+                    rows: 2,
+                    required: true,
+                    maxlength: TransactionQuestion::MAX_LENGTH %>
+              <div class="flex justify-end">
+                <%= render DS::Button.new(text: t(".save_answer"), type: :submit, variant: :outline) %>
+              </div>
+            <% end %>
+          <% elsif !question.open? %>
+            <p class="text-sm text-secondary whitespace-pre-line break-words"><%= question.answer %></p>
+            <% if @answerable_ids.include?(question.id) %>
+              <div class="flex justify-end">
+                <%= render DS::Button.new(
+                      text: t(".reopen"),
+                      variant: :ghost,
+                      size: :sm,
+                      href: transaction_question_path(entry, question, reopen: true, from_list: true),
+                      method: :patch
+                    ) %>
+              </div>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+    </section>
+  <% end %>
+</div>

@@ -1,0 +1,39 @@
+<%# locals: (entry:, can_annotate:) %>
+<%= turbo_frame_tag dom_id(entry, :reimbursement) do %>
+  <% reimbursement = entry.transaction.reimbursement %>
+  <% if reimbursement&.persisted? || entry.transaction.reimbursable_expense? %>
+    <%= styled_form_with url: transaction_reimbursement_path(entry),
+          method: :patch,
+          scope: :reimbursement,
+          class: "p-3 space-y-2",
+          data: { controller: "auto-submit-form" } do |f| %>
+      <div class="flex items-center gap-4 justify-between">
+        <div class="text-sm space-y-1">
+          <%= f.label :reimbursable, t("transactions.reimbursement.title"), class: "text-primary" %>
+          <p class="text-secondary"><%= t("transactions.reimbursement.description") %></p>
+        </div>
+        <%= f.toggle :reimbursable,
+              checked: reimbursement&.persisted?,
+              disabled: !can_annotate,
+              data: { auto_submit_form_target: "auto" } %>
+      </div>
+      <% if reimbursement&.persisted? %>
+        <%= f.text_field :owed_by,
+              value: reimbursement.owed_by,
+              label: t("transactions.reimbursement.owed_by_label"),
+              placeholder: t("transactions.reimbursement.owed_by_placeholder"),
+              maxlength: TransactionReimbursement::OWED_BY_MAX_LENGTH,
+              disabled: !can_annotate,
+              "data-auto-submit-form-target": "auto",
+              "data-autosubmit-trigger-event": "change" %>
+        <%= f.date_field :reimbursed_on,
+              value: reimbursement.reimbursed_on,
+              label: t("transactions.reimbursement.reimbursed_on_label"),
+              disabled: !can_annotate,
+              "data-auto-submit-form-target": "auto" %>
+      <% end %>
+    <% end %>
+  <% elsif entry.split_parent? %>
+    <p class="p-3 text-sm text-secondary"><%= t("transactions.reimbursement.split_parent") %></p>
+  <% end %>
+<% end %>

@@ -610,6 +610,10 @@ Rails.application.routes.draw do
     resource :bulk_deletion, only: :create
     resource :merchant_filter, only: :show
     resource :bulk_update, only: %i[new create]
+    resources :reimbursements, only: :index do
+      post :settle, on: :collection
+    end
+    resources :questions, only: :index
     resource :categorize, only: %i[show create] do
       patch :assign_entry, on: :collection
       get :preview_rule, on: :collection
@@ -621,6 +625,8 @@ Rails.application.routes.draw do
     resource :transfer_match, only: %i[new create destroy]
     resource :pending_duplicate_merges, only: %i[new create]
     resource :category, only: :update, controller: :transaction_categories
+    resource :reimbursement, only: :update, controller: :transaction_reimbursements
+    resources :questions, only: %i[create update destroy], controller: :transaction_questions
     resources :attachments, only: %i[show create destroy], controller: :transaction_attachments
 
     collection do

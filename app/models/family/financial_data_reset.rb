@@ -16,6 +16,8 @@ class Family::FinancialDataReset
     account_providers
     entries
     transactions
+    transaction_reimbursements
+    transaction_questions
     transfers
     rejected_transfers
     valuations
@@ -250,6 +252,8 @@ class Family::FinancialDataReset
           account_providers: AccountProvider.where(account_id: account_ids),
           entries: Entry.where(account_id: account_ids),
           transactions: transaction_scope,
+          transaction_reimbursements: TransactionReimbursement.where(transaction_id: transaction_ids),
+          transaction_questions: TransactionQuestion.where(transaction_id: transaction_ids),
           transfers: Transfer.where(inflow_transaction_id: transaction_ids)
                              .or(Transfer.where(outflow_transaction_id: transaction_ids)),
           rejected_transfers: RejectedTransfer.where(inflow_transaction_id: transaction_ids)

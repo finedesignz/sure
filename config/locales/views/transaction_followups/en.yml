@@ -1,0 +1,66 @@
+---
+en:
+  transaction_reimbursements:
+    update:
+      not_an_expense: Only money going out that isn't a transfer or a split parent can be reimbursed
+  transactions:
+    index:
+      open_questions: Open questions
+      reimbursements: Reimbursements
+    questions:
+      index:
+        answer_label: Answer
+        answer_placeholder: Write the answer
+        answered_title: Recently answered
+        empty_description: Add a question from a transaction and it stays here until someone answers it.
+        empty_title: No open questions
+        export: Export CSV
+        reopen: Reopen
+        save_answer: Save answer
+        title: Open questions
+    questions_section:
+      add: Add question
+      answer_label: Answer
+      answer_placeholder: Answer to close this question
+      answered: Answered
+      delete: Delete
+      new_label: New question
+      new_placeholder: What needs to be found out about this transaction?
+      open: Open
+      reopen: Reopen
+      save_answer: Save answer
+      title: Questions
+    reimbursement:
+      description: Keep it on the reimbursements list until you're paid back.
+      owed_by_label: Paid back by
+      owed_by_placeholder: Person or company
+      reimbursed_on_label: Paid back on
+      split_parent: This transaction is split. Mark the parts that will be reimbursed.
+      title: Reimbursable
+    reimbursements:
+      index:
+        amount: Amount
+        date: Date
+        empty_description: Mark a transaction as reimbursable to track what you're owed.
+        empty_title: Nothing is waiting to be paid back
+        export: Export CSV
+        mark_reimbursed: Mark as reimbursed
+        name: Transaction
+        outstanding:
+          one: "%{count} transaction waiting to be paid back"
+          other: "%{count} transactions waiting to be paid back"
+        owed_by: Paid back by
+        paid_title: Recently paid back
+        reimbursed_on: Paid back on
+        select: Select
+        select_named: Select %{name}
+        title: Reimbursements
+        unpaid_label: Waiting to be paid back
+      settle:
+        invalid_date: Enter the date you were paid back
+        nothing_selected: Select at least one transaction
+        settled:
+          one: Marked %{count} transaction as reimbursed
+          other: Marked %{count} transactions as reimbursed
+    show:
+      followups: Follow-ups

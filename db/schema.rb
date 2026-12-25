@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_210000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -3029,6 +3029,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["status"], name: "index_trading212_items_on_status"
   end
 
+  create_table "transaction_questions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "transaction_id", null: false
+    t.uuid "asked_by_id"
+    t.text "question", null: false
+    t.text "answer"
+    t.datetime "answered_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["asked_by_id"], name: "index_transaction_questions_on_asked_by_id"
+    t.index ["transaction_id"], name: "index_transaction_questions_on_transaction_id"
+    t.index ["transaction_id"], name: "index_transaction_questions_open", where: "(answered_at IS NULL)"
+  end
+
+  create_table "transaction_reimbursements", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "transaction_id", null: false
+    t.string "owed_by"
+    t.date "reimbursed_on"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["transaction_id"], name: "index_transaction_reimbursements_on_transaction_id", unique: true
+  end
+
   create_table "transactions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "category_id"
     t.datetime "created_at", null: false
@@ -3500,6 +3522,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "trades", "securities"
   add_foreign_key "trading212_accounts", "trading212_items"
   add_foreign_key "trading212_items", "families"
+  add_foreign_key "transaction_questions", "transactions", on_delete: :cascade
+  add_foreign_key "transaction_questions", "users", column: "asked_by_id", on_delete: :nullify
+  add_foreign_key "transaction_reimbursements", "transactions", on_delete: :cascade
   add_foreign_key "transactions", "categories", on_delete: :nullify
   add_foreign_key "transactions", "merchants"
   add_foreign_key "transactions", "transfers"

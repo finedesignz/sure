@@ -391,6 +391,21 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[Interest Principal], @entry.reload.child_entries.order(:name).pluck(:name)
   end
 
+  test "destroy and update refuse while a part is marked paid back" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    part.transaction.create_reimbursement!(reimbursed_on: Date.current)
+
+    delete transaction_split_url(@entry)
+
+    assert_equal I18n.t("splits.edit.part_paid_back"), flash[:alert]
+    assert @entry.reload.split_parent?
+
+    patch transaction_split_url(@entry), params: { split: { splits: [ { name: "All", amount: "-100" } ] } }
+
+    assert_equal I18n.t("splits.edit.part_paid_back"), flash[:alert]
+    assert_equal %w[Interest Principal], @entry.reload.child_entries.order(:name).pluck(:name)
+  end
+
   private
     def sql_queries(&block)
       queries = []

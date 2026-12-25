@@ -540,6 +540,45 @@ class SureImportTest < ActiveSupport::TestCase
     assert_equal "pending", @import.reload.status
   end
 
+  test "split parts are expected by the readback verification" do
+    attach_ndjson(split_ndjson)
+
+    @import.publish
+
+    assert_equal "matched", @import.reload.readback_verification["status"], @import.readback_verification["mismatches"].inspect
+  end
+
+  test "importing a split again in the same session does not split it twice" do
+    session = @family.import_sessions.create!
+
+    2.times do
+      import = @family.imports.create!(type: "SureImport")
+      import.ndjson_file.attach(io: StringIO.new(split_ndjson), filename: "all.ndjson", content_type: "application/x-ndjson")
+      import.import!(import_session: session)
+    end
+
+    parent_entry = @family.entries.find_by!(name: "Split parent")
+    assert parent_entry.excluded?
+    assert_equal [ 40, 60 ], parent_entry.child_entries.pluck(:amount).map(&:to_i).sort
+  end
+
+  test "a changed split line in the same session leaves the split consistent" do
+    session = @family.import_sessions.create!
+    changed = split_ndjson.gsub('"100.00"', '"200.00"').gsub("2024-01-15", "2024-03-01").sub('"excluded":true', '"excluded":false')
+
+    [ split_ndjson, changed ].each do |ndjson|
+      import = @family.imports.create!(type: "SureImport")
+      import.ndjson_file.attach(io: StringIO.new(ndjson), filename: "all.ndjson", content_type: "application/x-ndjson")
+      import.import!(import_session: session)
+    end
+
+    parent_entry = @family.entries.find_by!(name: "Split parent")
+    assert parent_entry.excluded?
+    assert_equal 100, parent_entry.amount
+    assert_equal Date.new(2024, 1, 15), parent_entry.date
+    assert_equal 2, parent_entry.child_entries.count
+  end
+
   test "publishes later enqueues job" do
     attach_ndjson(build_ndjson([
       { type: "Account", data: {
@@ -1168,6 +1207,20 @@ class SureImportTest < ActiveSupport::TestCase
         content_type: "application/x-ndjson"
       )
       @import.sync_ndjson_rows_count!
+    end
+
+    def split_ndjson
+      build_ndjson([
+        { type: "Account", data: { id: "split-account", name: "Split Account", balance: "500.00", currency: "USD", accountable_type: "Depository" } },
+        { type: "Valuation", data: { id: "split-opening", account_id: "split-account", date: "2024-01-01", amount: "500.00", currency: "USD", kind: "opening_anchor" } },
+        { type: "Transaction", data: {
+          id: "split-parent", account_id: "split-account", date: "2024-01-15", amount: "100.00", name: "Split parent", currency: "USD", excluded: true,
+          split_lines: [
+            { id: "split-child-1", amount: "40.00", name: "Split child one" },
+            { id: "split-child-2", amount: "60.00", name: "Split child two" }
+          ]
+        } }
+      ])
     end
 
     def provider_merchant_ndjson(**merchant_attrs)
