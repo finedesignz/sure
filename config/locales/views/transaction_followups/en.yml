@@ -26,7 +26,6 @@ en:
       delete: Delete
       new_label: New question
       new_placeholder: What needs to be found out about this transaction?
-      noun: question
       open: Open
       reopen: Reopen
       save_answer: Save answer

@@ -48,7 +48,7 @@
                   class: "text-destructive",
                   href: transaction_question_path(entry, question),
                   method: :delete,
-                  confirm: CustomConfirm.for_noun_deletion(t("transactions.questions_section.noun"))
+                  confirm: CustomConfirm.for_noun_deletion("question")
                 ) %>
           </div>
         <% elsif question.answer.present? %>

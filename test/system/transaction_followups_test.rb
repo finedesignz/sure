@@ -1,6 +1,6 @@
 require "application_system_test_case"
 
-class TransactionFollowupsTest < ApplicationSystemTestCase
+class TransactionFollowupsSystemTest < ApplicationSystemTestCase
   include EntriesTestHelper
 
   setup do
