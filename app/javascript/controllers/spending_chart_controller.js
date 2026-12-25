@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 import * as d3 from "d3";
 import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import SettledResize from "utils/settled_resize";
+import widestLabel from "utils/widest_label";
 
 // Cumulative spending chart for the dashboard "spending" widget: the selected
 // month's running total (green, ending today while the month is in progress)
@@ -20,8 +21,11 @@ const COMPARISON_COLORS = [
   "var(--color-pink-500)",
 ];
 
-// The axis column on the right is part of the margin.
+// The axis column on the right is part of the margin: `right` is its usual
+// width, and it grows for amounts that need more.
 const MARGIN = { top: 8, right: 48, bottom: 20, left: 4 };
+// Between the plot and an amount beside it.
+const AXIS_PADDING = 8;
 
 export default class extends Controller {
   static values = {
@@ -33,12 +37,17 @@ export default class extends Controller {
   _settledResize = null;
 
   connect() {
+    // Shared with SettledResize, so it follows the axis column of each draw.
+    this._margins = { left: MARGIN.left, right: MARGIN.right };
     this._install();
+    // The amounts are measured to size their column, so measure again whenever
+    // a font arrives and replaces the fallback they were measured in.
+    document.fonts?.addEventListener("loadingdone", this._reinstall);
     document.addEventListener("turbo:load", this._reinstall);
     // The axis column on the right keeps its width while a resize stretches
     // the drawing.
     this._settledResize = new SettledResize(this.element, this._reinstall, {
-      margins: { left: MARGIN.left, right: MARGIN.right },
+      margins: this._margins,
       // The day axis spans the whole month on wide screens and the days so
       // far on narrow ones: a resize across that width redraws at once.
       layoutChanges: () => this._wideAxis !== this._isWide(),
@@ -49,6 +58,7 @@ export default class extends Controller {
   disconnect() {
     this._teardown();
     document.removeEventListener("turbo:load", this._reinstall);
+    document.fonts?.removeEventListener("loadingdone", this._reinstall);
     this._settledResize?.stop();
   }
 
@@ -86,14 +96,16 @@ export default class extends Controller {
     const width = this.element.clientWidth;
     const height = this.element.clientHeight - this._legendHeight();
 
-    // Room on the right for the axis labels ($0, $1.5K, …), like the
-    // reference design; the curves run to the axis, not the card edge.
     const margin = MARGIN;
-    const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
 
     // The legend must be in the DOM to be measured
-    if (width < 50 || height < 50 || innerWidth <= 0 || innerHeight <= 0) {
+    if (
+      width < 50 ||
+      height < 50 ||
+      width <= margin.left + margin.right ||
+      innerHeight <= 0
+    ) {
       this._teardown();
       return;
     }
@@ -105,16 +117,27 @@ export default class extends Controller {
       .attr("height", height)
       .attr("viewBox", [0, 0, width, height]);
 
-    const group = svg
-      .append("g")
-      .attr("transform", `translate(${margin.left},${margin.top})`);
-
-    const x = d3.scaleLinear().domain([1, days]).range([0, innerWidth]);
     const y = d3
       .scaleLinear()
       .domain([0, maxValue * 1.05])
       .nice()
       .range([innerHeight, 0]);
+
+    // Room on the right for the axis labels ($0, $1.5K, …), like the
+    // reference design; the curves run to the axis, not the card edge.
+    const widest = widestLabel(
+      svg,
+      y.ticks(4).map((tick) => this._formatCompact(tick)),
+      { "font-size": "12px", "font-weight": "500" },
+    );
+    this._margins.right = Math.max(MARGIN.right, widest + AXIS_PADDING);
+    const innerWidth = Math.max(width - margin.left - this._margins.right, 0);
+
+    const group = svg
+      .append("g")
+      .attr("transform", `translate(${margin.left},${margin.top})`);
+
+    const x = d3.scaleLinear().domain([1, days]).range([0, innerWidth]);
 
     this._drawGridlines(group, y, innerWidth, innerHeight);
     this._drawXAxis(group, x, days, innerHeight, axisLabels, currentDays);
@@ -224,7 +247,7 @@ export default class extends Controller {
           .axisRight(y)
           .tickValues(ticks)
           .tickSize(0)
-          .tickPadding(8)
+          .tickPadding(AXIS_PADDING)
           .tickFormat((d) => this._formatCompact(d)),
       )
       // The app's font, not the axis's generic sans-serif.
