@@ -30,6 +30,7 @@ back what is likely to change, because a sent transaction can't be taken back:
 | Category | It has one, unless "Send transactions without a category" is on |
 | Currency | Never sent: it is not in the company's home currency |
 | Split | Never sent: QuickBooks already holds this money under a different split |
+| Sent before | Never sent: it matches the date, amount and account of a sent transaction whose entry is gone, as when an account is deleted and imported again. One is held for each |
 | Transfer changed | Never sent: its other leg was sent as part of a different transfer |
 | Account problem | QuickBooks can use the account it posts to. Checked again on every run |
 

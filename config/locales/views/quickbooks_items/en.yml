@@ -94,6 +94,9 @@ en:
       foreign_currency:
         one: 1 is in another currency and won't be sent
         other: "%{count} are in another currency and won't be sent"
+      sent_before:
+        one: 1 looks like a transaction already sent whose original was deleted here, so it is held back
+        other: "%{count} look like transactions already sent whose originals were deleted here, so they are held back"
       settling:
         one: 1 was added in the last day and is still settling
         other: "%{count} were added in the last day and are still settling"

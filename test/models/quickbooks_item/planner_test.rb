@@ -185,6 +185,33 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
     assert_empty plan.documents
   end
 
+  test "an account deleted and imported again is not sent again" do
+    entry = create_settled_transaction(account: accounts(:connected), amount: 30)
+    @item.chart.for_account(accounts(:connected)).update!(enabled: true)
+    @item.outbox.claim(plan.documents.sole)
+    entry.destroy!
+    Entry.where(account: accounts(:connected)).delete_all
+    accounts(:connected).destroy!
+
+    again = create_settled_transaction(amount: 30, name: "Under another name")
+    assert_equal({ sent_before: 1 }, plan.waiting)
+    assert_empty plan.documents
+
+    another = create_settled_transaction(amount: 30)
+    assert_equal [ another.id ], plan.ready_entry_ids(limit: 5)
+    assert_equal 1, @item.planner(only: [ another.id ]).documents.size
+    assert_empty @item.planner(only: [ again.id ]).documents
+  end
+
+  test "a deleted transaction holds back no other account's" do
+    entry = create_settled_transaction(amount: 30)
+    @item.outbox.claim(plan.documents.sole)
+    entry.destroy!
+    create_settled_transaction(account: @card, amount: 30)
+
+    assert_equal 1, plan.documents.size
+  end
+
   test "still sends the parts left when only one part was sent" do
     entry = create_settled_transaction(amount: 100)
     split(entry, 60, 40)

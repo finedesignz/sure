@@ -66,20 +66,24 @@ class QuickbooksItem::Planner
 
     def candidates
       @candidates ||= begin
-        entries = Entry
-          .where(account_id: enabled_account_ids, entryable_type: "Transaction", excluded: false)
-          .where(date: item.start_date..Date.current)
-          .where.not(id: item.posting_entries.select(:entry_id))
-          .excluding_pending
-          .excluding_split_parents
+        entries = unclaimed_entries
           .includes(:account)
           .preload(entryable: [ :merchant, { category: :parent },
                                 { transfer_as_inflow: { outflow_transaction: { entry: :account } },
                                   transfer_as_outflow: { inflow_transaction: { entry: :account } } } ])
-          .order(:date, :created_at, :id)
         entries = entries.where(id: only) if only
         entries.reject { |entry| amount_of(entry).zero? }
       end
+    end
+
+    def unclaimed_entries
+      Entry
+        .where(account_id: enabled_account_ids, entryable_type: "Transaction", excluded: false)
+        .where(date: item.start_date..Date.current)
+        .where.not(id: item.posting_entries.select(:entry_id))
+        .excluding_pending
+        .excluding_split_parents
+        .order(:date, :created_at, :id)
     end
 
     # A Draft when ready, a reason when waiting, nil when the other leg of the
@@ -87,6 +91,7 @@ class QuickbooksItem::Planner
     def classify(entry)
       return :foreign_currency if entry.currency != item.currency
       return :split_changed if split_changed?(entry)
+      return :sent_before if sent_before_ids.include?(entry.id)
       return :settling if settling?(entry)
 
       transaction = entry.entryable
@@ -109,6 +114,7 @@ class QuickbooksItem::Planner
       return classify_second_leg(entry, claims[other.id]) if other && claims.key?(other.id)
       return draft(entry, QuickbooksMapping::TRANSFER_CLEARING) unless sent_together?(entry, other)
       return :split_changed if split_changed?(other)
+      return :sent_before if sent_before_ids.include?(other.id)
       return :settling if settling?(other) || other.entryable.pending? || other.date > Date.current
 
       draft(entry, QuickbooksMapping.key_for(other.account), record: other.account, other_entry: other) if outflow
@@ -158,6 +164,36 @@ class QuickbooksItem::Planner
       return false if claimed.blank?
 
       (claimed - (current_parts[root] || [ root ])).any?
+    end
+
+    # Entries that look like one already sent whose own entry is gone: an account
+    # that was deleted and imported again comes back with new ids. Each sent entry
+    # holds back one, so a second real one like it still goes.
+    def sent_before_ids
+      @sent_before_ids ||= begin
+        gone = claims_without_entry
+        candidates = gone.empty? ? [] : unclaimed_entries.where(date: gone.map(&:date).uniq).pluck(:id, :date, :amount, :account_id)
+
+        candidates.filter_map do |id, date, amount, account_id|
+          match = gone.index { |claim| claim.date == date && claim.amount == amount && account_id.in?([ claim.account_id, *any_account_for(claim) ]) }
+          next unless match
+
+          gone.delete_at(match)
+          id
+        end.to_set
+      end
+    end
+
+    def claims_without_entry
+      item.posting_entries.joins(:quickbooks_posting).where.not(quickbooks_postings: { status: "rejected" })
+        .where("NOT EXISTS (SELECT 1 FROM entries WHERE entries.id = quickbooks_posting_entries.entry_id)")
+        .order(:date, :id).to_a
+    end
+
+    # The account may be new as well, but only if the one it was sent for is gone.
+    def any_account_for(claim)
+      @known_account_ids ||= item.family.accounts.pluck(:id).to_set
+      @known_account_ids.include?(claim.account_id) ? [] : enabled_account_ids
     end
 
     def claimed_by_root
