@@ -162,6 +162,20 @@ class ChartSidebarResizeTest < ApplicationSystemTestCase
     end
   end
 
+  # D3 axes ask for the machine's generic sans-serif, which made the labels, and
+  # how many of them fit, differ from one machine to the next.
+  test "chart axis labels use the app's font" do
+    assert_selector "#main [data-controller~='bar-chart'] svg .tick text"
+    assert_selector "#main [data-controller~='spending-chart'] svg .tick text"
+
+    fonts = page.evaluate_script(<<~JS)
+      Array.from(document.querySelectorAll("#main svg .tick text")).map((t) => getComputedStyle(t).fontFamily)
+    JS
+    app_font = page.evaluate_script("getComputedStyle(document.body).fontFamily")
+
+    assert_equal [ app_font ], fonts.uniq
+  end
+
   # The bar chart's month labels step down (full, short, every other) as it
   # narrows. A stretched drawing would keep the starting labels across such a
   # step, overlapping or needlessly cut back until the end: it redraws then.
@@ -173,14 +187,15 @@ class ChartSidebarResizeTest < ApplicationSystemTestCase
     page.execute_script(%(document.querySelector("#{bar}").scrollIntoView({ block: "center" })))
     wait_until_settled
 
-    # Twelve months, so the step from full labels ("Jan 2026") to short ones
-    # ("Jan") falls inside the range the sidebar toggle moves this chart
-    # through. Set as the chart's data attribute; a size change draws it.
+    # Twelve months labelled so that the step from full labels ("Jan '26") to
+    # short ones ("Jan") falls well inside the range the sidebar toggle moves
+    # this chart through, about 470px to 790px in the app's font. Set as the
+    # chart's data attribute; a size change draws it.
     page.execute_script(<<~JS)
       const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
       window.__months = months;
       const element = document.querySelector("#{bar}");
-      element.setAttribute("data-bar-chart-data-value", JSON.stringify(months.map((m, i) => ({ label: `${m} 2026`, short_label: m, income: 1000 + i * 50, expense: 800 + i * 40, highlighted: i === 11 }))));
+      element.setAttribute("data-bar-chart-data-value", JSON.stringify(months.map((m, i) => ({ label: `${m} '26`, short_label: m, income: 1000 + i * 50, expense: 800 + i * 40, highlighted: i === 11 }))));
       element.style.width = `${element.clientWidth - 1}px`;
       // Held long enough to settle (and draw) before going back.
       setTimeout(() => { element.style.width = ""; }, 400);
