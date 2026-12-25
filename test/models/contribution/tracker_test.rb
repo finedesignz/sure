@@ -74,6 +74,15 @@ class Contribution::TrackerTest < ActiveSupport::TestCase
     assert_equal 0, summary_for("ira").employee
   end
 
+  test "employer money uses the IRA limit but not the SIMPLE deferral limit" do
+    [ @ira, investment("simple_ira") ].each do |account|
+      contribute(account, 300).entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employer")
+    end
+
+    assert_equal 7500 - 300, summary_for("ira").remaining
+    assert_equal 17_000, summary_for("simple").remaining
+  end
+
   test "a rollover from a tax-advantaged crypto account is not a contribution" do
     wallet = @family.accounts.create!(name: "Crypto IRA", balance: 0, currency: "USD", owner: @user,
                                       accountable: Crypto.new(tax_treatment: "tax_deferred"))

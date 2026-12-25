@@ -11,13 +11,17 @@ class Contribution::Tracker
   # 401(k), 403(b), TSP and SIMPLE deferrals share one per-person limit.
   SHARED_DEFERRAL_GROUPS = %w[workplace simple].freeze
 
-  # Employer money uses up the person's own HSA and 457(b) limits. In other
-  # plans it only counts toward the combined ceiling.
-  EMPLOYER_COUNTS_GROUPS = %w[hsa 457b].freeze
+  # Employer money uses up the person's own HSA, 457(b) and IRA limits, but not
+  # a 401(k)-style or SIMPLE deferral limit.
+  EMPLOYER_COUNTS_GROUPS = %w[hsa 457b ira].freeze
 
   Summary = Data.define(:owner, :group, :limit, :employee, :employer, :total_limit, :rows, :shared_limit, :deferred_elsewhere) do
     def used
-      EMPLOYER_COUNTS_GROUPS.include?(group) ? employee + employer : employee
+      employer_counts? ? employee + employer : employee
+    end
+
+    def employer_counts?
+      EMPLOYER_COUNTS_GROUPS.include?(group)
     end
 
     def remaining

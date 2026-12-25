@@ -45,6 +45,8 @@
         <% end %>
         <% if summary.total_limit %>
           <%= t(".combined", combined: Money.new(summary.combined, "USD").format, limit: Money.new(summary.total_limit, "USD").format) %>
+        <% elsif summary.employer.positive? && !summary.employer_counts? %>
+          <%= t(".employer_outside", amount: Money.new(summary.employer, "USD").format) %>
         <% end %>
       </p>
 
