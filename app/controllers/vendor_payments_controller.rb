@@ -1,4 +1,7 @@
 class VendorPaymentsController < ApplicationController
+  # Plain digits only: an exponent such as 1e1000000 would take minutes to format.
+  THRESHOLD_FORMAT = /\A\d{1,10}(\.\d{1,2})?\z/
+
   before_action :set_report
 
   def index
@@ -21,7 +24,7 @@ class VendorPaymentsController < ApplicationController
 
     respond_to do |format|
       format.html do
-        @pagy, @payments = pagy(scope, limit: safe_per_page(50))
+        @pagy, @payments = pagy(scope, limit: safe_per_page(50), page: requested_page)
         @breadcrumbs = breadcrumbs_to(
           [ t("vendor_payments.index.title"), vendor_payments_path(year: @report.year) ],
           [ @vendor_name, nil ]
@@ -36,7 +39,9 @@ class VendorPaymentsController < ApplicationController
   private
     def set_report
       @report = VendorPayments.new(Current.family, user: Current.user, year: requested_year)
-      @threshold = requested_threshold || @report.default_threshold
+      # Links and the form repeat this, never the raw parameter.
+      @threshold_param = requested_threshold_param
+      @threshold = @threshold_param ? BigDecimal(@threshold_param) : @report.default_threshold
     end
 
     # Early in the year the forms being prepared are last year's.
@@ -47,9 +52,13 @@ class VendorPaymentsController < ApplicationController
       Date.current.month <= 3 ? Date.current.year - 1 : Date.current.year
     end
 
-    def requested_threshold
-      value = BigDecimal(params[:threshold].to_s, exception: false)
-      value if value && value.finite? && value.positive?
+    def requested_threshold_param
+      value = params[:threshold]
+      value if value.is_a?(String) && value.valid_encoding? && value.match?(THRESHOLD_FORMAT)
+    end
+
+    def requested_page
+      params[:page].to_s.to_i.clamp(1, 1_000_000)
     end
 
     def export

@@ -45,4 +45,5 @@ en:
       card_no: "No"
       amount: Amount
       money_back: "%{amount} back"
+      no_rate: No exchange rate
       empty_title: "No payments in %{year}"

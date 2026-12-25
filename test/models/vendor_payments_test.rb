@@ -76,6 +76,31 @@ class VendorPaymentsTest < ActiveSupport::TestCase
     assert_equal 300, vendor_named("Other Supplier").total
   end
 
+  test "the parts of a split payment to one merchant are one payment" do
+    pay(@acme, 900).split!([ { name: "Labor", amount: 600 }, { name: "Parts", amount: 300 } ])
+
+    assert_equal 1, vendor_named("Acme Design").payments_count
+    assert_equal 900, vendor_named("Acme Design").total
+  end
+
+  test "each converted payment is rounded before it is totalled and compared" do
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.new(@year, 1, 1), rate: 1.5)
+    pay @acme, 1_333.33, currency: "EUR"
+
+    vendor = vendor_named("Acme Design")
+
+    assert_equal BigDecimal("2000.00"), vendor.total
+    assert vendor.meets?(BigDecimal("2000"))
+    assert_equal vendor.total, report.payments(vendor.id).sum { |entry| entry["converted_amount"] }
+  end
+
+  test "money in with no merchant and no rate is not a missing amount" do
+    pay nil, 80
+    pay nil, -9_000, currency: "CHF"
+
+    assert_equal 0, report.unassigned.unconverted_count
+  end
+
   test "merchants of the same name are one payee" do
     bank_merchant = ProviderMerchant.create!(name: "ACME DESIGN ", source: "plaid", provider_merchant_id: "acme-1")
     pay @acme, 100

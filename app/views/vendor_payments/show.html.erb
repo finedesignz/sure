@@ -17,7 +17,7 @@
       text: t(".back"),
       variant: "outline",
       icon: "chevron-left",
-      href: vendor_payments_path(year: @report.year, threshold: params[:threshold].presence)
+      href: vendor_payments_path(year: @report.year, threshold: @threshold_param)
     ) %>
   </div>
 
@@ -33,7 +33,9 @@
         <% else %>
           <%= format_money(entry.amount_money) %>
         <% end %>
-        <% if entry.currency != @report.currency && entry["converted_amount"] %>
+        <% if entry["converted_amount"].nil? %>
+          <span class="block text-xs text-warning"><%= t(".no_rate") %></span>
+        <% elsif entry.currency != @report.currency %>
           <span class="block text-xs text-secondary"><%= format_money(Money.new(entry["converted_amount"].abs, @report.currency)) %></span>
         <% end %>
       <% end %>

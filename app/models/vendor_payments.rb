@@ -114,10 +114,12 @@ class VendorPayments
     end
 
     # Each amount at its own day's rate, NULL when there is none, so a sum
-    # leaves it out rather than counting it at parity.
+    # leaves it out rather than counting it at parity. Rounded one by one, so
+    # a total is the sum of the rows its drill-down shows and is compared with
+    # the threshold as it reads.
     def converted_sql
       rate = ExchangeRate.rate_sql(from: "entries.currency", to: Entry.connection.quote(currency), on: "entries.date")
-      "(entries.amount * #{rate})"
+      "ROUND(entries.amount * #{rate}, #{Money::Currency.new(currency).default_precision.to_i})"
     end
 
     def grouped_vendors
@@ -129,14 +131,16 @@ class VendorPayments
           VENDOR_KEY_SQL,
           "MIN(merchants.id::text)",
           "MIN(merchants.name)",
-          "COUNT(*) FILTER (WHERE #{paid})",
+          # The parts of a split payment count as the one payment they were.
+          "COUNT(DISTINCT COALESCE(entries.parent_entry_id, entries.id)) FILTER (WHERE #{paid})",
           "COALESCE(SUM(#{converted_sql}) FILTER (WHERE #{paid} AND #{card}), 0)",
           "COALESCE(SUM(#{converted_sql}) FILTER (WHERE #{paid} AND NOT #{card}), 0)",
           "COALESCE(-SUM(#{converted_sql}) FILTER (WHERE entries.amount < 0), 0)",
-          "COUNT(*) FILTER (WHERE entries.amount <> 0 AND #{converted_sql} IS NULL)"
+          "COUNT(*) FILTER (WHERE #{paid} AND #{converted_sql} IS NULL)",
+          "COUNT(*) FILTER (WHERE entries.amount < 0 AND #{converted_sql} IS NULL)"
         ].map { |sql| Arel.sql(sql) })
 
-        rows.filter_map do |key, id, name, count, card_total, other_total, refunds_total, unconverted|
+        rows.filter_map do |key, id, name, count, card_total, other_total, refunds_total, unrated_paid, unrated_back|
           # A merchant that only paid money in was not a vendor.
           next if count.zero?
 
@@ -148,7 +152,7 @@ class VendorPayments
             other_total: other_total.to_d,
             # Money in with no merchant is mostly income, not money back.
             refunds_total: key.nil? ? 0.to_d : refunds_total.to_d,
-            unconverted_count: unconverted
+            unconverted_count: unrated_paid + (key.nil? ? 0 : unrated_back)
           )
         end
       end

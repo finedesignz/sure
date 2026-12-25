@@ -33,7 +33,7 @@ class VendorPayments::CsvExport
 
   def payments(entries)
     header = [ "Date", "Description", "Vendor", "Account", "Category", "Paid by card",
-               "Amount", "Currency", "Amount in #{report.currency}" ]
+               "Amount", "Currency", "Amount in #{report.currency}", "Missing rate" ]
 
     rows = entries.map do |entry|
       [
@@ -45,7 +45,8 @@ class VendorPayments::CsvExport
         entry.account.accountable_type == "CreditCard" ? "yes" : "no",
         number(entry.amount, entry.currency),
         entry.currency,
-        (number(entry["converted_amount"]) if entry["converted_amount"])
+        (number(entry["converted_amount"]) if entry["converted_amount"]),
+        (entry["converted_amount"] ? "no" : "yes")
       ]
     end
 
@@ -56,7 +57,10 @@ class VendorPayments::CsvExport
     attr_reader :report
 
     def number(amount, currency = report.currency)
-      amount.to_d.round(Money::Currency.new(currency).default_precision).to_s("F")
+      precision = Money::Currency.new(currency).default_precision
+      rounded = amount.to_d.round(precision)
+      # Rounding to no places gives an Integer, which has no decimal form to ask for.
+      precision.zero? ? rounded.to_s : rounded.to_s("F")
     end
 
     def generate(header, rows)

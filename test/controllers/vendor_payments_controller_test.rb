@@ -95,6 +95,54 @@ class VendorPaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "hostile parameters do not break either page or export" do
+    bad = [
+      { threshold: { a: "1" } }, { threshold: [ "1" ] }, { threshold: "1\u00001" }, { threshold: "1e1000000" },
+      { page: "-1" }, { page: "0" }, { page: "9" * 30 }, { per_page: [ "1" ] }, { per_page: { a: "1" } }
+    ]
+
+    bad.each do |params|
+      get vendor_payments_path(year: @year, **params)
+      assert_response :success, params.inspect
+
+      get vendor_payment_path(@acme.id, year: @year, **params)
+      assert_response :success, params.inspect
+    end
+
+    get vendor_payments_path(format: :csv, year: @year, threshold: "1e1000000")
+    assert_equal VendorPayments.threshold_for(@year), CSV.parse(response.body, headers: true).first["Threshold"].to_i
+  end
+
+  test "a threshold of zero is used as typed" do
+    get vendor_payments_path(format: :csv, year: @year, threshold: "0")
+
+    assert_equal "0.0", CSV.parse(response.body, headers: true).first["Threshold"]
+  end
+
+  test "exports in a currency without decimal places" do
+    @family.update!(currency: "JPY")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "JPY", date: Date.new(@year, 1, 1), rate: 150)
+
+    get vendor_payments_path(format: :csv, year: @year)
+    assert_response :success
+    assert_equal "375000", CSV.parse(response.body, headers: true).first["Total paid"]
+
+    @entry.update!(currency: "JPY", amount: 900)
+    get vendor_payment_path(@acme.id, format: :csv, year: @year)
+    assert_response :success
+    assert_equal "900", CSV.parse(response.body, headers: true).first["Amount"]
+  end
+
+  test "a payment with no exchange rate says so in the drill-down and its export" do
+    @entry.update!(currency: "CHF")
+
+    get vendor_payment_path(@acme.id, year: @year)
+    assert_select "span", text: I18n.t("vendor_payments.show.no_rate")
+
+    get vendor_payment_path(@acme.id, format: :csv, year: @year)
+    assert_equal "yes", CSV.parse(response.body, headers: true).first["Missing rate"]
+  end
+
   test "Reports links to the report" do
     get reports_path
 

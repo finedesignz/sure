@@ -5,7 +5,7 @@
       text: t(".export"),
       variant: "outline",
       icon: "download",
-      href: vendor_payments_path(format: :csv, year: @report.year, threshold: params[:threshold].presence),
+      href: vendor_payments_path(format: :csv, year: @report.year, threshold: @threshold_param),
       data: { turbo: false }
     ) %>
   </header>
@@ -17,9 +17,9 @@
     <div class="w-48">
       <%= form.number_field :threshold,
             label: t(".threshold", currency: @report.currency),
-            value: params[:threshold].presence && @threshold,
+            value: @threshold_param,
             min: 0,
-            step: "any" %>
+            step: "0.01" %>
     </div>
     <div><%= form.submit t(".apply") %></div>
   <% end %>
@@ -28,7 +28,7 @@
     <p class="text-sm font-medium text-primary"><%= t(".threshold_in_use", amount: format_money(Money.new(@threshold, @report.currency))) %></p>
   <% end %>
   <p class="text-sm text-secondary"><%= t(".explanation") %></p>
-  <% if @report.year >= 2027 && params[:threshold].blank? && @threshold %>
+  <% if @report.year >= 2027 && !@threshold_param && @threshold %>
     <p class="text-sm text-secondary"><%= t(".threshold_may_change") %></p>
   <% end %>
 
@@ -41,7 +41,7 @@
       <%= render DS::Link.new(
         text: t(".review_unassigned"),
         variant: "outline",
-        href: vendor_payment_path(VendorPayments::NO_VENDOR_ID, year: @report.year)
+        href: vendor_payment_path(VendorPayments::NO_VENDOR_ID, year: @report.year, threshold: @threshold_param)
       ) %>
     </div>
   <% end %>
@@ -54,7 +54,7 @@
     <%= render DS::Table.new(rows: @report.vendors, label: t(".title")) do |table| %>
       <% table.with_column(t(".vendor"), row_header: true) do |vendor| %>
         <%= link_to vendor.name,
-              vendor_payment_path(vendor.id, year: @report.year, threshold: params[:threshold].presence),
+              vendor_payment_path(vendor.id, year: @report.year, threshold: @threshold_param),
               class: "font-medium text-primary hover:underline" %>
         <% if vendor.meets?(@threshold) %>
           <div class="mt-1"><%= render DS::Pill.new(label: t(".meets_threshold"), tone: :warning, marker: false) %></div>
