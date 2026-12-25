@@ -131,7 +131,12 @@ export default class extends Controller {
       { "font-size": "12px", "font-weight": "500" },
     );
     this._margins.right = Math.max(MARGIN.right, widest + AXIS_PADDING);
-    const innerWidth = Math.max(width - margin.left - this._margins.right, 0);
+    const innerWidth = width - margin.left - this._margins.right;
+    // No room left for a plot beside the amounts.
+    if (innerWidth <= 0) {
+      this._teardown();
+      return;
+    }
 
     const group = svg
       .append("g")

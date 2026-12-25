@@ -188,8 +188,8 @@ export default class SettledResize {
   // where a drawing at this width would put it (a Sankey spaces its columns
   // evenly between the margins). Measured once per drawing.
   #keptWidthShare({ x, width }) {
-    const left = Math.min(this.margins.left || 0, this.drawnSize.width / 4);
-    const right = Math.min(this.margins.right || 0, this.drawnSize.width / 4);
+    const left = Math.min(this.margins.left || 0, this.drawnSize.width / 2);
+    const right = Math.min(this.margins.right || 0, this.drawnSize.width / 2);
     const room = this.drawnSize.width - left - right - width;
     return room > 0 ? Math.min(Math.max((x - left) / room, 0), 1) : 0.5;
   }
@@ -234,8 +234,8 @@ export default class SettledResize {
 
   #horizontalMap(size) {
     const drawn = this.drawnSize;
-    const left = Math.min(this.margins.left || 0, drawn.width / 4);
-    const right = Math.min(this.margins.right || 0, drawn.width / 4);
+    const left = Math.min(this.margins.left || 0, drawn.width / 2);
+    const right = Math.min(this.margins.right || 0, drawn.width / 2);
     const inner = drawn.width - left - right;
     const sx = inner > 0 ? Math.max(size.width - left - right, 1) / inner : size.width / drawn.width;
     return { sx, offset: inner > 0 ? left * (1 - sx) : 0 };

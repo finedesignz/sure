@@ -99,6 +99,11 @@ export default class extends Controller {
     );
     margin.left = Math.max(margin.left, widest + 8);
     const innerWidth = width - margin.left - margin.right;
+    // No room left for a plot beside the amounts.
+    if (innerWidth <= 0) {
+      this._teardown();
+      return;
+    }
 
     const group = svg
       .append("g")

@@ -32,6 +32,57 @@ class ChartAmountAxisTest < ApplicationSystemTestCase
       { granularity: "month", series: [ { name: "Food", color: "red", values: values } ] }
   end
 
+  # A long currency's column is more than a quarter of a small chart, and still
+  # keeps its width while a resize stretches the drawing.
+  test "the spending chart's amount column keeps its width while a resize stretches the drawing" do
+    visit root_path
+    chart = "#main [data-controller~='spending-chart']"
+    assert_selector "#{chart} svg"
+
+    widths = page.evaluate_async_script(<<~JS, chart)
+      const [selector, done] = arguments;
+      const element = document.querySelector(selector);
+      const column = () => {
+        const svg = element.querySelector("svg");
+        const line = svg.querySelector("line[stroke-dasharray]");
+        return Math.round(svg.getBoundingClientRect().right - line.getBoundingClientRect().right);
+      };
+      element.style.width = "260px";
+      element.setAttribute("data-spending-chart-currency-value", "CHF");
+      element.setAttribute("data-spending-chart-data-value", JSON.stringify({ days: 30, current: [{ day: 1, value: 1000000, date_formatted: "1" }, { day: 30, value: 150000000, date_formatted: "30" }], comparisons: [] }));
+      document.dispatchEvent(new Event("turbo:load"));
+      // Let the new size be seen as the drawn one before changing it.
+      setTimeout(() => {
+        const drawn = column();
+        element.style.width = "390px";
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const svg = element.querySelector("svg");
+          done({ drawn, stretched: column(), isStretched: svg.hasAttribute("preserveAspectRatio") });
+        }));
+      }, 300);
+    JS
+
+    assert widths["isStretched"], "the chart redrew before it could be measured: #{widths.inspect}"
+    assert_operator widths["drawn"], :>, 65, "expected a column wider than a quarter of the chart: #{widths.inspect}"
+    assert_in_delta widths["drawn"], widths["stretched"], 1
+  end
+
+  test "a chart too narrow for its amounts draws nothing rather than a broken plot" do
+    visit root_path
+    chart = "#main [data-controller~='spending-chart']"
+    assert_selector "#{chart} svg"
+
+    page.execute_script(<<~JS, chart)
+      const element = document.querySelector(arguments[0]);
+      element.style.width = "60px";
+      element.setAttribute("data-spending-chart-currency-value", "CHF");
+      element.setAttribute("data-spending-chart-data-value", JSON.stringify({ days: 30, current: [{ day: 30, value: 150000000, date_formatted: "30" }], comparisons: [] }));
+      document.dispatchEvent(new Event("turbo:load"));
+    JS
+
+    assert_no_selector "#{chart} svg"
+  end
+
   private
     def assert_amounts_inside(chart, controller, data)
       assert_selector "#{chart} svg"
