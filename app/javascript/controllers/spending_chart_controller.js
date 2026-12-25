@@ -132,8 +132,10 @@ export default class extends Controller {
     );
     this._margins.right = Math.max(MARGIN.right, widest + AXIS_PADDING);
     const innerWidth = width - margin.left - this._margins.right;
-    // No room left for a plot beside the amounts.
-    if (innerWidth <= 0) {
+    // A plot narrower than its amounts isn't worth drawing. This also keeps the
+    // column within the half of the chart a resize can hold it at
+    // (utils/settled_resize).
+    if (innerWidth < this._margins.right) {
       this._teardown();
       return;
     }
