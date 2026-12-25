@@ -1,0 +1,71 @@
+require "test_helper"
+
+class ContributionsControllerTest < ActionDispatch::IntegrationTest
+  include EntriesTestHelper
+
+  setup do
+    sign_in @admin = users(:family_admin)
+    @member = users(:family_member)
+    @account = @admin.family.accounts.create!(name: "My IRA", balance: 0, currency: "USD", owner: @admin, accountable: Investment.new(subtype: "ira"))
+    @entry = create_transaction(account: @account, amount: -900, date: Date.new(2026, 2, 1), name: "IRA deposit")
+  end
+
+  test "shows the room left and lets the deposit be counted for last year" do
+    get contributions_url(year: 2026)
+
+    assert_response :success
+    assert_select "li", text: /IRA deposit/
+
+    patch contribution_entry_url(@entry, year: 2025), params: { contribution: { counted: "1", tax_year: "2025", source: "employee" } }
+
+    assert_redirected_to contributions_url(year: 2025)
+    assert_equal({ "counted" => true, "tax_year" => 2025, "source" => "employee" }, @entry.entryable.reload.contribution)
+
+    get contributions_url(year: 2025)
+
+    assert_select "p", text: /\$6,100\.00 left/
+  end
+
+  test "refuses a tax year the entry cannot count for" do
+    patch contribution_entry_url(@entry), params: { contribution: { counted: "1", tax_year: "2024", source: "employee" } }
+
+    assert_equal I18n.t("contributions.update.invalid"), flash[:alert]
+    assert_empty @entry.entryable.reload.contribution
+  end
+
+  test "a member without access cannot change an entry" do
+    sign_in @member
+
+    patch contribution_entry_url(@entry), params: { contribution: { counted: "0", tax_year: "2026", source: "employee" } }
+
+    assert_response :not_found
+    assert_empty @entry.entryable.reload.contribution
+  end
+
+  test "a read-only share cannot change an entry" do
+    @account.share_with!(@member, permission: "read_only")
+    sign_in @member
+
+    patch contribution_entry_url(@entry), params: { contribution: { counted: "0", tax_year: "2026", source: "employee" } }
+
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert_empty @entry.entryable.reload.contribution
+  end
+
+  test "saves a birth year, and only for oneself unless admin" do
+    patch contribution_profile_url(@admin), params: { profile: { birth_year: "1970", hsa_coverage: "family" } }
+
+    assert_equal({ birth_year: 1970, hsa_coverage: "family" }, @admin.reload.contribution_profile)
+
+    sign_in @member
+    patch contribution_profile_url(@admin), params: { profile: { birth_year: "1980", hsa_coverage: "self_only" } }
+
+    assert_equal 1970, @admin.reload.contribution_profile[:birth_year]
+  end
+
+  test "cannot reach a person in another family" do
+    patch contribution_profile_url(users(:empty)), params: { profile: { birth_year: "1970", hsa_coverage: "family" } }
+
+    assert_response :not_found
+  end
+end

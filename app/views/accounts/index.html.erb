@@ -9,6 +9,14 @@
       icon: "calendar-clock"
     ) %>
   <% end %>
+  <% if @has_contribution_accounts %>
+    <%= render DS::Link.new(
+      text: t(".contribution_limits"),
+      href: contributions_path,
+      variant: "secondary",
+      icon: "piggy-bank"
+    ) %>
+  <% end %>
   <%= render DS::Link.new(
     text: t(".new_account"),
     href: new_account_path(return_to: accounts_path),

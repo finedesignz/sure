@@ -1,0 +1,44 @@
+# US tax-advantaged contribution limits by tax year, for tracking only (not tax
+# advice). Add a year by copying a block and citing the IRS publications.
+groups:
+  workplace:
+    subtypes: [401k, roth_401k, 403b, tsp]
+  "457b":
+    subtypes: ["457b"]
+  simple:
+    subtypes: [simple_ira]
+  ira:
+    subtypes: [ira, roth_ira]
+    prior_year_window: true
+  hsa:
+    subtypes: [hsa]
+    prior_year_window: true
+
+years:
+  2025:
+    sources:
+      - https://www.irs.gov/pub/irs-drop/n-25-67.pdf
+      - https://www.irs.gov/publications/p969
+    workplace: { limit: 23500, catch_up: 7500, catch_up_60_63: 11250, total: 70000 }
+    "457b": { limit: 23500, catch_up: 7500, catch_up_60_63: 11250 }
+    simple: { limit: 16500, catch_up: 3500, catch_up_60_63: 5250 }
+    ira: { limit: 7000, catch_up: 1000 }
+    hsa: { self_only: 4300, family: 8550, catch_up: 1000 }
+  2026:
+    sources:
+      - https://www.irs.gov/pub/irs-drop/n-25-67.pdf
+      - https://www.irs.gov/irb/2025-21_IRB
+    workplace: { limit: 24500, catch_up: 8000, catch_up_60_63: 11250, total: 72000 }
+    "457b": { limit: 24500, catch_up: 8000, catch_up_60_63: 11250 }
+    simple: { limit: 17000, catch_up: 4000, catch_up_60_63: 5250 }
+    ira: { limit: 7500, catch_up: 1100 }
+    hsa: { self_only: 4400, family: 8750, catch_up: 1000 }
+  2027:
+    sources:
+      - https://www.irs.gov/pub/irs-drop/n-26-66.pdf
+      - https://www.irs.gov/pub/irs-drop/rp-26-24.pdf
+    workplace: { limit: 25500, catch_up: 8500, catch_up_60_63: 11750, total: 75000 }
+    "457b": { limit: 25500, catch_up: 8500, catch_up_60_63: 11750 }
+    simple: { limit: 17500, catch_up: 4000, catch_up_60_63: 5250 }
+    ira: { limit: 7500, catch_up: 1100 }
+    hsa: { self_only: 4500, family: 9000, catch_up: 1000 }

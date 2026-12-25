@@ -1,0 +1,84 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="space-y-4 flex flex-col">
+  <p class="text-sm text-secondary"><%= t(".description") %></p>
+
+  <%= render DS::SegmentedControl.new(aria_label: t(".year_label")) do |control| %>
+    <% Contribution::Limits.years.each do |year| %>
+      <% control.with_segment(year.to_s, href: contributions_path(year: year), active: year == @year) %>
+    <% end %>
+  <% end %>
+
+  <% if @summaries.empty? %>
+    <%= render DS::EmptyState.new(icon: "piggy-bank", title: t(".empty_title"), description: t(".empty_description")) %>
+  <% end %>
+
+  <% @editable_owners.each do |owner| %>
+    <% profile = owner.contribution_profile %>
+    <div class="bg-container rounded-xl shadow-border-xs p-4">
+      <%= styled_form_with scope: :profile, url: contribution_profile_path(owner, year: @year), method: :patch, class: "flex flex-col md:flex-row md:items-end gap-2" do |f| %>
+        <p class="text-sm font-medium text-primary md:mr-auto"><%= owner.display_name %></p>
+        <%= f.number_field :birth_year, label: t(".birth_year"), value: profile[:birth_year], min: 1900, max: Date.current.year, id: dom_id(owner, :birth_year) %>
+        <%= f.select :hsa_coverage, Contribution::Limits::HSA_COVERAGES.map { [ t(".coverages.#{_1}"), _1 ] }, { label: t(".hsa_coverage"), selected: profile[:hsa_coverage] || "self_only" }, { id: dom_id(owner, :hsa_coverage) } %>
+        <%= render DS::Button.new(text: t(".save"), type: "submit", variant: "outline") %>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% @summaries.each do |summary| %>
+    <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-sm font-medium text-primary">
+          <%= t(".heading", group: t(".groups.#{summary.group}"), owner: summary.owner&.display_name || Current.family.name) %>
+        </h2>
+        <% if summary.remaining.negative? %>
+          <%= render DS::Pill.new(label: t(".over", amount: Money.new(-summary.remaining, "USD").format), tone: :warning) %>
+        <% else %>
+          <p class="text-sm text-secondary privacy-sensitive"><%= t(".room", amount: Money.new(summary.remaining, "USD").format) %></p>
+        <% end %>
+      </div>
+
+      <p class="text-xs text-secondary privacy-sensitive">
+        <%= t(".used", used: Money.new(summary.used, "USD").format, limit: Money.new(summary.limit, "USD").format) %>
+        <% if summary.total_limit %>
+          <%= t(".combined", combined: Money.new(summary.combined, "USD").format, limit: Money.new(summary.total_limit, "USD").format) %>
+        <% end %>
+      </p>
+
+      <% if summary.rows.any? %>
+        <ul class="divide-y divide-subdued">
+          <% summary.rows.each do |row| %>
+            <li id="<%= dom_id(row.entry) %>" class="py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-sm text-primary truncate privacy-sensitive"><%= row.entry.name %></p>
+                <p class="text-xs text-secondary">
+                  <%= l(row.entry.date, format: :long) %> · <%= row.entry.account.name %> ·
+                  <span class="privacy-sensitive"><%= Money.new(-row.entry.amount, "USD").format %></span> ·
+                  <%= row.counted ? t(".counted_for", year: row.tax_year) : t(".not_counted") %>
+                </p>
+              </div>
+
+              <% if @annotatable_account_ids.include?(row.entry.account_id) %>
+                <%= styled_form_with scope: :contribution, url: contribution_entry_path(row.entry, year: @year), method: :patch, class: "flex flex-wrap items-end gap-2 shrink-0" do |f| %>
+                  <%= f.select :counted, [ [ t(".count"), "1" ], [ t(".skip"), "0" ] ], { label: t(".counted_label"), selected: row.counted ? "1" : "0" }, { id: dom_id(row.entry, :counted) } %>
+                  <%= f.select :tax_year, row.tax_years, { label: t(".tax_year"), selected: row.tax_year }, { id: dom_id(row.entry, :tax_year) } %>
+                  <%= f.select :source, Transaction::ContributionDesignation::SOURCES.map { [ t(".sources.#{_1}"), _1 ] }, { label: t(".source"), selected: row.source }, { id: dom_id(row.entry, :source) } %>
+                  <%= render DS::Button.new(text: t(".save"), type: "submit", variant: "outline", size: :sm) %>
+                <% end %>
+              <% end %>
+            </li>
+          <% end %>
+        </ul>
+      <% else %>
+        <p class="text-sm text-secondary"><%= t(".no_entries") %></p>
+      <% end %>
+    </section>
+  <% end %>
+
+  <p class="text-xs text-secondary">
+    <%= t(".sources_note") %>
+    <% Contribution::Limits.sources(@year).each_with_index do |url, index| %>
+      <%= link_to t(".source_link", number: index + 1), url, class: "underline", target: "_blank", rel: "noopener noreferrer" %>
+    <% end %>
+  </p>
+</div>

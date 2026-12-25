@@ -1,0 +1,45 @@
+---
+en:
+  contributions:
+    show:
+      title: Contribution limits
+      description: What has gone into your US tax-advantaged accounts against each year's limit. Money counts when it is labeled a contribution or transferred in from an ordinary account; change any entry below. This is for tracking, not tax advice.
+      year_label: Tax year
+      empty_title: No accounts to track
+      empty_description: Add a 401(k), 403(b), 457(b), TSP, SIMPLE IRA, IRA or HSA account in US dollars to see room left against the limits.
+      birth_year: Birth year
+      hsa_coverage: HSA coverage
+      coverages:
+        self_only: Self only
+        family: Family
+      save: Save
+      heading: "%{group} · %{owner}"
+      groups:
+        workplace: 401(k), 403(b) and TSP
+        '457b': 457(b)
+        simple: SIMPLE IRA
+        ira: IRA and Roth IRA
+        hsa: Health savings account
+      over: "Over by %{amount}"
+      room: "%{amount} left"
+      used: "%{used} of %{limit} used."
+      combined: "With employer money: %{combined} of %{limit}."
+      counted_for: "Counts for %{year}"
+      not_counted: Not counted
+      counted_label: Contribution
+      count: Count it
+      skip: Do not count
+      tax_year: Tax year
+      source: Paid by
+      sources:
+        employee: You
+        employer: Employer
+      no_entries: No money has come into these accounts for this year.
+      sources_note: "Limits from the IRS:"
+      source_link: "source %{number}"
+    update:
+      updated: Contribution saved.
+      invalid: That tax year or source is not allowed for this entry.
+    profile:
+      updated: Profile saved.
+      invalid: Enter a birth year between 1900 and this year, or leave it empty.

@@ -20,6 +20,7 @@ class AccountsController < ApplicationController
   def index
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
     @has_certificates_of_deposit = Current.user.accessible_accounts.visible.certificates_of_deposit.exists?
+    @has_contribution_accounts = Contribution::Tracker.new(user: Current.user, year: Date.current.year).accounts?
     @manual_accounts = family.accounts
           .listable_manual
           .where(id: @accessible_account_ids)
