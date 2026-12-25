@@ -23,4 +23,3 @@ const bucket = every > 0 ? Math.floor(calls / every) : 0;
 if (bucket > 0 && once(`n${bucket}`)) notes.push(`${calls} tool calls this session.`);
 if (mb >= mbLimit && once('size')) notes.push(`transcript is ${mb.toFixed(1)} MB.`);
 if (notes.length) warn('PostToolUse', `context checkpoint: ${notes.join(' ')} If context is past ~40%, write the resume point to .planning/STATE.md, then /compact with a focus hint or continue in a fresh session; use subagents for exploration.`);
-process.exit(0);

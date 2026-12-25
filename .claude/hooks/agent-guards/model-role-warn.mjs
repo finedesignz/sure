@@ -17,6 +17,5 @@ if (model.includes('opus') && reviewish && !escalation && !planish)
   issues.push('Opus on a QC/verification/review/research spawn; rule 8a says Sonnet for those (Opus = orchestrator, planning, 7c-LOOP seat).');
 if (model.includes('haiku') && !/\b(write|writing|draft|copy|content|blog|post|email|caption)\b/i.test(text))
   issues.push('Haiku outside content writing; rule 8a allows Haiku for content writing only.');
-log('model-role.jsonl', { ts: new Date().toISOString(), session: inp.session_id, model: model || null, issues: issues.length });
+log('model-role.jsonl', { ts: new Date().toISOString(), session: inp.session_id, model: ['opus', 'sonnet', 'haiku', 'fable'].find(f => model.includes(f)) || (model ? 'other' : null), issues: issues.length });
 if (issues.length) warn('PreToolUse', `model-role guard: ${issues.join(' ')}`);
-process.exit(0);

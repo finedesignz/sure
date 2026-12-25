@@ -18,4 +18,3 @@ if (absence && !ledger)
   notes.push('the message claims something does not exist, is not supported or cannot be done, with no search ledger. Rule 1e: list the queries and scopes (GitHub-wide, registries, web, vendor docs, MCP Factory; live list/describe for a tool) or say "not found in <scopes>".');
 log('stop-nudge.jsonl', { ts: new Date().toISOString(), session: inp.session_id, done_no_evidence: notes.length > 0 && claimsDone && !evidence, absence_no_ledger: absence && !ledger });
 if (notes.length) warn('Stop', `stop check: ${notes.join(' Also: ')}`);
-process.exit(0);
