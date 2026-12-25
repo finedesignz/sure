@@ -74,12 +74,12 @@ class Contribution::TrackerTest < ActiveSupport::TestCase
     assert_equal 0, summary_for("ira").employee
   end
 
-  test "employer money uses the IRA limit but not the SIMPLE deferral limit" do
+  test "employer money uses neither the IRA limit nor the SIMPLE deferral limit" do
     [ @ira, investment("simple_ira") ].each do |account|
       contribute(account, 300).entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employer")
     end
 
-    assert_equal 7500 - 300, summary_for("ira").remaining
+    assert_equal 7500, summary_for("ira").remaining
     assert_equal 17_000, summary_for("simple").remaining
   end
 

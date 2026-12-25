@@ -50,6 +50,10 @@
         <% end %>
       </p>
 
+      <% if summary.group == "hsa" %>
+        <p class="text-xs text-secondary"><%= t(".hsa_family_note") %></p>
+      <% end %>
+
       <% if summary.rows.any? %>
         <ul class="divide-y divide-subdued">
           <% summary.rows.each do |row| %>

@@ -17,7 +17,7 @@ groups:
 years:
   2025:
     sources:
-      - https://www.irs.gov/pub/irs-drop/n-25-67.pdf
+      - https://www.irs.gov/pub/irs-drop/n-24-80.pdf
       - https://www.irs.gov/publications/p969
     workplace: { limit: 23500, catch_up: 7500, catch_up_60_63: 11250, total: 70000 }
     "457b": { limit: 23500, catch_up: 7500, catch_up_60_63: 11250 }

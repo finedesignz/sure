@@ -25,6 +25,7 @@ en:
       used: "%{used} of %{limit} used."
       combined: "With employer money, across all plans: %{combined}. Each employer's plan has its own combined ceiling of %{limit}."
       employer_outside: "Employer money, which does not use this limit: %{amount}."
+      hsa_family_note: "Spouses with family coverage share one family limit. This page does not combine them."
       shared: "401(k), 403(b), TSP and SIMPLE share a %{limit} limit, and %{used} went into the other plans."
       counted_for: "Counts for %{year}"
       not_counted: Not counted
