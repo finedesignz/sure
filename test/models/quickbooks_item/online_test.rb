@@ -76,6 +76,7 @@ class QuickbooksItem::OnlineTest < ActiveSupport::TestCase
     stub_company
     assert_raises(QuickbooksItem::Online::CompanyMismatch) { authorize(@item, realm: "99") }
 
+    let_manage_quickbooks(users(:family_member))
     @item.update!(user: users(:family_member))
     assert_raises(QuickbooksItem::Online::CompanyMismatch) { authorize(new_connection, realm: "4620816365") }
   end

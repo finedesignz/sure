@@ -9,7 +9,8 @@ on preview features.
 
 - Bank and credit card accounts the member chose, that they can open and that
   reports include, in the company's home currency. Accounts start switched off,
-  and nothing is sent until the member switches on sending.
+  and nothing is sent until the member switches on sending. It stops when they are no
+  longer an admin or turn preview features off.
 - Posted, non-excluded transactions from the connection's start date on. It
   defaults to the day of connecting, so a company with existing books gets
   nothing twice.
