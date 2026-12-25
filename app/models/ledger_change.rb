@@ -41,7 +41,9 @@ class LedgerChange < ApplicationRecord
     end
 
     # For writes that skip model callbacks (import!, update_all). The block
-    # returns an entry's field changes, or nil to leave the entry out.
+    # returns an entry's field changes, or nil to leave the entry out. Only the
+    # entry's current date is compared with the closing date, so a bulk write
+    # that changes dates has to use capture with previous_date instead.
     def capture_entries(entry_ids, action:)
       entry_ids.each_slice(BATCH_SIZE) do |ids|
         entries = Entry.where(id: ids).includes(:account).to_a

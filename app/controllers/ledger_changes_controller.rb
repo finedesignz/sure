@@ -25,10 +25,13 @@ class LedgerChangesController < ApplicationController
     submitted = params.expect(family: [ :books_closed_on ])[:books_closed_on]
     Current.family.books_closed_on = submitted
 
-    if (submitted != "" && Current.family.books_closed_on.nil?) || !Current.family.save
+    if submitted != "" && Current.family.books_closed_on.nil?
       redirect_to change_history_path, alert: t(".invalid_date")
-    else
+    elsif Current.family.save
       redirect_to change_history_path, notice: t(".updated")
+    else
+      errors = Current.family.errors
+      redirect_to change_history_path, alert: errors.include?(:books_closed_on) ? t(".invalid_date") : errors.full_messages.to_sentence
     end
   end
 end

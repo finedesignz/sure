@@ -74,6 +74,16 @@ class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "reports another validation failure as itself, not as a bad date" do
+    @family.update_columns(locale: "xx")
+
+    patch change_history_url, params: { family: { books_closed_on: "2026-06-30" } }
+
+    assert_not_equal I18n.t("ledger_changes.update.invalid_date"), flash[:alert]
+    assert flash[:alert].present?
+    assert_nil @family.reload.books_closed_on
+  end
+
   test "renders every kind of change" do
     category = categories(:food_and_drink)
     merchant = merchants(:netflix)
