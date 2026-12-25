@@ -663,7 +663,8 @@ module QifParser
   private_class_method :decimal_comma?
 
   def self.normalize_amount(amount_str)
-    amount_str.tr("\u2212", "-").gsub(/\p{Space}/, "").delete_prefix("+")
+    # A mark with no digits after it ("100.") says nothing about the convention.
+    amount_str.tr("\u2212", "-").gsub(/\p{Space}/, "").delete_prefix("+").sub(/(?<=\d)[.,]\z/, "")
   end
   private_class_method :normalize_amount
 
