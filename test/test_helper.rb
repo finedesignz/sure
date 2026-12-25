@@ -5,6 +5,7 @@ if ENV["COVERAGE"] == "true"
   end
 end
 
+require_relative "support/host_env"
 require_relative "../config/environment"
 
 ENV["RAILS_ENV"] ||= "test"
