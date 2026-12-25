@@ -43,7 +43,7 @@ class LedgerChange < ApplicationRecord
     # returns an entry's field changes, or nil to leave the entry out.
     def capture_entries(entry_ids, action:)
       entry_ids.each_slice(BATCH_SIZE) do |ids|
-        rows = Entry.where(id: ids).includes(account: :family).filter_map do |entry|
+        rows = Entry.where(id: ids).includes(:account).filter_map do |entry|
           next unless (attributes = attributes_for(entry, action:))
 
           field_changes = block_given? ? yield(entry) : {}
@@ -69,8 +69,10 @@ class LedgerChange < ApplicationRecord
 
     private
       def attributes_for(entry, action:, previous_date: nil)
-        family = entry.account.family
-        closed_on = family.books_closed_on
+        # Read at write time: a sync can hold a family loaded before the books
+        # were closed.
+        family_id = entry.account.family_id
+        closed_on = Family.where(id: family_id).pick(:books_closed_on)
         closed = closed_on.present? && [ previous_date, entry.date ].compact.min <= closed_on
         user = Current.user || Current.ledger_actor
         return unless user || closed
@@ -78,7 +80,7 @@ class LedgerChange < ApplicationRecord
         impersonator = (Current.true_user if Current.true_user != Current.user) || Current.ledger_impersonator
 
         {
-          family_id: family.id,
+          family_id: family_id,
           account_id: entry.account_id,
           entry_id: entry.id,
           user_id: user&.id,

@@ -286,7 +286,7 @@ class Entry < ApplicationRecord
       else
         transaction do
           ids = stale_entries.order(:id).lock("FOR UPDATE OF entries").pluck(:id)
-          Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
+          count = Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
           LedgerChange.capture_entries(ids, action: "edited") { { "excluded" => [ false, true ] } }
         end
       end

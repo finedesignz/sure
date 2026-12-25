@@ -57,11 +57,20 @@ class LedgerChangeTest < ActiveSupport::TestCase
     closed_on = 1.month.ago.to_date
     @family.update!(books_closed_on: closed_on)
 
-    closed = create_transaction(account: @account.reload, date: closed_on)
+    closed = create_transaction(account: @account, date: closed_on)
     open = create_transaction(account: @account, date: closed_on + 1)
 
     assert_equal closed_on, LedgerChange.where(entry_id: closed.id).sole.closed_through
     assert_empty LedgerChange.where(entry_id: open.id)
+  end
+
+  test "sees books closed after the account's family was loaded" do
+    @account.family
+    Family.where(id: @family.id).update_all(books_closed_on: Date.current)
+
+    entry = create_transaction(account: @account)
+
+    assert_equal Date.current, LedgerChange.where(entry_id: entry.id).sole.closed_through
   end
 
   test "marks an entry moved out of a closed period" do
@@ -87,7 +96,7 @@ class LedgerChangeTest < ActiveSupport::TestCase
 
   test "marks stale pending entries excluded in a closed period" do
     @family.update!(books_closed_on: Date.current)
-    entry = create_transaction(account: @account.reload, date: 30.days.ago.to_date)
+    entry = create_transaction(account: @account, date: 30.days.ago.to_date)
     entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
 
     Entry.auto_exclude_stale_pending(account: @account)

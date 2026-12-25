@@ -29,7 +29,7 @@ en:
       changed_by: "%{name}, %{time}"
       closed_through: Books closed through %{date}
       closing_date: Closing date
-      description: Closing does not block edits. Changes dated on or before the closing date are marked, including those made by bank syncs.
+      description: Closing does not block edits. After you close, any change dated on or before the closing date is marked, including changes made by bank syncs.
       empty: No changes recorded yet.
       entry_line: "%{date} · %{account}"
       filter_label: Filter changes
