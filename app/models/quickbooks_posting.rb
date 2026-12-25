@@ -20,9 +20,10 @@ class QuickbooksPosting < ApplicationRecord
   scope :unanswered, -> { sending.where.not(request_body: nil) }
   scope :unsent, -> { sending.where(request_body: nil) }
   scope :due, ->(now = Time.current) { unanswered.where("next_attempt_at IS NULL OR next_attempt_at <= ?", now) }
-  # Postings only a person can move on: refused, or repeated to no avail.
+  # Postings only a person can move on: refused, repeated to no avail, or parked.
   scope :needs_attention, -> {
     rejected.or(sending.where(attempts: QuickbooksItem::Outbox::MAX_ATTEMPTS..))
+      .or(sending.where(error_code: QuickbooksItem::Outbox::PARKED))
   }
   scope :recent, -> { order(created_at: :desc, id: :desc) }
 

@@ -136,7 +136,10 @@ class QuickbooksItem < ApplicationRecord
   def company_posting_entries
     return posting_entries if company_key.nil?
 
-    QuickbooksPostingEntry.where(quickbooks_item_id: QuickbooksItem.where(edition: edition, company_key: company_key).select(:id))
+    # What QuickBooks refused elsewhere, it doesn't hold.
+    elsewhere = QuickbooksPosting.where.not(status: "rejected")
+      .where(quickbooks_item_id: QuickbooksItem.where(edition: edition, company_key: company_key).select(:id))
+    posting_entries.or(QuickbooksPostingEntry.where(quickbooks_posting_id: elsewhere.select(:id)))
   end
 
   # Gives accounts QuickBooks couldn't use another try once their time has come,
@@ -167,10 +170,17 @@ class QuickbooksItem < ApplicationRecord
   end
 
   # Postings and logs the member may see: none that covers an account they can't
-  # open, whether access was taken back or the connection was someone else's.
+  # open. Of accounts that are gone, only what was sent for this member.
   def visible_postings
-    hidden = posting_entries.where.not(account_id: selectable_accounts.select(:id))
-    postings.where.not(id: hidden.select(:quickbooks_posting_id))
+    closed = Account.where.not(id: sender ? family.accounts.accessible_by(sender).select(:id) : [])
+    postings.where.not(id: posting_entries.where(account_id: closed.select(:id)).select(:quickbooks_posting_id))
+      .where(<<~SQL.squish, user_id: user_id)
+        quickbooks_postings.user_id = :user_id OR NOT EXISTS (
+          SELECT 1 FROM quickbooks_posting_entries claim
+          WHERE claim.quickbooks_posting_id = quickbooks_postings.id
+            AND NOT EXISTS (SELECT 1 FROM accounts WHERE accounts.id = claim.account_id)
+        )
+      SQL
   end
 
   def visible_logs

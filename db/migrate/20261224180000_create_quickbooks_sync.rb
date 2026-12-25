@@ -37,6 +37,8 @@ class CreateQuickbooksSync < ActiveRecord::Migration[8.1]
 
     create_table :quickbooks_postings, id: :uuid do |t|
       t.references :quickbooks_item, type: :uuid, null: false, foreign_key: { on_delete: :cascade }, index: false
+      # The member it was sent for. No foreign key: it only decides who may see it.
+      t.uuid :user_id
       t.string :kind, null: false
       t.string :status, null: false, default: "sending"
       t.date :date, null: false
@@ -77,7 +79,8 @@ class CreateQuickbooksSync < ActiveRecord::Migration[8.1]
       # Set when the entry came back under a new id: see Outbox#relink_returned_entries!
       t.uuid :relinked_from
       t.datetime :relinked_at
-      t.boolean :relinkable, null: false, default: true
+      # The entry the member said is a different transaction.
+      t.uuid :refused_root_id
       t.datetime :created_at, null: false
 
       t.index [ :quickbooks_item_id, :entry_id ], unique: true, name: "index_quickbooks_posting_entries_on_item_and_entry"

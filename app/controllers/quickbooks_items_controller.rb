@@ -61,7 +61,7 @@ class QuickbooksItemsController < ApplicationController
       @mappings = @quickbooks_item.visible_mappings.ordered
       @problems = @quickbooks_item.visible_postings.needs_attention.recent.limit(50)
       @changed_postings = @quickbooks_item.visible_postings.changed_since_sent.recent.limit(50)
-      @relinked_postings = @quickbooks_item.visible_postings.relinked.recent.limit(50)
+      @relinked_postings = @quickbooks_item.visible_postings.relinked.recent.limit(200)
       @logs = @quickbooks_item.visible_logs.recent.includes(:posting).limit(50)
     end
 

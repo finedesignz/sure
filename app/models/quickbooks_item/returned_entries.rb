@@ -36,7 +36,7 @@ class QuickbooksItem::ReturnedEntries
     # Claims by transaction, for those with no entry left.
     def gone_transactions
       item.posting_entries.includes(:quickbooks_posting).joins(:quickbooks_posting)
-        .where(relinkable: true).where.not(quickbooks_postings: { status: "rejected" })
+        .where(refused_root_id: nil).where.not(quickbooks_postings: { status: "rejected" })
         .where(<<~SQL.squish)
           NOT EXISTS (
             SELECT 1 FROM entries
@@ -49,6 +49,7 @@ class QuickbooksItem::ReturnedEntries
     def unsent_roots(dates)
       ids = item.planner.unclaimed_entries.where(date: dates).pluck(Arel.sql("COALESCE(entries.parent_entry_id, entries.id)")).uniq
       Entry.where(id: ids).where.not(id: item.company_posting_entries.select(:root_entry_id))
+        .where.not(id: item.posting_entries.where.not(refused_root_id: nil).select(:refused_root_id))
         .includes(:account).order(:date, :created_at, :id)
     end
 

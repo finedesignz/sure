@@ -101,6 +101,22 @@ class QuickbooksItem::ReturnedEntriesTest < ActiveSupport::TestCase
     assert_empty send_all
   end
 
+  test "one click is enough, whatever else looks alike" do
+    entry = create_settled_transaction(amount: 100)
+    split_settled(entry, 60, 40)
+    twin = create_settled_transaction(amount: 100)
+    send_all
+    entry.reload.destroy!
+    twin.destroy!
+    create_settled_transaction(amount: 100)
+    assert_empty send_all
+
+    @item.outbox.unlink!(@item.postings.relinked.first)
+
+    assert_equal 1, send_all.size
+    assert_empty @item.postings.relinked
+  end
+
   test "stays quick with thousands of returned transactions" do
     posting = @item.postings.create!(kind: "expense", date: Date.current, amount: 1, currency: "USD", request_id: "x", request_body: "x", status: "sent")
     rows = Array.new(3000) do |index|

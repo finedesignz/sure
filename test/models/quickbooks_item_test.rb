@@ -86,6 +86,30 @@ class QuickbooksItemTest < ActiveSupport::TestCase
     assert_equal 1, @item.postings.count
   end
 
+  test "still shows what it sent for its member once the account is gone" do
+    posting = @item.outbox.next_postings(limit: 1).sole
+    posting.posting_entries.sole.update!(account_id: SecureRandom.uuid)
+
+    assert_equal [ posting ], @item.visible_postings
+
+    @item.adopt!(users(:family_member))
+    assert_empty QuickbooksItem.find(@item.id).visible_postings
+  end
+
+  test "what another connection was refused can still be sent" do
+    posting = @item.outbox.next_postings(limit: 1).sole
+    other = create_quickbooks_item(company_key: "elsewhere", accounts: [ accounts(:depository) ], start_date: 1.month.ago.to_date)
+    posting.posting_entries.each { |claim| Entry.find(claim.entry_id).update!(date: 5.days.ago.to_date) }
+    other.update_columns(family_id: families(:empty).id, company_key: @item.company_key)
+    @item.update_columns(family_id: families(:empty).id, company_key: "gone")
+    other.update_columns(family_id: families(:dylan_family).id)
+    @item.update_columns(company_key: other.company_key)
+
+    assert_equal 0, other.reload.planner.ready_count
+    @item.outbox.reject!(posting, code: "6210", message: "Closed")
+    assert_equal 1, other.reload.planner.ready_count
+  end
+
   test "follows its member to another family with its record" do
     member = users(:family_member)
     accounts(:depository).update!(owner: member)

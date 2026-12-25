@@ -14,6 +14,8 @@ class QuickbooksItem::Outbox
   FIRST_RETRY_AFTER = 2.minutes
   LONGEST_RETRY_AFTER = 6.hours
   RECHECK_ACCOUNT_AFTER = 1.day
+  PARKED = "parked".freeze
+  LONGEST_PARKING = 1.day
 
   def initialize(item)
     @item = item
@@ -66,11 +68,13 @@ class QuickbooksItem::Outbox
     end
   end
 
-  # The member says a returned transaction is a different one after all.
+  # The member says a returned transaction is a different one after all. That
+  # frees all of it, however many parts the sent one had.
   def unlink!(posting)
-    posting.posting_entries.where.not(relinked_at: nil).each do |claim|
+    roots = posting.posting_entries.where.not(relinked_at: nil).pluck(:root_entry_id)
+    item.posting_entries.where(root_entry_id: roots).where.not(relinked_at: nil).each do |claim|
       gone_id = claim.relinked_from || claim.entry_id
-      claim.update!(entry_id: gone_id, root_entry_id: gone_id, relinked_from: nil, relinked_at: nil, relinkable: false)
+      claim.update!(entry_id: gone_id, root_entry_id: gone_id, refused_root_id: claim.root_entry_id, relinked_from: nil, relinked_at: nil)
     end
     item.log!("unlinked", posting: posting)
   end
@@ -79,7 +83,7 @@ class QuickbooksItem::Outbox
   def claim(document)
     QuickbooksPosting.transaction(requires_new: true) do
       posting = item.postings.create!(
-        kind: document.kind, date: document.date, amount: document.amount, currency: document.currency,
+        user_id: item.user_id, kind: document.kind, date: document.date, amount: document.amount, currency: document.currency,
         document: document.to_h_for_posting, request_id: SecureRandom.hex(REQUEST_ID_BYTES)
       )
       document.entries.each { |entry| claim_entry(posting, entry) }
@@ -131,6 +135,13 @@ class QuickbooksItem::Outbox
     else
       item.log!("retry_scheduled", posting: posting, level: "warn", code: code, message: message)
     end
+  end
+
+  # Keeps an unanswered posting without repeating it: its account isn't sent any
+  # more. QuickBooks may still hold it, so it is not refused either.
+  def park!(posting, message:)
+    item.log!("needs_attention", posting: posting, level: "warn", code: PARKED, message: message) unless posting.error_code == PARKED
+    posting.update!(error_code: PARKED, error_message: message, next_attempt_at: LONGEST_PARKING.from_now)
   end
 
   # A member asked to try again. QuickBooks holds nothing of a rejected posting,

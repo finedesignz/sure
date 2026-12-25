@@ -2200,7 +2200,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_180000) do
     t.uuid "entry_id", null: false
     t.uuid "quickbooks_item_id", null: false
     t.uuid "quickbooks_posting_id", null: false
-    t.boolean "relinkable", default: true, null: false
+    t.uuid "refused_root_id"
     t.datetime "relinked_at"
     t.uuid "relinked_from"
     t.decimal "root_amount", precision: 19, scale: 4, null: false
@@ -2230,6 +2230,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_180000) do
     t.datetime "sent_at"
     t.string "status", default: "sending", null: false
     t.datetime "updated_at", null: false
+    t.uuid "user_id"
     t.index ["quickbooks_item_id", "status", "created_at"], name: "idx_on_quickbooks_item_id_status_created_at_98e53616d0"
     t.index ["request_id"], name: "index_quickbooks_postings_on_request_id", unique: true
   end

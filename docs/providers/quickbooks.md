@@ -66,7 +66,8 @@ way to send. An edition must keep to this order:
 Whether QuickBooks may hold a posting is `handed_over?`, never the attempt count,
 which a manual retry resets. Only a posting that wasn't handed over may be refused
 or dropped on Sure's side. An account QuickBooks can't use is `hold!`, which keeps
-back everything that posts to it, not `reject!`.
+back everything that posts to it, not `reject!`. An unanswered posting whose
+account was switched off is `park!`ed: neither repeated nor refused.
 
 An account that is deleted and imported again comes back with new entry ids.
 [`ReturnedEntries`](../../app/models/quickbooks_item/returned_entries.rb) matches its
