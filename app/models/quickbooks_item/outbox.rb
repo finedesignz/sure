@@ -20,11 +20,22 @@ class QuickbooksItem::Outbox
 
   # Unanswered postings that may be repeated now, oldest first, then new ones.
   def next_postings(limit:)
-    due = item.postings.due.where(attempts: ...MAX_ATTEMPTS).order(:created_at, :id).limit(limit).to_a
-    room = limit - due.size
-    return due unless room.positive?
+    each_posting(limit: limit).to_a
+  end
 
-    due + item.planner.documents(limit: room).filter_map { |document| claim(document) }
+  # The same postings, each new one claimed only when it is reached, so stopping
+  # early leaves the rest unclaimed and free to change.
+  def each_posting(limit:)
+    return enum_for(:each_posting, limit: limit) unless block_given?
+
+    due = item.postings.due.where(attempts: ...MAX_ATTEMPTS).order(:created_at, :id).limit(limit).to_a
+    due.each { |posting| yield posting }
+    return if due.size >= limit
+
+    item.planner.documents(limit: limit - due.size).each do |document|
+      posting = claim(document)
+      yield posting if posting
+    end
   end
 
   # @return [QuickbooksPosting, nil] nil when another process holds an entry

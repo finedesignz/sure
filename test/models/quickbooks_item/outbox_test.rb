@@ -17,6 +17,14 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     end
   end
 
+  test "stopping early leaves the rest unclaimed" do
+    create_settled_transaction(amount: 5)
+
+    assert_difference -> { @item.postings.count }, 1 do
+      outbox.each_posting(limit: 10) { break }
+    end
+  end
+
   test "a claimed transfer holds both of its legs" do
     transfer = create_settled_transfer
 
