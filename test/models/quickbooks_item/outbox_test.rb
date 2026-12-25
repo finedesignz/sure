@@ -166,7 +166,7 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     offered = 0
     outbox.each_posting(limit: 10) do
       offered += 1
-      QuickbooksItem.find(@item.id).disconnect! if offered == 2
+      QuickbooksItem.find(@item.id).update!(sending_enabled: false) if offered == 2
     end
     assert_equal 2, offered
   end
