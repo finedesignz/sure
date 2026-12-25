@@ -109,7 +109,7 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
 
   test "a leg whose other leg was already sent clears against it" do
     transfer = create_settled_transfer(to: accounts(:connected))
-    @item.outbox.claim(plan.documents.sole)
+    send_only_document
     @item.chart.for_account(accounts(:connected)).update!(enabled: true)
 
     document = plan.documents.sole
@@ -122,7 +122,7 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
   test "a leg matched after the other was sent as an expense cancels it out there" do
     @item.update!(send_uncategorized: true)
     paid = create_settled_transaction(amount: 250, category: nil)
-    @item.outbox.claim(plan.documents.sole)
+    send_only_document
     received = create_settled_transaction(account: @card, amount: -250, category: nil)
     Transfer.create!(outflow_transaction: paid.entryable, inflow_transaction: received.entryable, status: "confirmed")
 
@@ -133,7 +133,7 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
 
   test "holds a leg whose other leg was sent as part of a different transfer" do
     transfer = create_settled_transfer
-    @item.outbox.claim(plan.documents.sole)
+    send_only_document
     paid = transfer.outflow_transaction
     transfer.destroy!
     received = create_settled_transaction(account: @card, amount: -250, category: nil)
@@ -197,6 +197,25 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
     assert_equal({ split_changed: 1 }, plan.waiting)
   end
 
+  test "holds a leg until QuickBooks confirms the other" do
+    create_settled_transfer(to: accounts(:connected))
+    posting = @item.outbox.claim(plan.documents.sole)
+    @item.outbox.attempt!(posting, "body")
+    @item.chart.for_account(accounts(:connected)).update!(enabled: true)
+    assert_equal({ transfer_unconfirmed: 1 }, plan.waiting)
+
+    @item.outbox.confirm!(posting, remote_type: "Purchase", remote_id: "1")
+    assert_equal 1, plan.documents.size
+  end
+
+  test "holds a transfer whose legs no longer match" do
+    transfer = create_settled_transfer
+    transfer.inflow_transaction.entry.update_columns(amount: -300)
+
+    assert_empty plan.documents
+    assert_equal({ transfer_changed: 2 }, plan.waiting)
+  end
+
   test "holds a leg whose other leg QuickBooks refused" do
     create_settled_transfer(to: accounts(:connected))
     @item.outbox.reject!(@item.outbox.claim(plan.documents.sole), code: "6210", message: "Closed")
@@ -208,7 +227,7 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
 
   test "holds a leg whose other leg was edited after it was sent" do
     transfer = create_settled_transfer(to: accounts(:connected))
-    @item.outbox.claim(plan.documents.sole)
+    send_only_document
     @item.chart.for_account(accounts(:connected)).update!(enabled: true)
     transfer.outflow_transaction.entry.update_columns(amount: 300)
     transfer.inflow_transaction.entry.update_columns(amount: -300)
@@ -227,6 +246,11 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
   end
 
   private
+    def send_only_document
+      posting = @item.outbox.claim(plan.documents.sole)
+      @item.outbox.confirm!(posting, remote_type: "Purchase", remote_id: "1")
+    end
+
     # A fresh planner each time, as every sync gets.
     def plan
       @item.reload.planner

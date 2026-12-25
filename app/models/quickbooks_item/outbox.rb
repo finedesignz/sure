@@ -221,7 +221,7 @@ class QuickbooksItem::Outbox
   def hold!(posting, mapping, problem:, recheck_at: RECHECK_ACCOUNT_AFTER.from_now)
     mapping.update!(problem: problem, recheck_at: recheck_at)
     item.log!("account_problem", level: "error", message: problem, details: { mapping_key: mapping.key })
-    posting.delete unless posting.handed_over?
+    item.postings.unsent.where(id: posting.id).delete_all
   end
 
   # QuickBooks said it stored nothing, for a reason that passes on its own, such as
