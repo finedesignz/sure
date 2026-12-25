@@ -85,6 +85,16 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), audit.summary.savings_annual
   end
 
+  test "plans named after their merchant, as the edit form saves a detected one, are only listed" do
+    create_subscription(name: "Netflix", amount: 3, merchant: merchants(:netflix))
+    create_subscription(name: "netflix", amount: 11, merchant: merchants(:netflix), day: 20)
+
+    audit = Audit.new(@family)
+
+    assert_equal [ [ :same_merchant ], [ :same_merchant ] ], audit.findings.map(&:signals)
+    assert_equal Money.new(0, "USD"), audit.summary.savings_annual
+  end
+
   test "a named plan and one known only by the same merchant are listed to check" do
     create_subscription(name: "Netflix", amount: 22, merchant: merchants(:netflix))
     create_subscription(name: nil, amount: 9, merchant: merchants(:netflix), day: 20)

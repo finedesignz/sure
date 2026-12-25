@@ -134,9 +134,7 @@ class RecurringTransaction
         end
       end
 
-      # The same service twice: one merchant (or none) under one name of its
-      # own. A detected series has only its merchant's name, which its other
-      # tiers share, so it is never taken for a second copy. Plans
+      # The same service twice: one merchant (or none) under one plan name. Plans
       # strictly cheaper than the costliest, compared in the family currency,
       # are candidates to drop, usually an upgrade left behind or a second
       # account. Plans tied at the top price cannot be told apart by cost, so
@@ -156,9 +154,8 @@ class RecurringTransaction
       end
 
       def distinct_or_unnamed?(group)
-        return false if group.one?
-
-        group.any? { |series| series.name.blank? } || group.map { |series| normalised_name(series) }.uniq.size > 1
+        names = group.map { |series| plan_name(series) }
+        group.many? && (names.any?(&:nil?) || names.uniq.many?)
       end
 
       def duplicate_analysis
@@ -166,8 +163,8 @@ class RecurringTransaction
           duplicates = []
           tied = []
 
-          comparable_subscriptions.select { |series| series.name.present? }
-                                  .group_by { |series| [ series.merchant_id, normalised_name(series) ] }.values
+          comparable_subscriptions.select { |series| plan_name(series) }
+                                  .group_by { |series| [ series.merchant_id, plan_name(series) ] }.values
                                   .select { |group| group.size > 1 }
                                   .each do |group|
             # To the cent: a yearly and a monthly plan of the same cost differ
@@ -186,8 +183,11 @@ class RecurringTransaction
         monthly_in_family_currency(series).amount.round(2)
       end
 
-      def normalised_name(series)
-        Matcher.normalize_name(series.display_name)
+      # What tells a merchant's plans apart, or nil when nothing does: a detected
+      # series has no name, and the edit form saves the merchant's as its own.
+      def plan_name(series)
+        name = Matcher.normalize_name(series.name.to_s)
+        name unless name.blank? || (series.merchant && name == Matcher.normalize_name(series.merchant.name))
       end
 
       # Ended before today and charged since: a trial ending today has not
