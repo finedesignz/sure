@@ -270,7 +270,7 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     assert_equal 1, @company.money.size
   end
 
-  test "a request that never arrived is dropped once its account is switched off" do
+  test "a request that never arrived waits once its account is switched off" do
     create_settled_transaction
     @company.before_create = ->(entity) { raise no_answer if entity == "Purchase" }
     assert_raises(Provider::QuickbooksOnline::Error) { deliver }
@@ -278,9 +278,29 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     @item.reload.update_settings({}, account_ids: [])
 
     travel(1.day) { deliver }
+    travel(3.days) { deliver }
 
     assert_empty @company.money
-    assert_equal "withdrawn", @item.postings.sole.error_code
+    assert_equal [ @item.postings.sole ], @item.postings.needs_attention
+    assert_equal 1, @item.logs.where(event: "needs_attention").count
+  end
+
+  test "switching an account off never rejects what QuickBooks may hold" do
+    create_settled_transaction(amount: -10)
+    @company.after_create = ->(entity) { raise no_answer if entity == "Deposit" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @company.after_create = nil
+    @company.records["Deposit"].sole["PrivateNote"] = "Tidied by the bookkeeper"
+    @item.reload.update_settings({}, account_ids: [])
+    travel(1.day) { deliver }
+    assert_not @item.postings.sole.rejected?
+
+    @item.reload.update_settings({}, account_ids: [ accounts(:depository).id ])
+    @item.outbox.retry!(@item.postings.sole)
+    travel(2.days) { deliver }
+
+    assert @item.postings.sole.sent?
+    assert_equal 1, @company.money.size
   end
 
   test "an account that stays behind when a member moves is not sent again" do

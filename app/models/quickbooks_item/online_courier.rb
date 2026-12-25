@@ -32,7 +32,7 @@ class QuickbooksItem::OnlineCourier
     def send_posting(posting)
       if posting.handed_over?
         return if confirm_if_stored(posting)
-        return withdraw(posting) unless chosen?(posting)
+        return outbox.park!(posting, message: I18n.t("quickbooks_items.online.parked")) unless chosen?(posting)
       elsif closed?(posting)
         return reject_closed(posting)
       end
@@ -49,12 +49,7 @@ class QuickbooksItem::OnlineCourier
       raise
     end
 
-    # QuickBooks doesn't have it, and since it was sent the member has switched its
-    # account off or lost access to it.
-    def withdraw(posting)
-      outbox.reject!(posting, code: "withdrawn", message: I18n.t("quickbooks_items.online.withdrawn"))
-    end
-
+    # Not finding it is no proof: someone may have changed the note it is known by.
     def chosen?(posting)
       (posting.posting_entries.pluck(:account_id) - item.enabled_account_ids).empty?
     end
