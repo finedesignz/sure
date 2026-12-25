@@ -656,7 +656,7 @@ class Family::DataExporter
 
       child_entries.map do |child_entry|
         transaction = child_entry.entryable
-        {
+        line = {
           id: transaction.id,
           entry_id: child_entry.id,
           amount: child_entry.amount,
@@ -676,6 +676,8 @@ class Family::DataExporter
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }
+        line[:extra] = { "contribution" => transaction.contribution } if transaction.contribution.any?
+        line
       end
     end
 

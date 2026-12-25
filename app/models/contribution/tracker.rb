@@ -52,7 +52,7 @@ class Contribution::Tracker
   end
 
   def accounts?
-    accounts.any?
+    tracked_accounts.exists?
   end
 
   # Entries the user may designate: inflows into a tracked account.
@@ -90,10 +90,15 @@ class Contribution::Tracker
 
     # Closed accounts stay: money put into them still used up the year's limit.
     def accounts
-      @accounts ||= @user.accessible_accounts.historical
-                         .where(accountable_type: %w[Investment Depository], currency: "USD")
-                         .includes(:accountable, :owner)
-                         .select { group_of(_1) }
+      @accounts ||= tracked_accounts.includes(:accountable, :owner).to_a
+    end
+
+    def tracked_accounts
+      scope = @user.accessible_accounts.historical.where(currency: "USD")
+      subtypes = Contribution::Limits.subtypes
+
+      scope.where(accountable_type: "Investment", accountable_id: Investment.where(subtype: subtypes).select(:id))
+           .or(scope.where(accountable_type: "Depository", accountable_id: Depository.where(subtype: subtypes).select(:id)))
     end
 
     def group_of(account)
@@ -125,7 +130,7 @@ class Contribution::Tracker
       entries = Entry.where(account_id: group_accounts.map(&:id), entryable_type: "Transaction", excluded: false, currency: "USD")
                      .where("entries.amount < 0")
                      .where(date: Date.new(year, 1, 1)..last_date)
-                     .includes(:account, entryable: { transfer_as_inflow: { outflow_transaction: { entry: { account: :accountable } } } })
+                     .includes(account: :accountable, entryable: { transfer_as_inflow: { outflow_transaction: { entry: { account: :accountable } } } })
                      .order(date: :desc, id: :desc)
 
       entries.filter_map { row_for(_1) }
@@ -158,6 +163,6 @@ class Contribution::Tracker
 
     # Covers plans with no limit tracked here, such as a SEP IRA or a pension.
     def retirement?(account)
-      account.accountable_type == "Investment" && account.accountable.tax_treatment.in?(%i[tax_deferred tax_exempt])
+      account.accountable_type.in?(%w[Investment Crypto]) && account.accountable.tax_treatment.to_s.in?(%w[tax_deferred tax_exempt])
     end
 end

@@ -56,6 +56,25 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "renew", cd.maturity_decision
   end
 
+  test "round trips contribution labels and split designations through full export" do
+    source_family = Family.create!(name: "Source Contribution Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    ira = source_family.accounts.create!(name: "Round Trip IRA", balance: 1000, currency: "USD", accountable: Investment.new(subtype: "ira"))
+    ira.entries.create!(date: Date.new(2026, 3, 2), amount: -400, name: "Labeled", currency: "USD",
+                        entryable: Transaction.new(investment_activity_label: "Contribution"))
+    deposit = ira.entries.create!(date: Date.new(2026, 3, 3), amount: -500, name: "Payroll", currency: "USD",
+                                  entryable: Transaction.new)
+    own, match = deposit.split!([ { name: "Own", amount: -300 }, { name: "Match", amount: -200 } ])
+    own.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
+    match.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employer")
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
+
+    entries = @family.accounts.find_by!(name: "Round Trip IRA").entries.index_by(&:name)
+    assert_equal "Contribution", entries["Labeled"].entryable.investment_activity_label
+    assert_equal "employee", entries["Own"].entryable.contribution["source"]
+    assert_equal "employer", entries["Match"].entryable.contribution["source"]
+  end
+
   test "round trips loan terms through full export" do
     source_family = Family.create!(name: "Source Loan Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(

@@ -74,6 +74,14 @@ class Contribution::TrackerTest < ActiveSupport::TestCase
     assert_equal 0, summary_for("ira").employee
   end
 
+  test "a rollover from a tax-advantaged crypto account is not a contribution" do
+    wallet = @family.accounts.create!(name: "Crypto IRA", balance: 0, currency: "USD", owner: @user,
+                                      accountable: Crypto.new(tax_treatment: "tax_deferred"))
+    transfer(from: wallet, to: @ira, amount: 9000)
+
+    assert_equal 0, summary_for("ira").employee
+  end
+
   test "a closed account still uses up the year's limit" do
     plan = investment("401k")
     contribute(plan, 1000)

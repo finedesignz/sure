@@ -14,6 +14,10 @@ module Contribution::Limits
       data.fetch("groups").keys
     end
 
+    def subtypes
+      data.fetch("groups").values.flat_map { _1["subtypes"] }
+    end
+
     def group_for(subtype)
       data.fetch("groups").find { |_, group| group["subtypes"].include?(subtype) }&.first
     end
