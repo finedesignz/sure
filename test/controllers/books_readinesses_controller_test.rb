@@ -53,6 +53,8 @@ class BooksReadinessesControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       shown = [ "Counted plain", "Counted closed", "Not in reports", "On hold" ].select { |name| response.body.include?(name) }
       assert_equal names.sort, shown.sort, key.to_s
+      assert_select "#transaction-search-filters p", text: "false", count: 0
+      assert_select "#transaction-search-filters p", text: I18n.t("transactions.searches.filters.badge.disabled_accounts")
     end
   end
 
