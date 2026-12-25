@@ -1567,6 +1567,12 @@ class QifImportTest < ActiveSupport::TestCase
     end
   end
 
+  test "parser leaves a purchase with no security uncategorized" do
+    rows = QifParser.parse_investment_transactions("!Type:Invst\nD1/17'22\nNReinvDiv\nT100.00\nLDividends/Taxable\n^\n")
+
+    assert_equal [ [ "Div", "Dividends", [ "Taxable" ] ], [ "MiscExp", "", [] ] ], rows.map { |r| [ r.action, r.category, r.tags ] }
+  end
+
   test "parser keeps the category on the income, not on the transfer" do
     rows = QifParser.parse_investment_transactions("!Type:Invst\nD1/17'22\nNDivX\nYACME\nT100.00\nLDividends/Taxable\n^\n")
 

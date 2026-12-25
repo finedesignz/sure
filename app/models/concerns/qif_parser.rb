@@ -676,29 +676,22 @@ module QifParser
     actions = EXPANDED_INVESTMENT_ACTIONS[transaction.action]
     return [ transaction ] unless actions
 
-    # A trade can't be published without a security, so without one it stands
-    # as the cash it moves, which keeps the account's cash right.
-    if transaction.security_name.blank?
-      actions = actions.map do |action|
-        next "MiscExp" if BUY_LIKE_ACTIONS.include?(action)
-        next "MiscInc" if SELL_LIKE_ACTIONS.include?(action)
-
-        action
-      end
-    end
-
     actions.map do |action|
       entry = transaction.dup
       entry.action = action
+      transfer = CASH_TRANSFER_ACTIONS.include?(action)
+      stand_in = transaction.security_name.blank? && TRADE_ACTIONS.include?(action)
 
-      if CASH_TRANSFER_ACTIONS.include?(action)
-        entry.amount = transfer_amount || transaction.amount
+      # A trade can't be published without a security, so without one it stands
+      # as the cash it moves, which keeps the account's cash right.
+      entry.action = BUY_LIKE_ACTIONS.include?(action) ? "MiscExp" : "MiscInc" if stand_in
+      entry.amount = transfer_amount || transaction.amount if transfer
 
-        # The record's category belongs to the income or expense, not the transfer.
-        if actions.many?
-          entry.category = ""
-          entry.tags = []
-        end
+      # The record's category belongs to the income or expense, not to the
+      # transfer or to a purchase.
+      if stand_in || (transfer && actions.many?)
+        entry.category = ""
+        entry.tags = []
       end
 
       entry
