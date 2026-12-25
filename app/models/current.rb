@@ -3,7 +3,7 @@ class Current < ActiveSupport::CurrentAttributes
 
   attribute :session
   # Who to name in the ledger history inside a job a user started (LedgerAttributed).
-  attribute :ledger_actor
+  attribute :ledger_actor, :ledger_impersonator
   attribute :latest_sync_by_syncable, :latest_completed_sync_by_syncable, :syncing_by_syncable
 
   delegate :family, to: :user, allow_nil: true

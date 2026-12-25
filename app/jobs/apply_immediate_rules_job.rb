@@ -3,6 +3,8 @@
 # transactions, so each immediate rule gives the result of its turn in the
 # nightly run. Rules below the last immediate rule wait for the nightly run.
 class ApplyImmediateRulesJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :medium_priority
 
   retry_on Rule::Runner::LockBusy, wait: 30.seconds, attempts: 20

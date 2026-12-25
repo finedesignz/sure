@@ -1,4 +1,6 @@
 class AutoMatchTransfersJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :medium_priority
 
   def perform(family)

@@ -75,7 +75,7 @@ class LedgerChange < ApplicationRecord
         user = Current.user || Current.ledger_actor
         return unless user || closed
 
-        impersonator = Current.true_user unless Current.true_user == Current.user
+        impersonator = (Current.true_user if Current.true_user != Current.user) || Current.ledger_impersonator
 
         {
           family_id: family.id,

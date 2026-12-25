@@ -116,6 +116,8 @@ class Ai::GenerationRun < ApplicationRecord
       job = next_job.deep_symbolize_keys
       Ai::GenerationJob.new(feature.to_sym, job[:args], job[:applied], job[:answered_before]).tap do |saved|
         saved.job_id = job[:job_id] if job[:job_id]
+        saved.ledger_actor_id = job[:ledger_actor_id]
+        saved.ledger_impersonator_id = job[:ledger_impersonator_id]
       end
     end
 

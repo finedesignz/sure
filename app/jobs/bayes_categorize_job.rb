@@ -2,6 +2,8 @@
 # over the uncategorized transactions, outside the rule order. After a sync
 # they run as rules (Merchant matcher, Category classifier).
 class BayesCategorizeJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :medium_priority
 
   def perform(family)
