@@ -108,7 +108,7 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, response.body.scan("12.50 XQZ (unknown currency)").size, "the bill is named once with its amount"
   end
 
-  test "transactions imported in an unknown currency can be picked for a new bill" do
+  test "transactions imported in an unknown currency can be picked for a new bill but not saved under another currency" do
     3.times do |n|
       create_transaction_entry(name: "Oldcoin Box", amount: 12.5, date: (n + 1).months.ago.to_date).update!(currency: "XQZ")
     end
@@ -118,6 +118,19 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success, url
       assert_includes response.body, "12.50 XQZ (unknown currency)", url
     end
+
+    entry = @family.entries.find_by!(name: "Oldcoin Box", date: 1.month.ago.to_date)
+    get new_recurring_transaction_url(entry_id: entry.id)
+    assert_select "select option[selected][value=XQZ]"
+    assert_no_difference -> { RecurringTransaction.count } do
+      post recurring_transactions_url, params: { entry_id: entry.id, recurring_transaction: {
+        name: "Oldcoin Box", amount: "12.50", currency: "XQZ", account_id: entry.account_id,
+        first_due_on: Date.current, frequency_preset: "monthly"
+      } }
+    end
+    assert_response :unprocessable_entity
+    assert_select "select option[selected][value=XQZ]"
+    assert_includes response.body, I18n.t("recurring_transactions.create.currency_unknown")
 
     audit = Assistant::Function::GetBillAudit.new(@user).call
     assert_includes audit.to_json, "12.50 XQZ (unknown currency)"
