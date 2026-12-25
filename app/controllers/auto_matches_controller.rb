@@ -50,7 +50,7 @@ class AutoMatchesController < ApplicationController
     transfer_ids = Array(bulk_update_params[:transfer_ids]).reject(&:blank?)
 
     unless %w[confirmed rejected].include?(status) && transfer_ids.present?
-      redirect_to auto_matches_path, alert: t(".invalid_selection")
+      redirect_back_or_to auto_matches_path, alert: t(".invalid_selection")
       return
     end
 
@@ -84,7 +84,7 @@ class AutoMatchesController < ApplicationController
     end
 
     notice = status == "confirmed" ? t(".bulk_confirmed", count: updated_count) : t(".bulk_rejected", count: updated_count)
-    redirect_to auto_matches_path, notice: notice
+    redirect_back_or_to auto_matches_path, notice: notice
   end
 
   private

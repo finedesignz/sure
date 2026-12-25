@@ -74,6 +74,10 @@ class BooksReadinessesControllerTest < ActionDispatch::IntegrationTest
     get css_select("#books_check_unconfirmed_transfers a").first["href"]
     assert_equal [ "Counted move" ], [ "Counted move", "Other year move", "Unreported move" ].select { |name| response.body.include?(name) }
 
+    filtered = request.url
+    patch bulk_update_auto_matches_url, params: { status: "confirmed" }, headers: { "Referer" => filtered }
+    assert_redirected_to filtered
+
     get auto_matches_url
     assert_equal 3, [ "Counted move", "Other year move", "Unreported move" ].count { |name| response.body.include?(name) }
   end
