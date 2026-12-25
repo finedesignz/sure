@@ -63,6 +63,8 @@ class AccountStatement::TextMetadataParser
   ].each_with_index.flat_map { |names, index| names.map { |name| [ name, index + 1 ] } }.to_h.freeze
 
   ORDINAL = /(?:st|nd|rd|th)?/i
+  # A raised suffix ("1st", "1er") as the PDF reader returns it.
+  RAISED_ORDINALS = { "ˢᵗ" => "st", "ⁿᵈ" => "nd", "ʳᵈ" => "rd", "ᵗʰ" => "th", "ᵉʳ" => "" }.freeze
   MONTH_NAME = /[[:alpha:]]{3,10}/
   DATE_FORMATS = {
     iso: /(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})/,
@@ -201,6 +203,7 @@ class AccountStatement::TextMetadataParser
 
   def initialize(text)
     @text = text.to_s.dup.force_encoding(Encoding::UTF_8).scrub
+      .gsub(/(?<=\d)#{Regexp.union(RAISED_ORDINALS.keys)}/, RAISED_ORDINALS)
   end
 
   def parse
