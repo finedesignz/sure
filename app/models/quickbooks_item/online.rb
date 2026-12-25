@@ -34,7 +34,7 @@ module QuickbooksItem::Online
   #
   # Reconnecting a company Sure already sent to returns that connection, with
   # this one's app and tokens, because its postings are the record of what the
-  # company holds.
+  # company holds. If its member has left, this one adopts it.
   # @return [QuickbooksItem] the connection to carry on with
   def complete_online_authorization!(code:, realm_id:, redirect_uri:)
     key = "#{environment}:#{realm_id}"
@@ -46,12 +46,12 @@ module QuickbooksItem::Online
 
     transaction do
       earlier = family.quickbooks_items.online.where.not(id: id).lock.find_by(company_key: key)
-      # Someone else's connection holds their accounts; it is not this member's to take over.
-      raise CompanyMismatch if earlier && earlier.user_id.present? && earlier.user_id != user_id
+      raise CompanyMismatch if earlier&.sender && earlier.sender != user
 
+      earlier.adopt!(user) if earlier && earlier.sender != user
       connection = earlier || self
       connection.update!(
-        user: user, client_id: client_id, client_secret: client_secret, company_key: key,
+        client_id: client_id, client_secret: client_secret, company_key: key,
         name: company["CompanyName"].presence || connection.name,
         home_currency: preferences.dig("CurrencyPrefs", "HomeCurrency", "value"),
         connected_at: Time.current, status: :good, **token_attributes(tokens)

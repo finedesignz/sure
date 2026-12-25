@@ -15,8 +15,18 @@ class QuickbooksItem::OnlineAccounts
   NOT_FOR_CATEGORIES = [ "Bank", "Credit Card", "Accounts Receivable", "Accounts Payable" ].freeze
   DUPLICATE_NAME = "6240".freeze
 
-  # The mapping names an account this kind of transaction can't use.
-  class Unusable < StandardError; end
+  # Nothing can post to the mapping until someone changes it, or its account in QuickBooks.
+  class Unusable < StandardError
+    attr_reader :mapping
+
+    def initialize(mapping, message)
+      super(message)
+      @mapping = mapping
+    end
+  end
+
+  # QuickBooks didn't say whether it created the mapping's account.
+  class Unavailable < Unusable; end
 
   def initialize(item)
     @item = item
@@ -46,11 +56,11 @@ class QuickbooksItem::OnlineAccounts
 
     def check!(mapping, account)
       name = mapping.remote_name
-      raise Unusable, I18n.t("quickbooks_items.online.account_inactive", name: name) if account["Active"] == false
+      raise Unusable.new(mapping, I18n.t("quickbooks_items.online.account_inactive", name: name)) if account["Active"] == false
 
       expected = REGISTER_TYPES[mapping.kind]
       usable = expected ? account["AccountType"] == expected : NOT_FOR_CATEGORIES.exclude?(account["AccountType"])
-      raise Unusable, I18n.t("quickbooks_items.online.account_wrong_type", name: name, type: account["AccountType"]) unless usable
+      raise Unusable.new(mapping, I18n.t("quickbooks_items.online.account_wrong_type", name: name, type: account["AccountType"])) unless usable
     end
 
     # Creates each missing level of "Parent:Child", from the top.
@@ -59,18 +69,19 @@ class QuickbooksItem::OnlineAccounts
       segments = mapping.remote_name.split(":")
       segments.each_index.reduce(nil) do |parent, index|
         path = segments.first(index + 1).join(":")
-        find(path) || create(path, { "Name" => segments[index], "AccountType" => type, "AccountSubType" => subtype,
+        find(path) || create(mapping, path, { "Name" => segments[index], "AccountType" => type, "AccountSubType" => subtype,
                                      "ParentRef" => (parent && { "value" => parent["Id"] }) }.compact)
       end
     end
 
-    def create(path, attributes)
+    def create(mapping, path, attributes)
       chart[path.downcase] = item.with_online_api { |api, token, realm| api.create(token, realm, "Account", attributes.to_json) }
     rescue Provider::QuickbooksOnline::Error => error
-      raise unless error.refused?
+      raise if error.reauthorize? || error.type == :rate_limited
+      raise Unavailable.new(mapping, I18n.t("quickbooks_items.online.account_not_created", name: path, message: error.message)) unless error.refused?
 
       # An earlier attempt may have got through although its answer didn't.
       @chart = nil if error.code == DUPLICATE_NAME
-      find(path) || raise(Unusable, error.message)
+      find(path) || raise(Unusable.new(mapping, I18n.t("quickbooks_items.online.account_not_created", name: path, message: error.message)))
     end
 end

@@ -80,6 +80,19 @@ class QuickbooksItem::OnlineTest < ActiveSupport::TestCase
     assert_raises(QuickbooksItem::Online::CompanyMismatch) { authorize(new_connection, realm: "4620816365") }
   end
 
+  test "adopts the connection of a member who left, paused" do
+    create_settled_transaction
+    @item.outbox.next_postings(limit: 1)
+    @item.update_columns(user_id: nil)
+    stub_company
+
+    connection = authorize(new_connection, realm: "4620816365")
+
+    assert_equal [ @item, users(:family_admin), false ], [ connection, connection.user, connection.sending_enabled? ]
+    assert_empty connection.enabled_account_ids
+    assert_equal 1, connection.postings.count
+  end
+
   test "the same realm number in a live company is another company" do
     item = new_connection(environment: "production")
     stub_company

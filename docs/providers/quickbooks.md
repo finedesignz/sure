@@ -109,7 +109,8 @@ create rejects a posting. Timeouts, 5xx, 401, 403 and 429 leave it unanswered.
 
 **Accounts.** A mapping's account is matched by full name, inactive ones included,
 and created when missing. A category may point at any account that isn't a bank,
-credit card, receivable or payable account.
+credit card, receivable or payable account. An account that is inactive, of the
+wrong type or can't be created holds what posts to it, not the rest.
 
 **Tested** against responses written from Intuit's documentation, not against a
 sandbox or live company. Check these in a sandbox first: a journal entry for a card

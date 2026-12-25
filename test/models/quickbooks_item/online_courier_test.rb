@@ -39,6 +39,8 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
       record
     end
 
+    def forget_request_ids = @answers.clear
+
     def money = records.except("Account").values.flatten
   end
 
@@ -212,17 +214,68 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     assert_equal [ parent["Id"], "Expense" ], [ child.dig("ParentRef", "value"), child["AccountType"] ]
   end
 
-  test "refuses an account that is inactive or of the wrong type" do
+  test "holds what posts to an inactive account or one of the wrong type until it is put right" do
     @company.add("Account", "Name" => "Checking Account", "AccountType" => "Expense")
     create_settled_transaction(date: 6.days.ago.to_date)
     deliver
-    assert_equal [ "rejected", "account" ], @item.postings.sole.then { |posting| [ posting.status, posting.error_code ] }
+    assert_match(/type Expense/, checking_problem)
 
     @company.records["Account"].first.merge!("AccountType" => "Bank", "Active" => false)
-    @item.outbox.retry!(@item.postings.sole)
     deliver
-    assert_match(/inactive/, @item.postings.sole.error_message)
+    assert_match(/inactive/, checking_problem)
     assert_empty @company.money
+    assert_empty @item.postings
+
+    @company.records["Account"].first.merge!("Active" => true)
+    deliver
+    assert_nil checking_problem
+    assert_equal 1, @company.money.size
+  end
+
+  test "an account that cannot be created does not hold up the rest" do
+    @company.add("Account", "Name" => "Food & Drink", "AccountType" => "Expense")
+    @company.add("Account", "Name" => "Checking Account", "AccountType" => "Bank")
+    create_settled_transaction(account: accounts(:credit_card), date: 9.days.ago.to_date)
+    create_settled_transaction
+    @company.before_create = ->(entity) { raise no_answer if entity == "Account" }
+
+    deliver
+
+    assert_equal 1, @company.money.size
+    assert_equal 1, QuickbooksItem.find(@item.id).planner.waiting[:account_problem]
+  end
+
+  test "stops when a second account cannot be created either" do
+    create_settled_transaction(account: accounts(:credit_card), date: 9.days.ago.to_date)
+    create_settled_transaction
+    @company.before_create = ->(entity) { raise no_answer if entity == "Account" }
+
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+  end
+
+  test "retrying an unanswered posting neither rejects nor repeats what is stored" do
+    create_settled_transaction(amount: 10)
+    @company.after_create = ->(entity) { raise no_answer if entity == "Purchase" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @item.postings.sole.update!(attempts: QuickbooksItem::Outbox::MAX_ATTEMPTS)
+    @company.after_create = nil
+    @company.forget_request_ids
+    @company.preferences = { "AccountingInfoPrefs" => { "BookCloseDate" => Date.current.iso8601 } }
+
+    @item.outbox.retry!(@item.postings.sole)
+    travel(3.days) { deliver }
+
+    assert @item.postings.sole.sent?
+    assert_equal 1, @company.money.size
+  end
+
+  test "a failure before sending leaves nothing claimed" do
+    create_settled_transaction
+    @company.stubs(:preferences).raises(no_answer)
+
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+
+    assert_empty @item.postings
   end
 
   test "stops as soon as the member switches sending off" do
@@ -243,6 +296,10 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
 
     def account_id(name)
       @company.records["Account"].find { |account| account["FullyQualifiedName"] == name }.fetch("Id")
+    end
+
+    def checking_problem
+      @item.mappings.find_by!(key: QuickbooksMapping.key_for(accounts(:depository))).problem
     end
 
     def no_answer

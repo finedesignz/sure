@@ -10,12 +10,16 @@ class QuickbooksItem::OnlineCourier
   end
 
   def deliver
+    # Whatever was wrong with an account may have been put right in QuickBooks.
+    item.mappings.update_all(problem: nil)
     outbox.each_posting(limit: POSTINGS_PER_SYNC) do |posting|
       # The member may disconnect, or switch sending off, while this runs.
       break unless item.reload.sending?
 
       send_posting(posting)
     end
+  ensure
+    outbox.release_unsent!
   end
 
   private
@@ -28,17 +32,31 @@ class QuickbooksItem::OnlineCourier
     # A failure that may not be about this posting stops the sync: the next one
     # would meet it too.
     def send_posting(posting)
-      return if posting.attempts.positive? && confirm_if_stored(posting)
-      return reject_closed(posting) if posting.attempts.zero? && closed?(posting)
+      if posting.handed_over?
+        return if confirm_if_stored(posting)
+      elsif closed?(posting)
+        return reject_closed(posting)
+      end
 
-      body = outbox.attempt!(posting, posting.request_body || document_for(posting).to_json)
-      create(posting, body)
+      create(posting, outbox.attempt!(posting, posting.request_body || document_for(posting).to_json))
     rescue QuickbooksItem::OnlineAccounts::Unusable => error
-      outbox.reject!(posting, code: "account", message: error.message)
+      outbox.hold!(posting, error.mapping, problem: error.message)
+      stop_if_quickbooks_is_down(error)
     rescue Provider::QuickbooksOnline::Error => error
+      raise unless posting.handed_over?
+
       retry_at = (error.retry_after&.seconds || RATE_LIMIT_PAUSE).from_now if error.type == :rate_limited
       outbox.postpone!(posting, code: error.code || error.type.to_s, message: error.message, retry_at: retry_at)
       raise
+    end
+
+    # One account that can't be created shouldn't hold up the rest. A second one
+    # in the same run means the trouble isn't the account.
+    def stop_if_quickbooks_is_down(error)
+      return unless error.is_a?(QuickbooksItem::OnlineAccounts::Unavailable)
+      raise error.cause if @account_creation_failed
+
+      @account_creation_failed = true
     end
 
     # Only a refused create proves that QuickBooks stored nothing. A refused

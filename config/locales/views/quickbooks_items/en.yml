@@ -47,6 +47,7 @@ en:
       income: income
     online:
       account_inactive: The QuickBooks account "%{name}" is inactive. Make it active in QuickBooks, or choose another under Where things go.
+      account_not_created: "QuickBooks could not create the account \"%{name}\": %{message}"
       account_wrong_type: The QuickBooks account "%{name}" is of type %{type}, which doesn't fit here. Choose another under Where things go.
       books_closed: The books in QuickBooks are closed through %{date}.
     online_details:
