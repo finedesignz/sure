@@ -493,7 +493,7 @@ class ReportsController < ApplicationController
       return nil unless date_string.is_a?(String) && date_string.present?
 
       Date.parse(date_string)
-    rescue Date::Error
+    rescue ArgumentError # Date::Error, or a string too long to parse
       nil
     end
 

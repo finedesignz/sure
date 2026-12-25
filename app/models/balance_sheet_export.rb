@@ -1,8 +1,10 @@
 require "csv"
 
-# Monthly balance sheet for a family, one row per month: the balance of every
-# account group, the asset and liability totals and net worth. It reads the
-# same series the Reports net worth chart draws, so the file matches the screen.
+# A family's balance sheet over a period: the balance of every account group,
+# the asset and liability totals and net worth. It reads the same series the
+# Reports net worth chart draws, so the file matches the screen. That series
+# steps monthly from the start date and always ends on the end date, so the last
+# row can be less than a month after the one before it.
 class BalanceSheetExport
   XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".freeze
   CSV_CONTENT_TYPE = "text/csv".freeze
@@ -11,8 +13,11 @@ class BalanceSheetExport
 
   # A monthly series is built for the whole range, so an open-ended request
   # would otherwise cost seconds per century.
-  MAX_YEARS = 10
+  # Wide enough for any "All time" chart.
+  MAX_YEARS = 50
   MAX_FUTURE_YEARS = 1
+  # The first day Excel numbers correctly; the database rejects far older ones.
+  EARLIEST_DATE = Date.new(1900, 3, 1)
 
   attr_reader :family, :period
 
@@ -26,8 +31,8 @@ class BalanceSheetExport
     "balances_#{period.start_date.strftime('%Y%m%d')}_to_#{period.end_date.strftime('%Y%m%d')}.#{extension}"
   end
 
-  # Header labels, then one array per month. Amounts are plain decimals with
-  # two places and no currency symbol, so a spreadsheet reads them as numbers.
+  # Header labels, then one array per date. Amounts are plain decimals with no
+  # currency symbol, so a spreadsheet reads them as numbers.
   def to_csv
     CSV.generate(force_quotes: true) do |csv|
       csv << header_row
@@ -41,7 +46,8 @@ class BalanceSheetExport
     Xlsx.new(
       sheet_name: I18n.t("balance_sheet_exports.sheet_name"),
       header: header_row,
-      rows: rows.map { |row| [ row[:date], *row[:cells] ] }
+      rows: rows.map { |row| [ row[:date], *row[:cells] ] },
+      decimal_places: decimal_places
     ).to_binary
   end
 
@@ -49,15 +55,15 @@ class BalanceSheetExport
     [ I18n.t("balance_sheet_exports.columns.date"), *columns.map(&:label) ]
   end
 
-  # Each group is rounded to cents once; the totals, net worth and change are
-  # derived from those rounded cells, so every row foots to the cent.
+  # Each group is rounded once, to the currency's smallest unit; the totals, net
+  # worth and change are derived from those rounded cells, so every row foots.
   def rows
     @rows ||= begin
       previous_net_worth = nil
 
       points.map do |point|
         groups = point[:groups].index_by { |group| [ group[:classification], group[:name] ] }
-        group_amount = ->(classification, name) { groups.fetch([ classification, name ])[:value].amount.round(2) }
+        group_amount = ->(classification, name) { groups.fetch([ classification, name ])[:value].amount.round(decimal_places) }
 
         assets = asset_group_names.sum { |name| group_amount.call("asset", name) }
         liabilities = liability_group_names.sum { |name| group_amount.call("liability", name) }
@@ -97,13 +103,18 @@ class BalanceSheetExport
   private
     attr_reader :user
 
-    # A fixed two-place string from the BigDecimal itself; `format("%.2f")`
+    # Two, or more for a currency with a smaller unit than a hundredth.
+    def decimal_places
+      @decimal_places ||= [ Money::Currency.new(family.currency).default_precision, 2 ].max
+    end
+
+    # A fixed-place string from the BigDecimal itself; `format("%.2f")`
     # would go through Float and lose cents on very large balances.
     def fixed_point(amount)
-      rounded = amount.to_d.round(2)
+      rounded = amount.to_d.round(decimal_places)
       rounded = 0.to_d if rounded.zero? # never print "-0.00"
       whole, fraction = rounded.to_s("F").split(".")
-      "#{whole}.#{fraction.to_s.ljust(2, "0")}"
+      "#{whole}.#{fraction.to_s.ljust(decimal_places, "0")}"
     end
 
     def points
@@ -114,8 +125,8 @@ class BalanceSheetExport
 
     def bounded(period)
       latest = Date.current + MAX_FUTURE_YEARS.years
-      end_date = [ period.end_date, latest ].min
-      start_date = [ [ period.start_date, end_date - MAX_YEARS.years ].max, end_date ].min
+      end_date = period.end_date.clamp(EARLIEST_DATE, latest)
+      start_date = period.start_date.clamp([ end_date - MAX_YEARS.years, EARLIEST_DATE ].max, end_date)
 
       return period if start_date == period.start_date && end_date == period.end_date
 

@@ -12,10 +12,11 @@ class BalanceSheetExport::Xlsx
   AMOUNT_STYLE = 3
 
   # `rows` start with a Date, then numeric amounts.
-  def initialize(sheet_name:, header:, rows:)
+  def initialize(sheet_name:, header:, rows:, decimal_places: 2)
     @sheet_name = sheet_name
     @header = header
     @rows = rows
+    @decimal_places = decimal_places
   end
 
   def to_binary
@@ -28,7 +29,7 @@ class BalanceSheetExport::Xlsx
   end
 
   private
-    attr_reader :sheet_name, :header, :rows
+    attr_reader :sheet_name, :header, :rows, :decimal_places
 
     def files
       {
@@ -81,7 +82,7 @@ class BalanceSheetExport::Xlsx
     def styles_xml
       XML_HEADER + <<~XML
         <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-          <numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/></numFmts>
+          <numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="#,##0.#{"0" * decimal_places}"/></numFmts>
           <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
           <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
           <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
@@ -90,7 +91,7 @@ class BalanceSheetExport::Xlsx
             <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
             <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
             <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
-            <xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+            <xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
           </cellXfs>
           <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
         </styleSheet>
@@ -122,7 +123,7 @@ class BalanceSheetExport::Xlsx
         if value.is_a?(Date)
           number_cell(index, row_number, (value - EXCEL_EPOCH).to_i, DATE_STYLE)
         else
-          number_cell(index, row_number, value.to_d.round(2).to_s("F"), AMOUNT_STYLE)
+          number_cell(index, row_number, value.to_d.round(decimal_places).to_s("F"), AMOUNT_STYLE)
         end
       end
 

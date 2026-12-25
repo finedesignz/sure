@@ -2647,11 +2647,21 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "text/csv", response.media_type
   end
 
+  test "export_balances never fails on dates it cannot use" do
+    [ { start_date: "1" * 200 }, { start_date: "-5000-01-01", end_date: "-5000-02-01" }, { start_date: "2021-01-01", end_date: "-5000-01-01" } ].each do |dates|
+      %i[csv xlsx].each do |format|
+        get export_balances_reports_path(**dates, format: format)
+
+        assert_response :success, "#{dates} as #{format}"
+      end
+    end
+  end
+
   test "export_balances bounds an unbounded range" do
     get export_balances_reports_path(start_date: "0001-01-01", end_date: "9999-12-31", format: :csv)
 
     assert_response :success
-    assert_operator CSV.parse(response.body).size, :<=, 124
+    assert_operator CSV.parse(response.body).size, :<=, 50 * 12 + 3
   end
 
   test "export_balances requires sign in" do

@@ -23,7 +23,7 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
 
     assert_equal [
       "Date", Depository.display_name, "Total assets", CreditCard.display_name,
-      "Total liabilities", "Net worth", "Change from prior month"
+      "Total liabilities", "Net worth", "Change from previous row"
     ], rows.first
 
     assert_equal 4, rows.size - 1
@@ -84,7 +84,34 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
     )
 
     assert_equal Date.current + 1.year, export.period.end_date
-    assert_equal export.period.end_date - 10.years, export.period.start_date
+    assert_equal export.period.end_date - 50.years, export.period.start_date
+  end
+
+  test "a range long before any books is moved to dates a spreadsheet can hold" do
+    export = BalanceSheetExport.new(@family, user: @user, period: Period.custom(start_date: Date.new(-9999, 1, 1), end_date: Date.new(-9999, 2, 1)))
+
+    assert_equal [ Date.new(1900, 3, 1) ] * 2, [ export.period.start_date, export.period.end_date ]
+    assert_nothing_raised { export.to_csv }
+  end
+
+  test "the last row can be part of a month, at the end date" do
+    export = BalanceSheetExport.new(@family, user: @user, period: Period.custom(start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 3, 31)))
+
+    assert_equal %w[2026-01-01 2026-02-01 2026-03-01 2026-03-31], CSV.parse(export.to_csv).drop(1).map(&:first)
+  end
+
+  test "a currency with a thousandth unit keeps it in both formats" do
+    @family.update!(currency: "KWD")
+    accounts(:depository).update!(currency: "KWD")
+    accounts(:depository).balances.destroy_all
+    create_balance(account: accounts(:depository), date: @period.start_date, balance: 1.235)
+    export = BalanceSheetExport.new(@family, user: @user, period: @period)
+
+    assert_equal "1.235", CSV.parse(export.to_csv)[1][1]
+    Zip::File.open_buffer(StringIO.new(export.to_xlsx)) do |zip|
+      assert_includes zip.read("xl/worksheets/sheet1.xml"), "<v>1.235</v>"
+      assert_includes zip.read("xl/styles.xml"), 'formatCode="#,##0.000"'
+    end
   end
 
   test "an in-range period is left alone" do
@@ -105,7 +132,7 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
     export = BalanceSheetExport.new(families(:empty), user: users(:empty), period: @period)
     rows = CSV.parse(export.to_csv, headers: true)
 
-    assert_equal [ "Date", "Total assets", "Total liabilities", "Net worth", "Change from prior month" ], rows.headers
+    assert_equal [ "Date", "Total assets", "Total liabilities", "Net worth", "Change from previous row" ], rows.headers
     assert rows.all? { |row| row["Net worth"] == "0.00" }
   end
 
