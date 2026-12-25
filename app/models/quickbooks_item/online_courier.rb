@@ -42,16 +42,13 @@ class QuickbooksItem::OnlineCourier
         return reject_closed(posting) if closed?(posting)
         return outbox.release_unsent! unless still_sent?(posting)
 
-        document = document_for(posting).to_json
-        # Looking up its accounts may have taken several calls to QuickBooks.
-        return outbox.release_unsent! unless still_sent?(posting)
-
-        body = outbox.attempt!(posting, document)
+        body = outbox.attempt!(posting, document_for(posting).to_json)
       end
 
       create(posting, body)
     rescue ActiveRecord::RecordNotFound
-      # Released or settled by the member in the meantime.
+      # Settled, or no longer sent, since this run reached it.
+      outbox.release_unsent!
     rescue QuickbooksItem::OnlineAccounts::SendingStopped
       outbox.release_unsent!
     rescue QuickbooksItem::OnlineAccounts::Unusable => error
@@ -91,8 +88,8 @@ class QuickbooksItem::OnlineCourier
         confirm(posting, record)
       elsif ACCOUNT_GONE_CODES.include?(error.code) && accounts_changed?(posting)
         # QuickBooks stored nothing, so it is planned afresh with the right account.
-        posting.destroy!
-      elsif posting.persisted?
+        outbox.discard!(posting)
+      elsif QuickbooksPosting.exists?(posting.id)
         outbox.reject!(posting, code: error.code, message: error.message)
       end
     end
@@ -106,7 +103,7 @@ class QuickbooksItem::OnlineCourier
       mappings.map { |mapping| accounts.id_for(mapping) } != before
     rescue QuickbooksItem::OnlineAccounts::Unusable => error
       outbox.hold!(posting, error.mapping, problem: error.message)
-      posting.destroy!
+      outbox.discard!(posting)
       false
     end
 
