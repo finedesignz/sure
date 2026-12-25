@@ -5,7 +5,7 @@ import {
   CHART_TOOLTIP_CONTEXT_CLASSES,
   CHART_TOOLTIP_VALUE_CLASSES,
 } from "utils/chart_tooltip";
-import widestLabel from "utils/widest_label";
+import axisColumnWidth from "utils/axis_column";
 
 // One line per selected category for the Reports activity breakdown. The
 // dashboard charts are single-series or fixed two-series, so this controller
@@ -92,15 +92,14 @@ export default class extends Controller {
       .range([innerHeight, 0]);
 
     // Amounts sit left of the plot, in a column that grows for long ones.
-    const widest = widestLabel(
+    margin.left = axisColumnWidth(
       svg,
       y.ticks(4).map((tick) => this._formatCompact(tick)),
-      { "font-size": "11px" },
+      { base: margin.left, padding: 8, styles: { "font-size": "11px" } },
     );
-    margin.left = Math.max(margin.left, widest + 8);
     const innerWidth = width - margin.left - margin.right;
-    // No room left for a plot beside the amounts.
-    if (innerWidth <= 0) {
+    // A plot narrower than its amounts isn't worth drawing.
+    if (innerWidth < margin.left) {
       this._teardown();
       return;
     }

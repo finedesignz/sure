@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 import * as d3 from "d3";
 import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import SettledResize from "utils/settled_resize";
-import widestLabel from "utils/widest_label";
+import axisColumnWidth from "utils/axis_column";
 
 // Cumulative spending chart for the dashboard "spending" widget: the selected
 // month's running total (green, ending today while the month is in progress)
@@ -125,12 +125,15 @@ export default class extends Controller {
 
     // Room on the right for the axis labels ($0, $1.5K, …), like the
     // reference design; the curves run to the axis, not the card edge.
-    const widest = widestLabel(
+    this._margins.right = axisColumnWidth(
       svg,
       y.ticks(4).map((tick) => this._formatCompact(tick)),
-      { "font-size": "12px", "font-weight": "500" },
+      {
+        base: MARGIN.right,
+        padding: AXIS_PADDING,
+        styles: { "font-size": "12px", "font-weight": "500" },
+      },
     );
-    this._margins.right = Math.max(MARGIN.right, widest + AXIS_PADDING);
     const innerWidth = width - margin.left - this._margins.right;
     // A plot narrower than its amounts isn't worth drawing. This also keeps the
     // column within the half of the chart a resize can hold it at
