@@ -110,6 +110,7 @@ en:
         fifo: First in, first out (FIFO)
     index:
       accounts: Accounts
+      cd_register: CD register
       financekit_accounts:
         title: Apple Wallet
         description: Manage Apple Wallet connections and sync in the Sure iOS app.

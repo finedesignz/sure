@@ -365,7 +365,7 @@ class Family::DataImporter
           assign_liability_details(accountable, accountable_data)
 
           # Copy any other accountable attributes
-          safe_accountable_attrs = %w[subtype locked_attributes]
+          safe_accountable_attrs = %w[subtype locked_attributes maturity_date apy maturity_decision]
           safe_accountable_attrs.each do |attr|
             if accountable.respond_to?("#{attr}=") && accountable_data[attr].present?
               accountable.send("#{attr}=", accountable_data[attr])

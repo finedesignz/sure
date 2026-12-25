@@ -14,7 +14,8 @@ module InsightsHelper
     "bill_not_covered" => "calendar-x",
     "loan_payment_change" => "landmark",
     "bank_fees" => "receipt",
-    "fixed_commitments_ratio" => "scale"
+    "fixed_commitments_ratio" => "scale",
+    "cd_maturity" => "calendar-clock"
   }.freeze
 
   def insight_icon_key(insight)
@@ -91,6 +92,8 @@ module InsightsHelper
       facts["new_payment"] && [ facts["new_payment"], facts["effective_on"] ]
     when "bank_fees"
       facts["amount"] && [ facts["amount"], t("insights.figures.fee_charges", count: facts["count"].to_i) ]
+    when "cd_maturity"
+      facts["balance"] && [ facts["balance"], facts["matures_on"] ]
     when "fixed_commitments_ratio"
       facts["current_ratio"] && [ "#{facts["current_ratio"]}%", t("insights.figures.of_income") ]
     end
@@ -120,6 +123,8 @@ module InsightsHelper
       { text: t("insights.actions.bank_fees"),
         href: transactions_path(q: { account_ids: [ account.id ], categories: fee_names, status: [ "confirmed" ], types: [ "expense", "income" ],
                                      start_date: insight.period_start.to_s, end_date: insight.period_end.to_s }) }
+    when "cd_maturity"
+      insight_account(insight) && { text: t("insights.actions.cd_maturity"), href: cds_path }
     when "subscription_audit"
       { text: t("insights.actions.subscription_audit"), href: recurring_transactions_path }
     when "cash_flow_warning", "fixed_commitments_ratio"
@@ -205,7 +210,7 @@ module InsightsHelper
       :negative
     when "loan_payment_change"
       metadata["new_payment"].to_f < metadata["previous_payment"].to_f ? :positive : :warning
-    when "budget_at_risk", "maintained_goal_depleted", "bank_fees", "fixed_commitments_ratio"
+    when "budget_at_risk", "maintained_goal_depleted", "bank_fees", "fixed_commitments_ratio", "cd_maturity"
       # Warning, not negative: the reserve is short, not overdrawn, and red is
       # reserved here for money actually going the wrong side of zero.
       :warning

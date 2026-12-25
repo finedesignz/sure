@@ -1,5 +1,5 @@
 class Depository < ApplicationRecord
-  include Accountable
+  include Accountable, CertificateOfDeposit
 
   DEFAULT_SUBTYPE = "checking"
 

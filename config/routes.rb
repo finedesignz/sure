@@ -789,6 +789,7 @@ Rails.application.routes.draw do
   end
 
   resources :depositories, only: %i[new create edit update]
+  resources :cds, only: %i[index edit update]
   resources :investments, only: %i[new create edit update]
   resources :properties, only: %i[new create edit update] do
     member do

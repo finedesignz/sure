@@ -33,6 +33,29 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Depository", account.accountable_type
   end
 
+  test "restores the term of a certificate of deposit" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: {
+          id: "old-account-cd",
+          name: "Test CD",
+          balance: "5000.00",
+          currency: "USD",
+          accountable_type: "Depository",
+          accountable: { subtype: "cd", maturity_date: "2027-03-01", apy: "4.25", maturity_decision: "renew" }
+        }
+      }
+    ])
+
+    result = Family::DataImporter.new(@family, ndjson).import!
+
+    cd = Account.find(result[:account_ids].first).accountable
+    assert_equal Date.new(2027, 3, 1), cd.maturity_date
+    assert_equal BigDecimal("4.25"), cd.apy
+    assert_equal "renew", cd.maturity_decision
+  end
+
   test "round trips loan terms through full export" do
     source_family = Family.create!(name: "Source Loan Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(

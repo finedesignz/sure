@@ -1,0 +1,47 @@
+---
+en:
+  activerecord:
+    attributes:
+      depository:
+        apy: APY
+        maturity_date: Maturity date
+        maturity_decision: Decision at maturity
+  cds:
+    decisions:
+      renew: Renew
+      undecided: Undecided
+      withdraw: Withdraw
+    edit:
+      apy: APY (%)
+      cancel: Cancel
+      decision: Decision at maturity
+      decision_hint: A decision applies to one maturity date. Changing the date without changing the decision sets it back to undecided.
+      maturity_date: Maturity date
+      save: Save
+      title: Term of %{account}
+    index:
+      account: Account
+      actions: Actions
+      apy: APY
+      balance: Balance
+      decision: At maturity
+      edit: Edit
+      edit_account: Edit the term of %{account}
+      empty_description: Accounts with the subtype Certificate of Deposit appear here.
+      empty_title: No certificates of deposit
+      estimate_note: "Estimated interest is from today to maturity: balance × ((1 + APY) ^ (days ÷ 365) − 1). It assumes the balance and rate stay the same. Your bank's figure may differ."
+      estimated_interest: Estimated interest
+      maturity_date: Maturity date
+      time_left: Time left
+      title: CD register
+    time_left:
+      days:
+        one: "%{count} day"
+        other: "%{count} days"
+      matured:
+        one: Matured %{count} day ago
+        other: Matured %{count} days ago
+      no_date: No date set
+      today: Matures today
+    update:
+      success: CD term updated

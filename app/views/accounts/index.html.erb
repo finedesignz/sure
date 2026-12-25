@@ -1,6 +1,14 @@
 <%= content_for :page_title, t(".accounts") %>
 <%= content_for :page_actions do %>
   <%= render "accounts/sync_controls", family: Current.family %>
+  <% if @has_certificates_of_deposit %>
+    <%= render DS::Link.new(
+      text: t(".cd_register"),
+      href: cds_path,
+      variant: "secondary",
+      icon: "calendar-clock"
+    ) %>
+  <% end %>
   <%= render DS::Link.new(
     text: t(".new_account"),
     href: new_account_path(return_to: accounts_path),
