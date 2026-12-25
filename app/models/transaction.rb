@@ -391,27 +391,29 @@ class Transaction < ApplicationRecord
   # touched.
   def self.reassign_category!(scope, category_id)
     transaction do
-      previous_category_ids = scope.reorder(nil).lock("FOR UPDATE OF transactions").pluck(:id, :category_id).to_h
-
       # Lock inside the scope so a concurrent category edit is rechecked before
       # its ID reaches the UPDATE, rather than overwriting the new category.
+      # The locked subquery also hands back each row's old category, for the
+      # change history.
       sql = <<~SQL
         UPDATE #{quoted_table_name}
         SET category_id = #{connection.quote(category_id)}
-        WHERE id IN (#{scope.reselect(:id).lock("FOR UPDATE OF transactions").to_sql})
-        RETURNING id
+        FROM (#{scope.reselect(:id, :category_id).lock("FOR UPDATE OF transactions").to_sql}) AS previous
+        WHERE #{quoted_table_name}.id = previous.id
+        RETURNING #{quoted_table_name}.id, previous.category_id
       SQL
 
       # Execute the write without read-query memoization and clear cached
       # reads before selecting the affected entries.
-      updated_ids = connection.exec_query(sql, "Transaction Reassign Category").rows.flatten
+      previous_category_ids = connection.exec_query(sql, "Transaction Reassign Category").rows.to_h
+      updated_ids = previous_category_ids.keys
       connection.clear_query_cache
 
       next 0 if updated_ids.empty?
 
       yield updated_ids if block_given?
 
-      LedgerChange.capture_recategorization(previous_category_ids.slice(*updated_ids), category_id)
+      LedgerChange.capture_recategorization(previous_category_ids, category_id)
 
       # Touch exactly the rows the UPDATE reassigned (RETURNING), so a
       # transaction entering the scope mid-merge can't be updated without its

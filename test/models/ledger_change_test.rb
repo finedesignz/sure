@@ -97,6 +97,45 @@ class LedgerChangeTest < ActiveSupport::TestCase
     assert_equal Date.current, change.closed_through
   end
 
+  test "records entries created by a file import" do
+    @family.update!(books_closed_on: Date.new(2024, 12, 31))
+    import = imports(:transaction)
+    import.update!(
+      account: @account,
+      raw_file_str: "date,name,amount\n01/01/2024,Backdated row,100\n",
+      date_col_label: "date", amount_col_label: "amount", name_col_label: "name", date_format: "%m/%d/%Y"
+    )
+    import.generate_rows_from_csv
+
+    import.reload.publish
+
+    change = LedgerChange.where(entry_id: import.entries.sole.id).sole
+    assert_equal "added", change.action
+    assert_equal Date.new(2024, 12, 31), change.closed_through
+  end
+
+  test "keeps the name of a user who has since been removed" do
+    member = users(:family_member)
+    sign_in_as member
+    entry = create_transaction(account: @account)
+    Current.reset
+
+    member.destroy!
+
+    change = LedgerChange.where(entry_id: entry.id).sole
+    assert_nil change.user
+    assert_equal "Jakob Dylan", change.user_name
+  end
+
+  test "history stays with its family when the account moves" do
+    sign_in_as @user
+    entry = create_transaction(account: @account)
+
+    @account.update_columns(family_id: users(:empty).family_id, owner_id: users(:empty).id)
+
+    assert_empty LedgerChange.visible_to(users(:empty)).where(entry_id: entry.id)
+  end
+
   test "records nothing when a whole account is deleted" do
     account = @family.accounts.create!(name: "Temporary", balance: 0, currency: "USD", owner: @user, accountable: Depository.new)
     create_transaction(account: account)

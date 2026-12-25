@@ -1,4 +1,6 @@
 class ImportSessionJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :high_priority
 
   def perform(import_session)

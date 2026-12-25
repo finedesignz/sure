@@ -1628,10 +1628,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_040000) do
   end
 
   create_table "ledger_changes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
     t.uuid "account_id", null: false
     t.uuid "entry_id", null: false
     t.uuid "user_id"
     t.uuid "impersonator_id"
+    t.string "user_name"
+    t.string "impersonator_name"
     t.string "action", null: false
     t.string "entry_type", null: false
     t.date "entry_date", null: false
@@ -1644,6 +1647,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_040000) do
     t.index ["account_id", "created_at"], name: "index_ledger_changes_after_close", where: "(closed_through IS NOT NULL)"
     t.index ["account_id", "created_at"], name: "index_ledger_changes_on_account_id_and_created_at"
     t.index ["entry_id"], name: "index_ledger_changes_on_entry_id"
+    t.index ["family_id"], name: "index_ledger_changes_on_family_id"
     t.index ["impersonator_id"], name: "index_ledger_changes_on_impersonator_id"
     t.index ["user_id"], name: "index_ledger_changes_on_user_id"
     t.check_constraint "action::text = ANY (ARRAY['added'::character varying, 'edited'::character varying, 'removed'::character varying]::text[])", name: "chk_ledger_changes_action"
@@ -3435,6 +3439,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_040000) do
   add_foreign_key "kraken_accounts", "kraken_items"
   add_foreign_key "kraken_items", "families"
   add_foreign_key "ledger_changes", "accounts", on_delete: :cascade
+  add_foreign_key "ledger_changes", "families", on_delete: :cascade
   add_foreign_key "ledger_changes", "users", column: "impersonator_id", on_delete: :nullify
   add_foreign_key "ledger_changes", "users", on_delete: :nullify
   add_foreign_key "llm_usages", "families"

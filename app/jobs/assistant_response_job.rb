@@ -1,4 +1,6 @@
 class AssistantResponseJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as { Ai::Routes.queue_for(:chat) }
 
   def perform(message, assistant_message = nil)

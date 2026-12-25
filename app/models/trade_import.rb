@@ -49,6 +49,7 @@ class TradeImport < Import
       end
 
       Trade.import!(trades, recursive: true)
+      LedgerChange.capture_entries(trades.map { _1.entry.id }, action: "added")
     end
   end
 

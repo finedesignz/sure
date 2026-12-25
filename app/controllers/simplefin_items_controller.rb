@@ -648,8 +648,12 @@ class SimplefinItemsController < ApplicationController
         end
 
         # Move all entries to target account, and their change history with them
+        moved_entry_ids = source_account.entries.ids
         source_account.entries.update_all(account_id: target_account.id)
         LedgerChange.where(account_id: source_account.id).update_all(account_id: target_account.id)
+        LedgerChange.capture_entries(moved_entry_ids, action: "edited") do
+          { "account" => [ source_account.name, target_account.name ] }
+        end
 
         # Destroy the now-empty source account
         source_account.destroy!

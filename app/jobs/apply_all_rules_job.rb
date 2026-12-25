@@ -1,4 +1,6 @@
 class ApplyAllRulesJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :medium_priority
 
   retry_on Rule::Runner::LockBusy, wait: 30.seconds, attempts: 20
