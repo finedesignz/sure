@@ -170,6 +170,14 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert_not posting.reload.handed_over?
   end
 
+  test "hands nothing over that was edited since it was claimed" do
+    posting = outbox.next_postings(limit: 1).sole
+    @entry.update!(amount: 20)
+
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+    assert_equal 20, outbox.next_postings(limit: 1).sole.amount
+  end
+
   test "discards a refused posting, but never one the member settled" do
     posting = unanswered_posting
     outbox.settle!(QuickbooksPosting.find(posting.id))

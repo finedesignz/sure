@@ -61,7 +61,8 @@ way to send. An edition must keep to this order:
    `quickbooks_posting_entries` has
    a unique index on connection and entry, so an entry has at most one posting.
 2. `attempt!(posting, body)` saves the exact request before it leaves, and
-   returns what to send: on a repeat, the body saved the first time.
+   returns what to send: on a repeat, the body saved the first time. It raises
+   `RecordNotFound` when the entry was edited, or is no longer sent, since the claim.
 3. Then exactly one of:
    - `confirm!` when QuickBooks says it stored it;
    - `reject!` **only** when QuickBooks says it stored nothing;
