@@ -1049,7 +1049,8 @@ class Family::DataImporter
 
         entry ||= Entry.new(entryable: transaction)
         # An earlier run of the same session may have made the parts already.
-        # Splitting again would count the money twice.
+        # Splitting again would count the money twice, and moving only the
+        # parent would leave the parts behind.
         already_split = entry.persisted? && entry.split_parent?
         entry.assign_attributes(
           account: account,
@@ -1058,8 +1059,9 @@ class Family::DataImporter
           name: data["name"] || "Imported transaction",
           currency: data["currency"] || account.currency,
           notes: data["notes"],
-          excluded: already_split || data["excluded"] || false
+          excluded: data["excluded"] || false
         )
+        entry.restore_attributes(%w[amount currency date excluded]) if already_split
         if @import_session
           entry.external_id = session_entry_external_id("Transaction", old_id)
           entry.source = session_entry_source
@@ -1097,7 +1099,8 @@ class Family::DataImporter
       records.each do |record|
         data = record["data"]
         transaction_id = mapped_id(:transactions, data["transaction_id"], record_type: "TransactionReimbursement", required: false)
-        unless transaction_id
+        # A retry can point at a part that has since been removed.
+        unless transaction_id && @family.transactions.exists?(id: transaction_id)
           increment_summary("TransactionReimbursement", :skipped)
           next
         end
@@ -1121,7 +1124,7 @@ class Family::DataImporter
         data = record["data"]
         transaction_id = mapped_id(:transactions, data["transaction_id"], record_type: "TransactionQuestion", required: false)
         text = data["question"].to_s.strip.first(TransactionQuestion::MAX_LENGTH)
-        unless transaction_id && text.present?
+        unless transaction_id && text.present? && @family.transactions.exists?(id: transaction_id)
           increment_summary("TransactionQuestion", :skipped)
           next
         end

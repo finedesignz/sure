@@ -220,6 +220,16 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     assert_nil reimbursement.reload.reimbursed_on
   end
 
+  test "a follow-up for a transaction since removed is skipped" do
+    importer = Family::DataImporter.new(families(:dylan_family), "")
+    importer.instance_variable_get(:@id_mappings)[:transactions]["gone"] = SecureRandom.uuid
+
+    assert_no_difference [ "TransactionReimbursement.count", "TransactionQuestion.count" ] do
+      importer.send(:import_transaction_reimbursements, [ { "data" => { "transaction_id" => "gone" } } ])
+      importer.send(:import_transaction_questions, [ { "data" => { "transaction_id" => "gone", "question" => "Why?" } } ])
+    end
+  end
+
   test "a date the database cannot hold is no date" do
     assert_nil TransactionReimbursement.parse_date("0000-01-01")
     assert_nil TransactionReimbursement.parse_date("2026-13-01")
