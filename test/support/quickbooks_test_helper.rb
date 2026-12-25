@@ -21,6 +21,11 @@ module QuickbooksTestHelper
     create_transaction(attributes).tap { |entry| entry.update_columns(created_at: 3.days.ago) }
   end
 
+  def split_settled(entry, *amounts)
+    entry.split!(amounts.map { |amount| { name: "Part #{amount}", amount: amount, category_id: categories(:food_and_drink).id } })
+    entry.child_entries.each { |child| child.update_columns(created_at: 3.days.ago) }
+  end
+
   def create_settled_transfer(amount: 250, from: accounts(:depository), to: accounts(:credit_card), status: "confirmed")
     outflow = create_settled_transaction(account: from, amount: amount, name: "Card payment", category: nil)
     inflow = create_settled_transaction(account: to, amount: -amount, name: "Payment received", category: nil)

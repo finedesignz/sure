@@ -1,0 +1,130 @@
+require "test_helper"
+
+class QuickbooksItem::ReturnedEntriesTest < ActiveSupport::TestCase
+  include QuickbooksTestHelper
+
+  setup { @item = create_quickbooks_item }
+
+  test "a transaction that comes back under a new id counts as sent" do
+    entry = create_settled_transaction(amount: 30)
+    send_all
+    entry.destroy!
+    create_settled_transaction(amount: 30, name: "Under another name", category: nil)
+    another = create_settled_transaction(amount: 30)
+
+    assert_equal [ another.id ], send_all.flat_map { |posting| posting.posting_entries.pluck(:entry_id) }
+    assert_empty send_all
+    assert_empty @item.postings.changed_since_sent
+  end
+
+  test "so does one in an account that was added again" do
+    connected = accounts(:connected)
+    connected.update_columns(created_at: 1.year.ago)
+    @item.chart.for_account(connected).update!(enabled: true)
+    create_settled_transaction(account: connected, amount: 30)
+    send_all
+    Entry.where(account: connected).destroy_all
+    connected.destroy!
+
+    create_settled_transaction(amount: 30, name: "Unrelated, in an account that was there before")
+    assert_equal [ "Unrelated, in an account that was there before" ], send_all.map(&:memo)
+
+    again = Account.create!(family: @item.family, owner: @item.user, name: "Again", balance: 0, currency: "USD", accountable: Depository.new)
+    again.update_columns(created_at: 1.minute.from_now)
+    @item.chart.for_account(again).update!(enabled: true)
+    create_settled_transaction(account: again, amount: 30)
+    assert_empty send_all
+  end
+
+  test "splits don't hide what was sent" do
+    entry = create_settled_transaction(amount: 100)
+    split_settled(entry, 60, 40)
+    send_all
+    entry.reload.destroy!
+    whole = create_settled_transaction(amount: 100)
+    assert_empty send_all
+    assert_equal({ split_changed: 1 }, @item.reload.planner.waiting)
+
+    split_settled(whole, 70, 30)
+    assert_empty send_all
+  end
+
+  test "splitting or editing a returned transaction does not release it" do
+    entry = create_settled_transaction(amount: 100)
+    send_all
+    entry.destroy!
+    copy = create_settled_transaction(amount: 100)
+    assert_empty send_all
+
+    copy.update!(amount: 90)
+    assert_empty send_all
+    copy.update!(amount: 100)
+    split_settled(copy, 60, 40)
+    assert_empty send_all
+  end
+
+  test "a split sent in part holds back the whole when it returns" do
+    entry = create_settled_transaction(amount: 100)
+    split_settled(entry, 60, 40)
+    @item.outbox.each_posting(limit: 1) { |posting| hand_over(posting) }
+    entry.reload.destroy!
+    create_settled_transaction(amount: 100)
+
+    assert_empty send_all
+  end
+
+  test "the other leg of a returned transfer clears against what was sent" do
+    transfer = create_settled_transfer(to: accounts(:connected))
+    send_all
+    transfer.outflow_transaction.entry.destroy!
+    paid = create_settled_transaction(amount: 250, category: nil)
+    Transfer.create!(outflow_transaction: paid.entryable, inflow_transaction: transfer.inflow_transaction.reload, status: "confirmed")
+    @item.chart.for_account(accounts(:connected)).update!(enabled: true)
+
+    posting = send_all.sole
+
+    assert_equal [ "deposit", QuickbooksMapping::TRANSFER_CLEARING ], [ posting.kind, posting.document["counter_key"] ]
+  end
+
+  test "the member can send one after all, for good" do
+    entry = create_settled_transaction(amount: 30)
+    sent = send_all.sole
+    entry.destroy!
+    create_settled_transaction(amount: 30)
+    assert_empty send_all
+    assert_equal [ sent ], @item.postings.relinked
+
+    @item.outbox.unlink!(sent)
+
+    assert_equal 1, send_all.size
+    assert_empty @item.postings.relinked
+    assert_empty send_all
+  end
+
+  test "stays quick with thousands of returned transactions" do
+    posting = @item.postings.create!(kind: "expense", date: Date.current, amount: 1, currency: "USD", request_id: "x", request_body: "x", status: "sent")
+    rows = Array.new(3000) do |index|
+      id = SecureRandom.uuid
+      { quickbooks_item_id: @item.id, quickbooks_posting_id: posting.id, entry_id: id, root_entry_id: id, created_at: 1.day.ago,
+        account_id: accounts(:depository).id, date: (3 + index % 25).days.ago.to_date, amount: 50_000 + index, root_amount: 50_000 + index }
+    end
+    QuickbooksPostingEntry.insert_all!(rows)
+    entry = create_settled_transaction(amount: 1)
+
+    queries = capture_sql_queries { assert_empty QuickbooksItem::ReturnedEntries.new(@item).matches }
+
+    assert_operator queries.size, :<, 15
+    assert_equal [ entry.id ], @item.planner(only: [ entry.id ]).ready_entry_ids
+  end
+
+  private
+    def send_all
+      @item.reload.outbox.each_posting(limit: 50).map { |posting| hand_over(posting) }
+    end
+
+    def hand_over(posting)
+      @item.outbox.attempt!(posting, "body")
+      @item.outbox.confirm!(posting, remote_type: "Purchase", remote_id: "1")
+      posting
+    end
+end

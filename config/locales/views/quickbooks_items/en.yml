@@ -12,10 +12,12 @@ en:
       disconnected: Disconnected
       needs_attention: Needs attention
       rejected: Refused by QuickBooks
+      relinked: Recognized as already sent
       retried: Retried by you
       retry_scheduled: Will try again
       sent: Sent
       sync_failed: Sync failed
+      unlinked: Marked as a different transaction
     index:
       company: Company
       connections: QuickBooks connections
@@ -38,6 +40,7 @@ en:
       reason: Reason
       retry: Try again
       transaction: Transaction
+      unlink: Send anyway
     show:
       changed:
         subtitle: You changed or deleted these in Sure after they were sent. Sure doesn't update QuickBooks, so correct them there if needed.
@@ -66,6 +69,9 @@ en:
           other: "%{count} transactions ready to send"
         subtitle: A sent transaction can't be taken back from here, so Sure waits until each one is settled.
         title: Waiting to send
+      relinked:
+        subtitle: These came back after the original was deleted, for example with an account you imported again. They match a transaction QuickBooks already has, so Sure doesn't send them again.
+        title: Already in QuickBooks
       requires_update: QuickBooks no longer accepts this connection. Reconnect to carry on.
       settings:
         accounts: Accounts to send
@@ -94,9 +100,6 @@ en:
       foreign_currency:
         one: 1 is in another currency and won't be sent
         other: "%{count} are in another currency and won't be sent"
-      sent_before:
-        one: 1 looks like a transaction already sent whose original was deleted here, so it is held back
-        other: "%{count} look like transactions already sent whose originals were deleted here, so they are held back"
       settling:
         one: 1 was added in the last day and is still settling
         other: "%{count} were added in the last day and are still settling"
@@ -115,3 +118,5 @@ en:
   quickbooks_postings:
     retry:
       success: Trying again.
+    unlink:
+      success: It will be sent as a separate transaction.

@@ -33,13 +33,19 @@
 
   <% if @problems.any? %>
     <%= settings_section title: t(".problems.title"), subtitle: t(".problems.subtitle") do %>
-      <%= render "quickbooks_items/postings", postings: @problems, label: t(".problems.title"), retryable: true %>
+      <%= render "quickbooks_items/postings", postings: @problems, label: t(".problems.title"), action: :retry %>
     <% end %>
   <% end %>
 
   <% if @changed_postings.any? %>
     <%= settings_section title: t(".changed.title"), subtitle: t(".changed.subtitle") do %>
-      <%= render "quickbooks_items/postings", postings: @changed_postings, label: t(".changed.title"), retryable: false %>
+      <%= render "quickbooks_items/postings", postings: @changed_postings, label: t(".changed.title"), action: nil %>
+    <% end %>
+  <% end %>
+
+  <% if @relinked_postings.any? %>
+    <%= settings_section title: t(".relinked.title"), subtitle: t(".relinked.subtitle") do %>
+      <%= render "quickbooks_items/postings", postings: @relinked_postings, label: t(".relinked.title"), action: :unlink %>
     <% end %>
   <% end %>
 

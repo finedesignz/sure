@@ -30,9 +30,8 @@ back what is likely to change, because a sent transaction can't be taken back:
 | Category | It has one, unless "Send transactions without a category" is on |
 | Currency | Never sent: it is not in the company's home currency |
 | Split | Never sent: QuickBooks already holds this money under a different split |
-| Sent before | Never sent: it matches the date, amount and account of a sent transaction whose entry is gone, as when an account is deleted and imported again. One is held for each |
 | Transfer changed | Never sent: its other leg was sent as part of a different transfer |
-| Account problem | QuickBooks can use the account it posts to. Checked again on every run |
+| Account problem | QuickBooks can use the account it posts to. Checked again after a day, after a rename, or when the member presses Sync |
 
 A sent transaction that is later edited, excluded or deleted in Sure, or whose
 transfer is undone, is listed
@@ -68,6 +67,14 @@ Whether QuickBooks may hold a posting is `handed_over?`, never the attempt count
 which a manual retry resets. Only a posting that wasn't handed over may be refused
 or dropped on Sure's side. An account QuickBooks can't use is `hold!`, which keeps
 back everything that posts to it, not `reject!`.
+
+An account that is deleted and imported again comes back with new entry ids.
+[`ReturnedEntries`](../../app/models/quickbooks_item/returned_entries.rb) matches its
+transactions to the sent ones whose entries are gone, and `relink_returned_entries!`
+passes the claims on. The page lists them, with a way to send one after all.
+
+Whether an entry was sent is asked of the company (`company_posting_entries`), not
+of one connection row.
 
 Disconnecting keeps the connection row and its postings, and reconnecting the
 same company (`company_key`) must reuse that row. Resetting the family's financial

@@ -29,6 +29,7 @@ class CreateQuickbooksSync < ActiveRecord::Migration[8.1]
       t.boolean :enabled, null: false, default: true
       # Why QuickBooks can't use this account, until the next run checks again.
       t.text :problem
+      t.datetime :recheck_at
       t.timestamps
 
       t.index [ :quickbooks_item_id, :key ], unique: true
@@ -71,6 +72,12 @@ class CreateQuickbooksSync < ActiveRecord::Migration[8.1]
       t.uuid :category_id
       t.date :date, null: false
       t.decimal :amount, precision: 19, scale: 4, null: false
+      # Amount of the whole transaction, when this is one part of a split.
+      t.decimal :root_amount, precision: 19, scale: 4, null: false
+      # Set when the entry came back under a new id: see Outbox#relink_returned_entries!
+      t.uuid :relinked_from
+      t.datetime :relinked_at
+      t.boolean :relinkable, null: false, default: true
       t.datetime :created_at, null: false
 
       t.index [ :quickbooks_item_id, :entry_id ], unique: true, name: "index_quickbooks_posting_entries_on_item_and_entry"

@@ -2184,6 +2184,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_180000) do
     t.string "kind", null: false
     t.text "problem"
     t.uuid "quickbooks_item_id", null: false
+    t.datetime "recheck_at"
     t.string "remote_id"
     t.string "remote_name", null: false
     t.datetime "updated_at", null: false
@@ -2199,6 +2200,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_180000) do
     t.uuid "entry_id", null: false
     t.uuid "quickbooks_item_id", null: false
     t.uuid "quickbooks_posting_id", null: false
+    t.boolean "relinkable", default: true, null: false
+    t.datetime "relinked_at"
+    t.uuid "relinked_from"
+    t.decimal "root_amount", precision: 19, scale: 4, null: false
     t.uuid "root_entry_id", null: false
     t.index ["quickbooks_item_id", "entry_id"], name: "index_quickbooks_posting_entries_on_item_and_entry", unique: true
     t.index ["quickbooks_item_id", "root_entry_id"], name: "index_quickbooks_posting_entries_on_item_and_root"

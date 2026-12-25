@@ -13,6 +13,7 @@ class QuickbooksItem::Outbox
   REQUEST_ID_BYTES = 10
   FIRST_RETRY_AFTER = 2.minutes
   LONGEST_RETRY_AFTER = 6.hours
+  RECHECK_ACCOUNT_AFTER = 1.day
 
   def initialize(item)
     @item = item
@@ -29,19 +30,49 @@ class QuickbooksItem::Outbox
     return enum_for(:each_posting, limit: limit) unless block_given?
 
     release_unsent!
+    item.recheck_accounts!
+    relink_returned_entries!
     due = item.postings.due.where(attempts: ...MAX_ATTEMPTS).order(:created_at, :id).limit(limit).to_a
     due.each { |posting| yield posting }
 
-    item.planner.ready_entry_ids(limit: limit - due.size).each do |entry_id|
+    room = limit - due.size
+    item.planner.ready_entry_ids.each do |entry_id|
+      break unless room.positive?
+
       document = QuickbooksItem.find(item.id).planner(only: [ entry_id ]).documents.first
-      posting = document && claim(document)
-      yield posting if posting
+      posting = document && claim(document) or next
+      room -= 1
+      yield posting
     end
   end
 
   # Drops claims that never left Sure, so their entries are planned afresh.
   def release_unsent!
     item.postings.unsent.delete_all
+  end
+
+  # An account that is deleted and imported again comes back with new entry ids.
+  # Its transactions take over the claims of those they stand for, so they count
+  # as sent, whatever happens to them next.
+  def relink_returned_entries!
+    returned = QuickbooksItem::ReturnedEntries.new(item).matches
+    returned.each do |claims, root|
+      whole = claims.one? && claims.first.entry_id == claims.first.root_entry_id && !root.split_parent?
+      claims.each do |claim|
+        claim.update!(root_entry_id: root.id, account_id: root.account_id, relinked_at: Time.current,
+                      **(whole ? { entry_id: root.id, relinked_from: claim.entry_id } : {}))
+      end
+      item.log!("relinked", posting: claims.first.quickbooks_posting)
+    end
+  end
+
+  # The member says a returned transaction is a different one after all.
+  def unlink!(posting)
+    posting.posting_entries.where.not(relinked_at: nil).each do |claim|
+      gone_id = claim.relinked_from || claim.entry_id
+      claim.update!(entry_id: gone_id, root_entry_id: gone_id, relinked_from: nil, relinked_at: nil, relinkable: false)
+    end
+    item.log!("unlinked", posting: posting)
   end
 
   # @return [QuickbooksPosting, nil] nil when another process holds an entry
@@ -118,9 +149,10 @@ class QuickbooksItem::Outbox
   end
 
   # QuickBooks can't use the account behind `mapping`. That is one thing to fix,
-  # not one per transaction, so everything that posts to it waits.
-  def hold!(posting, mapping, problem:)
-    mapping.update!(problem: problem)
+  # not one per transaction, so everything that posts to it waits until
+  # `recheck_at`, a new name, or the member's next manual sync.
+  def hold!(posting, mapping, problem:, recheck_at: RECHECK_ACCOUNT_AFTER.from_now)
+    mapping.update!(problem: problem, recheck_at: recheck_at)
     item.log!("account_problem", level: "error", message: problem)
     posting.delete unless posting.handed_over?
   end
@@ -138,7 +170,8 @@ class QuickbooksItem::Outbox
     def claim_entry(posting, entry)
       posting.posting_entries.create!(
         quickbooks_item: item, entry_id: entry.id, root_entry_id: entry.parent_entry_id || entry.id,
-        account_id: entry.account_id, category_id: entry.entryable.category_id, date: entry.date, amount: entry.amount
+        account_id: entry.account_id, category_id: entry.entryable.category_id, date: entry.date, amount: entry.amount,
+        root_amount: (entry.parent_entry || entry).amount
       )
     end
 

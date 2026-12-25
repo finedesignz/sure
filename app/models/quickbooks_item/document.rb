@@ -7,8 +7,10 @@
 #   charge       a credit card purchase, into `counter`
 #   card_credit  a credit card refund or payment, out of `counter`
 #   transfer     money out of `account` into `counter`, both real accounts
-QuickbooksItem::Document = Data.define(:kind, :date, :amount, :currency, :account, :counter, :payee, :memo, :entries) do
+#
+# `transfer_leg` marks one side, or both, of a movement between accounts.
+QuickbooksItem::Document = Data.define(:kind, :date, :amount, :currency, :account, :counter, :payee, :memo, :entries, :transfer_leg) do
   def to_h_for_posting
-    { account_key: account.key, counter_key: counter.key, payee: payee, memo: memo }
+    { account_key: account.key, counter_key: counter.key, payee: payee, memo: memo, transfer_leg: transfer_leg }
   end
 end

@@ -151,7 +151,7 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
 
   test "sends the parts of a split, not the whole" do
     entry = create_settled_transaction(amount: 100)
-    split(entry, 60, 40)
+    split_settled(entry, 60, 40)
 
     assert_equal [ 40, 60 ], plan.documents.map { |document| document.amount.to_i }.sort
   end
@@ -159,7 +159,7 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
   test "does not send parts of a transaction QuickBooks holds whole" do
     entry = create_settled_transaction(amount: 100)
     @item.outbox.claim(plan.documents.sole)
-    split(entry, 60, 40)
+    split_settled(entry, 60, 40)
 
     assert_empty plan.documents
     assert_equal({ split_changed: 2 }, plan.waiting)
@@ -167,7 +167,7 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
 
   test "does not send the whole of a transaction QuickBooks holds in parts" do
     entry = create_settled_transaction(amount: 100)
-    split(entry, 60, 40)
+    split_settled(entry, 60, 40)
     plan.documents.each { |document| @item.outbox.claim(document) }
     entry.reload.unsplit!
 
@@ -178,43 +178,16 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
   test "does not send a transfer whose other leg is part of a transaction QuickBooks holds whole" do
     received = create_settled_transaction(account: @card, amount: -100)
     @item.outbox.claim(plan.documents.sole)
-    split(received, -60, -40)
+    split_settled(received, -60, -40)
     paid = create_settled_transaction(amount: 60)
     Transfer.create!(outflow_transaction: paid.entryable, inflow_transaction: received.child_entries.find_by!(amount: -60).entryable, status: "confirmed")
 
     assert_empty plan.documents
   end
 
-  test "an account deleted and imported again is not sent again" do
-    entry = create_settled_transaction(account: accounts(:connected), amount: 30)
-    @item.chart.for_account(accounts(:connected)).update!(enabled: true)
-    @item.outbox.claim(plan.documents.sole)
-    entry.destroy!
-    Entry.where(account: accounts(:connected)).delete_all
-    accounts(:connected).destroy!
-
-    again = create_settled_transaction(amount: 30, name: "Under another name")
-    assert_equal({ sent_before: 1 }, plan.waiting)
-    assert_empty plan.documents
-
-    another = create_settled_transaction(amount: 30)
-    assert_equal [ another.id ], plan.ready_entry_ids(limit: 5)
-    assert_equal 1, @item.planner(only: [ another.id ]).documents.size
-    assert_empty @item.planner(only: [ again.id ]).documents
-  end
-
-  test "a deleted transaction holds back no other account's" do
-    entry = create_settled_transaction(amount: 30)
-    @item.outbox.claim(plan.documents.sole)
-    entry.destroy!
-    create_settled_transaction(account: @card, amount: 30)
-
-    assert_equal 1, plan.documents.size
-  end
-
   test "still sends the parts left when only one part was sent" do
     entry = create_settled_transaction(amount: 100)
-    split(entry, 60, 40)
+    split_settled(entry, 60, 40)
     @item.outbox.claim(plan.documents.first)
 
     assert_equal 1, plan.documents.size
@@ -225,10 +198,5 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
     # A fresh planner each time, as every sync gets.
     def plan
       @item.reload.planner
-    end
-
-    def split(entry, *amounts)
-      entry.split!(amounts.map { |amount| { name: "Part #{amount}", amount: amount, category_id: categories(:food_and_drink).id } })
-      entry.child_entries.each { |child| child.update_columns(created_at: 3.days.ago) }
     end
 end

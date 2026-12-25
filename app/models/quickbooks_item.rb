@@ -131,6 +131,22 @@ class QuickbooksItem < ApplicationRecord
     false
   end
 
+  # What was sent to this company through any connection. A member who moves to
+  # another family takes theirs along, but not every account it sent for.
+  def company_posting_entries
+    return posting_entries if company_key.nil?
+
+    QuickbooksPostingEntry.where(quickbooks_item_id: QuickbooksItem.where(edition: edition, company_key: company_key).select(:id))
+  end
+
+  # Gives accounts QuickBooks couldn't use another try once their time has come,
+  # or right away when the member asks.
+  def recheck_accounts!(now: false)
+    held = mappings.where.not(problem: nil)
+    held = held.where("recheck_at IS NULL OR recheck_at <= ?", Time.current) unless now
+    held.update_all(problem: nil, recheck_at: nil, updated_at: Time.current)
+  end
+
   # Hands the connection to another member once its own has left. They choose
   # afresh what is sent, and the record of what already was carries over.
   def adopt!(new_user)

@@ -48,6 +48,12 @@ class QuickbooksItem::ChartOfAccounts
     synthetic_mappings[key] || item.mappings.find_by!(key: key)
   end
 
+  # Whether #for_key can answer. A leg sent through another connection to the same
+  # company may have used a category this one doesn't have.
+  def known?(key)
+    synthetic_mappings.key?(key) || item.mappings.exists?(key: key)
+  end
+
   private
     attr_reader :item
 

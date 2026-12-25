@@ -31,6 +31,7 @@ class QuickbooksItemsController < ApplicationController
   end
 
   def sync
+    @quickbooks_item.recheck_accounts!(now: true)
     @quickbooks_item.sync_later if @quickbooks_item.connected? && !@quickbooks_item.syncing?
     redirect_to quickbooks_item_path(@quickbooks_item), notice: t(".success"), status: :see_other
   end
@@ -60,6 +61,7 @@ class QuickbooksItemsController < ApplicationController
       @mappings = @quickbooks_item.visible_mappings.ordered
       @problems = @quickbooks_item.visible_postings.needs_attention.recent.limit(50)
       @changed_postings = @quickbooks_item.visible_postings.changed_since_sent.recent.limit(50)
+      @relinked_postings = @quickbooks_item.visible_postings.relinked.recent.limit(50)
       @logs = @quickbooks_item.visible_logs.recent.includes(:posting).limit(50)
     end
 
