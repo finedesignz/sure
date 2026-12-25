@@ -1,0 +1,107 @@
+---
+en:
+  quickbooks_items:
+    destroy:
+      success: QuickBooks disconnected. The record of what was sent is kept, so reconnecting won't send it again.
+    editions:
+      desktop: QuickBooks Desktop
+      online: QuickBooks Online
+    events:
+      connected: Connected
+      disconnected: Disconnected
+      needs_attention: Needs attention
+      rejected: Refused by QuickBooks
+      retried: Retried by you
+      retry_scheduled: Will try again
+      sent: Sent
+      sync_failed: Sync failed
+    index:
+      company: Company
+      connections: QuickBooks connections
+      edition: Edition
+      empty_description: Transactions go one way, from Sure to QuickBooks.
+      empty_title: No QuickBooks company connected
+      lede: Send your transactions to QuickBooks as you go. Sure never changes or deletes anything already in QuickBooks.
+      status: Status
+      title: QuickBooks
+    kinds:
+      bank: bank account
+      clearing: transfers without a match
+      credit_card: credit card
+      expense: expense
+      income: income
+    postings:
+      action: Action
+      amount: Amount
+      date: Date
+      reason: Reason
+      retry: Try again
+      transaction: Transaction
+    show:
+      changed:
+        subtitle: You changed or deleted these in Sure after they were sent. Sure doesn't update QuickBooks, so correct them there if needed.
+        title: Changed after sending
+      disconnect: Disconnect
+      disconnect_confirm: Stop sending to this QuickBooks company? Nothing in QuickBooks is removed.
+      log:
+        details: Details
+        empty: Nothing has been sent yet.
+        event: Event
+        time: Time
+        title: Sync log
+        transaction: Transaction
+      mappings:
+        label: "%{name} (%{kind})"
+        save: Save names
+        subtitle: The QuickBooks account each Sure account and category goes to. Use the name of an existing account, or Sure creates it. Write a sub-account as Parent:Child.
+        title: Where things go
+      paused: Nothing is sent yet. Choose your accounts, check where things go, then switch on sending.
+      problems:
+        subtitle: QuickBooks refused these or never confirmed them. Fix the reason, then try again.
+        title: Needs attention
+      queue:
+        ready:
+          one: 1 transaction ready to send
+          other: "%{count} transactions ready to send"
+        subtitle: A sent transaction can't be taken back from here, so Sure waits until each one is settled.
+        title: Waiting to send
+      requires_update: QuickBooks no longer accepts this connection. Reconnect to carry on.
+      settings:
+        accounts: Accounts to send
+        save: Save settings
+        send_uncategorized: Send transactions without a category
+        sending_enabled: Send to QuickBooks
+        start_date: Send transactions from
+        start_date_hint: Pick a date after your last entry in QuickBooks, so nothing you already have there is entered again.
+        title: Settings
+      sync: Sync now
+    states:
+      disconnected: Disconnected
+      paused: Paused
+      requires_update: Needs reconnecting
+      sending: Sending
+    sync:
+      success: Sync started.
+    update:
+      success: Settings saved.
+    update_mappings:
+      success: Names saved.
+    waiting:
+      foreign_currency:
+        one: 1 is in another currency and won't be sent
+        other: "%{count} are in another currency and won't be sent"
+      settling:
+        one: 1 was added in the last day and is still settling
+        other: "%{count} were added in the last day and are still settling"
+      split_changed:
+        one: 1 was split differently after it was sent, so it is held back
+        other: "%{count} were split differently after they were sent, so they are held back"
+      transfer_to_review:
+        one: 1 is a suggested transfer you haven't confirmed
+        other: "%{count} are suggested transfers you haven't confirmed"
+      uncategorized:
+        one: 1 needs a category
+        other: "%{count} need a category"
+  quickbooks_postings:
+    retry:
+      success: Trying again.

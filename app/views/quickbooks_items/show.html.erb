@@ -1,0 +1,103 @@
+<%= content_for :page_title, @quickbooks_item.name_in_database %>
+
+<div class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2">
+      <%= render "quickbooks_items/status_pill", quickbooks_item: @quickbooks_item %>
+      <span class="text-sm text-secondary"><%= t("quickbooks_items.editions.#{@quickbooks_item.edition}") %></span>
+    </div>
+    <% if @quickbooks_item.connected? %>
+      <div class="flex items-center gap-2">
+        <%= render DS::Button.new(text: t(".sync"), icon: "refresh-cw", variant: :outline, method: :post,
+              href: sync_quickbooks_item_path(@quickbooks_item), disabled: @quickbooks_item.syncing?) %>
+        <%= render DS::Button.new(text: t(".disconnect"), variant: :outline_destructive, method: :delete,
+              href: quickbooks_item_path(@quickbooks_item), data: { turbo_confirm: t(".disconnect_confirm") }) %>
+      </div>
+    <% end %>
+  </div>
+
+  <% if @quickbooks_item.requires_update? %>
+    <%= render DS::Alert.new(variant: :warning, message: t(".requires_update")) %>
+  <% elsif @quickbooks_item.state == :paused %>
+    <%= render DS::Alert.new(variant: :info, message: t(".paused")) %>
+  <% end %>
+
+  <%= settings_section title: t(".queue.title"), subtitle: t(".queue.subtitle") do %>
+    <ul class="text-sm text-primary space-y-1">
+      <li><%= t(".queue.ready", count: @ready_count) %></li>
+      <% @waiting.each do |reason, count| %>
+        <li class="text-secondary"><%= t("quickbooks_items.waiting.#{reason}", count: count) %></li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <% if @problems.any? %>
+    <%= settings_section title: t(".problems.title"), subtitle: t(".problems.subtitle") do %>
+      <%= render "quickbooks_items/postings", postings: @problems, label: t(".problems.title"), retryable: true %>
+    <% end %>
+  <% end %>
+
+  <% if @changed_postings.any? %>
+    <%= settings_section title: t(".changed.title"), subtitle: t(".changed.subtitle") do %>
+      <%= render "quickbooks_items/postings", postings: @changed_postings, label: t(".changed.title"), retryable: false %>
+    <% end %>
+  <% end %>
+
+  <% if @quickbooks_item.connected? %>
+    <%= settings_section title: t(".settings.title") do %>
+      <%= styled_form_with model: @quickbooks_item, class: "space-y-4" do |form| %>
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium text-primary"><%= t(".settings.accounts") %></legend>
+          <%= hidden_field_tag "quickbooks_item[account_ids][]", "", id: nil %>
+          <% @accounts.each do |account| %>
+            <label class="flex items-center gap-2 text-sm text-primary">
+              <%= check_box_tag "quickbooks_item[account_ids][]", account.id, @enabled_account_ids.include?(account.id),
+                    id: dom_id(account, :quickbooks), class: "checkbox checkbox--light" %>
+              <%= account.name %>
+            </label>
+          <% end %>
+        </fieldset>
+
+        <%= form.date_field :start_date, label: t(".settings.start_date"), required: true %>
+        <p class="text-xs text-secondary"><%= t(".settings.start_date_hint") %></p>
+
+        <label class="flex items-center justify-between gap-4 text-sm text-primary" for="quickbooks_item_send_uncategorized">
+          <%= t(".settings.send_uncategorized") %>
+          <%= form.toggle :send_uncategorized %>
+        </label>
+        <label class="flex items-center justify-between gap-4 text-sm text-primary" for="quickbooks_item_sending_enabled">
+          <%= t(".settings.sending_enabled") %>
+          <%= form.toggle :sending_enabled %>
+        </label>
+
+        <%= form.submit t(".settings.save") %>
+      <% end %>
+    <% end %>
+
+    <% if @mappings.any? %>
+      <%= settings_section title: t(".mappings.title"), subtitle: t(".mappings.subtitle") do %>
+        <%= styled_form_with url: update_mappings_quickbooks_item_path(@quickbooks_item), method: :patch, class: "space-y-3" do |form| %>
+          <% @mappings.each do |mapping| %>
+            <%= form.text_field "mappings[#{mapping.id}]", value: mapping.remote_name, name: "mappings[#{mapping.id}]",
+                  id: dom_id(mapping, :name), required: true,
+                  label: t(".mappings.label", name: @quickbooks_item.label_for(mapping), kind: t("quickbooks_items.kinds.#{mapping.kind}")) %>
+          <% end %>
+          <%= form.submit t(".mappings.save") %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <%= settings_section title: t(".log.title") do %>
+    <% if @logs.any? %>
+      <%= render DS::Table.new(rows: @logs, inset: true, label: t(".log.title")) do |table| %>
+        <% table.with_column(t(".log.time")) { |log| l(log.created_at, format: :short) } %>
+        <% table.with_column(t(".log.event")) { |log| t("quickbooks_items.events.#{log.event}") } %>
+        <% table.with_column(t(".log.transaction")) { |log| log.posting&.memo.to_s } %>
+        <% table.with_column(t(".log.details")) { |log| [ log.code, log.message ].compact_blank.join(": ") } %>
+      <% end %>
+    <% else %>
+      <p class="text-sm text-secondary"><%= t(".log.empty") %></p>
+    <% end %>
+  <% end %>
+</div>

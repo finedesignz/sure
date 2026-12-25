@@ -1,0 +1,153 @@
+# A one-way connection from Sure to one QuickBooks company. Sure posts
+# transactions to it and never reads any back.
+#
+# Each edition moves postings its own way (Online calls Intuit's API, Desktop
+# waits for the Web Connector to ask), but both take them from the same
+# QuickbooksItem::Outbox, which owns what is sent, retried and recorded.
+#
+# Disconnecting keeps the row and its postings. They are the only record of what
+# QuickBooks already holds, so deleting them would post everything again after a
+# reconnect.
+class QuickbooksItem < ApplicationRecord
+  include Syncable, Encryptable
+
+  ACCOUNT_TYPES = { "Depository" => "bank", "CreditCard" => "credit_card" }.freeze
+
+  # Longest name QuickBooks accepts for one account, per edition. A parent and
+  # its sub-account each get the full length.
+  EDITION_NAME_LIMITS = { "online" => 100, "desktop" => 31 }.freeze
+
+  # Editions Sure pushes to during a sync, and the class that does it. It answers
+  # #deliver, taking postings from the outbox.
+  COURIERS = {}.freeze
+
+  # Editions a member can connect today.
+  CONNECTABLE_EDITIONS = [].freeze
+
+  enum :edition, { online: "online", desktop: "desktop" }, validate: true
+  enum :status, { good: "good", requires_update: "requires_update" }, default: :good
+
+  belongs_to :family
+  belongs_to :user, optional: true
+
+  has_many :mappings, class_name: "QuickbooksMapping", dependent: :delete_all
+  has_many :posting_entries, class_name: "QuickbooksPostingEntry", dependent: :delete_all
+  has_many :logs, class_name: "QuickbooksLog", dependent: :delete_all
+  has_many :postings, class_name: "QuickbooksPosting", dependent: :delete_all
+
+  validates :name, :start_date, presence: true
+  validates :company_key, uniqueness: { scope: %i[family_id edition] }, allow_nil: true
+  validate :user_belongs_to_family, if: -> { user_id_changed? && user }
+
+  before_validation -> { self.start_date ||= Date.current }, on: :create
+
+  scope :ordered, -> { order(created_at: :desc, id: :desc) }
+  scope :connected, -> { where.not(connected_at: nil) }
+  scope :syncable, -> { connected.good.where(user_id: User.where(active: true).select(:id)) }
+
+  def connected?
+    connected_at.present?
+  end
+
+  def sending?
+    connected? && good? && sending_enabled? && sender.present?
+  end
+
+  def state
+    return :disconnected unless connected?
+    return :requires_update if requires_update?
+
+    sending_enabled? ? :sending : :paused
+  end
+
+  # The Sure name behind a mapping, for the member reviewing it.
+  def label_for(mapping)
+    @mapped_names ||= selectable_accounts.pluck(:id, :name).to_h.merge(family.categories.pluck(:id, :name).to_h)
+    @mapped_names[mapping.record_id] || mapping.remote_name
+  end
+
+  # The member the connection sends for, while they can still use this family.
+  def sender
+    user if user&.active? && user.family_id == family_id
+  end
+
+  def currency
+    home_currency.presence || family.currency
+  end
+
+  def name_limit
+    EDITION_NAME_LIMITS.fetch(edition)
+  end
+
+  # Accounts that may be sent: the sender can open them, reports include them,
+  # and they are a kind QuickBooks can hold a register for.
+  def selectable_accounts
+    return Account.none unless sender
+
+    family.accounts.accessible_by(sender).historical.included_in_reports
+      .where(accountable_type: ACCOUNT_TYPES.keys)
+  end
+
+  def enabled_account_ids
+    ids = mappings.enabled.accounts.map(&:record_id)
+    ids.empty? ? [] : selectable_accounts.where(id: ids).pluck(:id)
+  end
+
+  def chart
+    ChartOfAccounts.new(self)
+  end
+
+  def planner
+    Planner.new(self)
+  end
+
+  def outbox
+    Outbox.new(self)
+  end
+
+  def courier
+    @courier ||= COURIERS[edition]&.constantize&.new(self)
+  end
+
+  # Saves the member's choices, and which accounts are sent.
+  def update_settings(attributes, account_ids: nil)
+    transaction do
+      update!(attributes)
+      choose_accounts(account_ids) unless account_ids.nil?
+    end
+    true
+  rescue ActiveRecord::RecordInvalid
+    false
+  end
+
+  # @param names [Hash] mapping id => QuickBooks account name
+  def rename_mappings(names)
+    transaction do
+      mappings.find(names.keys).each { |mapping| mapping.update!(remote_name: names[mapping.id]) }
+    end
+    true
+  rescue ActiveRecord::RecordInvalid => error
+    errors.add(:base, error.message)
+    false
+  end
+
+  def disconnect!
+    update!(connected_at: nil, sending_enabled: false, status: :good)
+    log!("disconnected")
+  end
+
+  def log!(event, posting: nil, level: "info", code: nil, message: nil, details: {})
+    logs.create!(event: event, posting: posting, level: level, code: code, message: message, details: details)
+  end
+
+  private
+    def choose_accounts(account_ids)
+      chosen = selectable_accounts.where(id: account_ids.compact_blank).to_a
+      mappings.accounts.where.not(key: chosen.map { |account| QuickbooksMapping.key_for(account) }).update_all(enabled: false, updated_at: Time.current)
+      chosen.each { |account| chart.for_account(account).update!(enabled: true) }
+    end
+
+    def user_belongs_to_family
+      errors.add(:user, :invalid) unless user.family_id == family_id
+    end
+end

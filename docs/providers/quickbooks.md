@@ -1,0 +1,70 @@
+# QuickBooks sync
+
+Sends a member's Sure transactions to one QuickBooks company. It is one-way:
+Sure never reads transactions back, and never changes or deletes anything in
+QuickBooks. The page is under **Settings → QuickBooks**, for admins who turned
+on preview features.
+
+## What is sent
+
+- Bank and credit card accounts the member chose, that they can open and that
+  reports include, in the company's home currency. Accounts start switched off,
+  and nothing is sent until the member switches on sending.
+- Posted, non-excluded transactions from the connection's start date on. It
+  defaults to the day of connecting, so a company with existing books gets
+  nothing twice.
+- A confirmed transfer between two chosen accounts once, dated on the leg the
+  money left. Any other confirmed transfer, and a card payment without a match,
+  is posted one leg at a time against a `Transfers` clearing account, where the
+  legs cancel out.
+- The parts of a split transaction, not the whole.
+
+[`QuickbooksItem::Planner`](../../app/models/quickbooks_item/planner.rb) holds
+back what is likely to change, because a sent transaction can't be taken back:
+
+| Waits for | Until |
+| --- | --- |
+| Settling | A day after Sure first saw it, so imports, transfer matching and rules have run |
+| Transfer to review | The suggested transfer is confirmed or rejected |
+| Category | It has one, unless "Send transactions without a category" is on |
+| Currency | Never sent: it is not in the company's home currency |
+| Split | Never sent: QuickBooks already holds this money under a different split |
+
+A sent transaction that is later edited, excluded or deleted in Sure is listed
+under "Changed after sending" for the member to correct in QuickBooks.
+
+## Where things go
+
+[`QuickbooksItem::ChartOfAccounts`](../../app/models/quickbooks_item/chart_of_accounts.rb)
+gives every account and category a QuickBooks account name once and stores it as
+a `QuickbooksMapping`, so a rename in Sure doesn't start a second account. The
+member can point a mapping at an account QuickBooks already has.
+
+## Nothing is posted twice
+
+[`QuickbooksItem::Outbox`](../../app/models/quickbooks_item/outbox.rb) is the only
+way to send. An edition must keep to this order:
+
+1. `next_postings(limit:)` claims transactions. `quickbooks_posting_entries` has
+   a unique index on connection and entry, so an entry has at most one posting.
+2. `attempt!(posting, body)` saves the exact request before it leaves, and
+   returns what to send: on a repeat, the body saved the first time.
+3. Then exactly one of:
+   - `confirm!` when QuickBooks says it stored it;
+   - `reject!` **only** when QuickBooks says it stored nothing;
+   - `postpone!` for anything else, including no answer. The same request is
+     repeated under the same `request_id`, with growing delays, up to
+     `MAX_ATTEMPTS`.
+
+Disconnecting keeps the connection row and its postings, and reconnecting the
+same company (`company_key`) must reuse that row. Resetting the family's financial
+data deletes both.
+
+## Adding an edition
+
+- An edition Sure pushes to registers a class in `QuickbooksItem::COURIERS`. The
+  sync calls its `deliver`, then schedules a follow-up while work is left.
+- An edition that asks Sure for work instead has no courier and uses the outbox
+  directly.
+- Add it to `QuickbooksItem::CONNECTABLE_EDITIONS` and provide the partial
+  `quickbooks_items/_connect_<edition>`.

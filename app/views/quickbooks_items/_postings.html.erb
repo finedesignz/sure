@@ -1,0 +1,13 @@
+<%# locals: (postings:, label:, retryable:) %>
+<%= render DS::Table.new(rows: postings, inset: true, label: label) do |table| %>
+  <% table.with_column(t(".date")) { |posting| l(posting.date, format: :long) } %>
+  <% table.with_column(t(".transaction")) { |posting| posting.memo.to_s } %>
+  <% table.with_column(t(".amount"), numeric: true, class: "privacy-sensitive") { |posting| Money.new(posting.amount, posting.currency).format } %>
+  <% if retryable %>
+    <% table.with_column(t(".reason")) { |posting| posting.error_message.to_s } %>
+    <% table.with_column(t(".action"), align: :right) do |posting| %>
+      <%= render DS::Button.new(text: t(".retry"), variant: :outline, size: :sm, method: :post,
+            href: retry_quickbooks_item_posting_path(posting.quickbooks_item_id, posting)) %>
+    <% end %>
+  <% end %>
+<% end %>

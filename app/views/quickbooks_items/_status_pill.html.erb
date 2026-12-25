@@ -1,0 +1,7 @@
+<%# locals: (quickbooks_item:) %>
+<% state = quickbooks_item.state %>
+<%= render DS::Pill.new(
+      label: t("quickbooks_items.states.#{state}"),
+      tone: { sending: :success, paused: :gray, requires_update: :warning, disconnected: :gray }.fetch(state),
+      marker: false
+    ) %>

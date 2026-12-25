@@ -1,0 +1,21 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="space-y-4">
+  <p class="text-secondary"><%= t(".lede") %></p>
+
+  <% if @quickbooks_items.any? %>
+    <%= render DS::Table.new(rows: @quickbooks_items, label: t(".connections")) do |table| %>
+      <% table.with_column(t(".company")) do |item| %>
+        <%= render DS::Link.new(text: item.name, href: quickbooks_item_path(item), variant: :default) %>
+      <% end %>
+      <% table.with_column(t(".edition")) { |item| t("quickbooks_items.editions.#{item.edition}") } %>
+      <% table.with_column(t(".status")) { |item| render "quickbooks_items/status_pill", quickbooks_item: item } %>
+    <% end %>
+  <% else %>
+    <%= render DS::EmptyState.new(icon: "book-up", title: t(".empty_title"), description: t(".empty_description")) %>
+  <% end %>
+
+  <% QuickbooksItem::CONNECTABLE_EDITIONS.each do |edition| %>
+    <%= render "quickbooks_items/connect_#{edition}" %>
+  <% end %>
+</div>

@@ -273,6 +273,17 @@ Rails.application.routes.draw do
       post :new_connection
     end
   end
+  resources :quickbooks_items, only: %i[index show update destroy] do
+    member do
+      post :sync
+      patch :update_mappings
+    end
+
+    resources :postings, only: [], controller: "quickbooks_postings" do
+      post :retry, on: :member
+    end
+  end
+
   resources :truelayer_items, only: [ :create, :update, :destroy ] do
     collection do
       get :callback

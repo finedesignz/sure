@@ -16,6 +16,7 @@ en:
       general_section_title: General
       imports_label: Imports
       exports_label: Exports
+      quickbooks_label: QuickBooks
       llm_usage_label: LLM Usage
       logout: Logout
       merchants_label: Merchants
