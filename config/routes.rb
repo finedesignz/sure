@@ -290,6 +290,14 @@ Rails.application.routes.draw do
       post :unlink, on: :member
     end
   end
+  resources :quickbooks_desktop_connections, only: %i[create show update] do
+    member do
+      post :confirm_company
+      post :recheck_accounts
+    end
+  end
+  resource :quickbooks_web_connector, path: "quickbooks/web_connector", only: %i[show create],
+    controller: "quickbooks_web_connector", format: false
 
   resources :truelayer_items, only: [ :create, :update, :destroy ] do
     collection do

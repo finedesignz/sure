@@ -5,8 +5,8 @@
 #    before QuickBooks hears of it.
 # 2. #attempt! saves the exact request first. Until QuickBooks answers, only
 #    that request is repeated, under the same request_id.
-# 3. #reject! is only for an answer that says QuickBooks stored nothing. No
-#    answer, or an unclear one, is #postpone!.
+# 3. #reject! and #release! are only for an answer that says QuickBooks stored
+#    nothing. No answer, or an unclear one, is #postpone!.
 class QuickbooksItem::Outbox
   MAX_ATTEMPTS = 10
   # 20 characters: Desktop accepts at most 23.
@@ -228,6 +228,15 @@ class QuickbooksItem::Outbox
     mapping.update!(problem: problem, recheck_at: recheck_at)
     item.log!("account_problem", level: "error", message: problem, details: { mapping_key: mapping.key })
     item.postings.unsent.where(id: posting.id).delete_all
+  end
+
+  # QuickBooks said it stored nothing, for a reason that passes on its own, such as
+  # a record someone has open. The transaction waits like any with an account
+  # problem and is planned afresh, under a new request_id: repeated under the old
+  # one, QuickBooks Desktop would only repeat its answer.
+  def release!(posting, mapping, problem:, recheck_at:)
+    hold!(posting, mapping, problem: problem, recheck_at: recheck_at)
+    discard!(posting)
   end
 
   # When there is next something to send, or nil.

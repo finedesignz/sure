@@ -66,6 +66,8 @@ way to send. An edition must keep to this order:
 3. Then exactly one of:
    - `confirm!` when QuickBooks says it stored it;
    - `reject!` **only** when QuickBooks says it stored nothing;
+   - `release!` likewise, when the reason passes on its own, such as a record
+     someone has open. What posts to the same account waits for the next run;
    - `postpone!` for anything else, including no answer. The same request is
      repeated under the same `request_id`, with growing delays, up to
      `MAX_ATTEMPTS`.
@@ -141,3 +143,73 @@ credit card account without a subtype.
   directly.
 - Add it to `QuickbooksItem::CONNECTABLE_EDITIONS` and provide the partial
   `quickbooks_items/_connect_<edition>`.
+
+## QuickBooks Desktop
+
+Desktop has no online API. Intuit's
+[QuickBooks Web Connector](https://developer.intuit.com/app/developer/qbdesktop/docs/get-started/get-started-with-quickbooks-web-connector)
+runs next to it, calls Sure over HTTPS and passes qbXML on. It needs QuickBooks
+Desktop 2014 or newer (qbXML 13.0) with the company file open.
+
+> Tested only against the requests and answers Intuit documents, not against a
+> real QuickBooks Desktop or Web Connector.
+
+Setup: connect on the QuickBooks page, add the downloaded `.qwc` file to the Web
+Connector, allow access in QuickBooks, then enter the password. Sure shows the
+password once and stores a digest. The connection is `connected_at` from that
+moment, so the member can choose accounts before the first run. Sending can be switched
+on only after it, once the page shows the company and its currency.
+
+| Part | Does |
+| --- | --- |
+| [`QuickbooksWebConnectorController`](../../app/controllers/quickbooks_web_connector_controller.rb) | `/quickbooks/web_connector`: SOAP in and out, the service description on `GET` |
+| [`Desktop::WebService`](../../app/models/quickbooks_item/desktop/web_service.rb) | The operations: sign-in, next request, answer, closing |
+| [`QuickbooksWebConnectorSession`](../../app/models/quickbooks_web_connector_session.rb) | One run, stored so that any web process can go on with it; one per connection |
+| [`Desktop::Conversation`](../../app/models/quickbooks_item/desktop/conversation.rb) | What to ask next, and what an answer means for the outbox |
+| [`Desktop::Accounts`](../../app/models/quickbooks_item/desktop/accounts.rb) | Finds or adds the accounts of a posting |
+| [`Desktop::Qbxml`](../../app/models/quickbooks_item/desktop/qbxml.rb), [`Desktop::Answer`](../../app/models/quickbooks_item/desktop/answer.rb) | Write requests, read answers |
+
+"Sync now" is missing for Desktop, because only the Web Connector can start a run.
+The page offers "Check accounts again" instead when an account has a problem.
+
+### Rules it keeps to
+
+- **The right company.** `meet_company` is the only way to it. A connection writes
+  to a file in the same place as before that also has the company's name or the
+  FileID the Web Connector stamped into it for this connection. A file elsewhere
+  may be moved or a copy, which look the same, so nothing is sent until the member
+  confirms it on the page. A new connection refuses a company that shares its name,
+  place or stamp with another connection of the family. Only when the place and
+  one more match, and that connection is the member's own and disconnected or its
+  member is gone, does the earlier one take over, paused.
+- **One posting per message set**, with `request_id` as `newMessageSetID` and
+  `requestID`. An answer that names another posting, or none, settles nothing.
+- **Look first, then repeat.** QuickBooks answers a repeated message set from
+  memory, but remembers only so many. So every memo ends in `[Sure <request_id>]`,
+  and before a repeat Sure asks for the transactions of that type a month around its day. Tag
+  found: confirmed. Not found: the same bytes go again, if `may_repeat?` says so. An
+  unmarked transaction of that type, day and amount might be it, edited, so then the
+  member decides. A parked posting lets later ones go on. Any other answer: nothing is
+  sent. The next new posting names the last one that was settled at the
+  first sending as `oldMessageSetID`, which lets QuickBooks forget it.
+- **Nothing overtakes an unanswered posting.** Until it is due again, a run has
+  nothing to do. Once it is out of attempts, it no longer holds up the rest.
+- **What an answer means.** Status 0 confirms. A status in the 3000s, or HRESULT
+  `0x80040400` (unreadable request) at the first sending, means nothing was stored.
+  Records in use (3175, 3176) hold back one of the two accounts for an hour, and
+  missing permissions (3260, 3261, 3263) for a day, taking turns. Everything else,
+  including 3231 and message set errors such as 9001, is open.
+- **Accounts** are looked up by name before anything is added. A bank or card must
+  be that type; a category may be any type except bank, card, receivable, payable
+  and non-posting. An account that is inactive, unfit or can't be added holds
+  back what posts to it, and the rest goes on. So does a transfer whose two sides
+  are one account in QuickBooks. Names are kept without emoji, as QuickBooks would.
+- **Closing date.** A posting on or before it is rejected unsent. If the date can't
+  be read, nothing is sent.
+- **Kinds.** `expense` is a check with a blank number, `deposit` a deposit,
+  `charge` and `card_credit` their credit card forms. `transfer` is a transfer
+  between two bank accounts and a journal entry otherwise. The payee goes in the
+  memo, because QuickBooks only takes payees already on its lists.
+- **Home currency** is read from a company with several currencies. QuickBooks doesn't
+  tell it for one with a single currency, so Sure takes the family's and the page asks
+  the member to check it. It is stored then, so a later change in Sure doesn't move it.

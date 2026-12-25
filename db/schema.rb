@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_183000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2147,8 +2147,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_183000) do
   create_table "quickbooks_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.text "access_token"
     t.datetime "access_token_expires_at"
+    t.string "answered_request_id"
     t.string "client_id"
     t.text "client_secret"
+    t.string "company_file"
     t.string "company_key"
     t.datetime "connected_at"
     t.datetime "created_at", null: false
@@ -2158,6 +2160,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_183000) do
     t.datetime "follow_up_at", precision: 0
     t.string "home_currency"
     t.string "name", null: false
+    t.string "pending_company_file"
+    t.string "pending_company_name"
     t.text "refresh_token"
     t.boolean "send_uncategorized", default: false, null: false
     t.boolean "sending_enabled", default: false, null: false
@@ -2165,9 +2169,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_183000) do
     t.string "status", default: "good", null: false
     t.datetime "updated_at", null: false
     t.uuid "user_id"
+    t.string "web_connector_file_id"
+    t.string "web_connector_password_digest"
+    t.datetime "web_connector_seen_at"
+    t.string "web_connector_username"
     t.index ["family_id", "edition", "company_key"], name: "index_quickbooks_items_on_company", unique: true
     t.index ["family_id"], name: "index_quickbooks_items_on_family_id"
     t.index ["user_id"], name: "index_quickbooks_items_on_user_id"
+    t.index ["web_connector_username"], name: "index_quickbooks_items_on_web_connector_username", unique: true
   end
 
   create_table "quickbooks_logs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2241,6 +2250,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_183000) do
     t.uuid "user_id"
     t.index ["quickbooks_item_id", "status", "created_at"], name: "idx_on_quickbooks_item_id_status_created_at_98e53616d0"
     t.index ["request_id"], name: "index_quickbooks_postings_on_request_id", unique: true
+  end
+
+  create_table "quickbooks_web_connector_sessions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.datetime "expires_at", null: false
+    t.text "last_error"
+    t.uuid "posting_id"
+    t.integer "postings_count", default: 0, null: false
+    t.integer "postings_total", default: 0, null: false
+    t.uuid "quickbooks_item_id", null: false
+    t.jsonb "state", default: {}, null: false
+    t.string "step"
+    t.string "ticket_digest", null: false
+    t.datetime "updated_at", null: false
+    t.index ["posting_id"], name: "index_quickbooks_web_connector_sessions_on_posting_id"
+    t.index ["quickbooks_item_id"], name: "index_quickbooks_web_connector_sessions_on_quickbooks_item_id", unique: true
+    t.index ["ticket_digest"], name: "index_quickbooks_web_connector_sessions_on_ticket_digest", unique: true
   end
 
   create_table "recurrence_rules", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3544,6 +3570,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_183000) do
   add_foreign_key "quickbooks_posting_entries", "quickbooks_items", on_delete: :cascade
   add_foreign_key "quickbooks_posting_entries", "quickbooks_postings", on_delete: :cascade
   add_foreign_key "quickbooks_postings", "quickbooks_items", on_delete: :cascade
+  add_foreign_key "quickbooks_web_connector_sessions", "quickbooks_items", on_delete: :cascade
+  add_foreign_key "quickbooks_web_connector_sessions", "quickbooks_postings", column: "posting_id", on_delete: :nullify
   add_foreign_key "recurrence_rules", "recurring_transactions", on_delete: :cascade
   add_foreign_key "recurring_allocations", "entries", on_delete: :nullify
   add_foreign_key "recurring_allocations", "recurring_occurrences", column: ["recurring_occurrence_id", "currency"], primary_key: ["id", "currency"], name: "fk_recurring_allocations_currency_matches_occurrence", on_delete: :cascade

@@ -78,7 +78,7 @@ class QuickbooksItem::ChartOfAccounts
     end
 
     def allocate(name, id, parent: nil, category: false)
-      base = QuickbooksMapping.clean_segment(name).presence || "Unnamed"
+      base = item.clean_account_name(name.to_s.tr(":", "-")).presence || "Unnamed"
       short_id = id.to_s.first(6)
       suffixes = [ "", (" (Category)" if category && parent.nil?), " (#{short_id})" ].compact
       numbered = (2..).lazy.map { |number| " (#{short_id}-#{number})" }

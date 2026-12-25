@@ -9,8 +9,10 @@
     </div>
     <% if @quickbooks_item.connected? %>
       <div class="flex items-center gap-2">
-        <%= render DS::Button.new(text: t(".sync"), icon: "refresh-cw", variant: :outline, method: :post,
-              href: sync_quickbooks_item_path(@quickbooks_item), disabled: @quickbooks_item.syncing?) %>
+        <% if @quickbooks_item.courier %>
+          <%= render DS::Button.new(text: t(".sync"), icon: "refresh-cw", variant: :outline, method: :post,
+                href: sync_quickbooks_item_path(@quickbooks_item), disabled: @quickbooks_item.syncing?) %>
+        <% end %>
         <%= render DS::Button.new(text: t(".disconnect"), variant: :outline_destructive, method: :delete,
               href: quickbooks_item_path(@quickbooks_item), data: { turbo_confirm: t(".disconnect_confirm") }) %>
       </div>
@@ -19,6 +21,8 @@
 
   <% if @quickbooks_item.online? %>
     <%= render "quickbooks_items/online_details", quickbooks_item: @quickbooks_item %>
+  <% elsif @quickbooks_item.desktop? %>
+    <%= render "quickbooks_items/desktop_details", quickbooks_item: @quickbooks_item %>
   <% end %>
 
   <% if @quickbooks_item.requires_update? %>

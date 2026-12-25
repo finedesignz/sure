@@ -1,0 +1,52 @@
+<%# locals: (quickbooks_item:) %>
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <div class="space-y-4">
+    <% if quickbooks_item.connected? && quickbooks_item.pending_company_file %>
+      <%= render DS::Alert.new(variant: :warning, message: t("quickbooks_desktop.problems.wrong_company",
+            name: quickbooks_item.pending_company_name, path: quickbooks_item.pending_company_file,
+            expected: quickbooks_item.name, expected_path: quickbooks_item.company_file)) %>
+      <%= render DS::Button.new(text: t(".confirm_company"), variant: :outline, method: :post,
+            href: confirm_company_quickbooks_desktop_connection_path(quickbooks_item),
+            params: { company_file: quickbooks_item.pending_company_file }) %>
+      <p class="text-xs text-secondary"><%= t(".confirm_company_hint") %></p>
+    <% end %>
+    <% if quickbooks_item.connected? %>
+      <dl class="text-sm space-y-1">
+        <div class="flex flex-wrap gap-2">
+          <dt class="text-secondary"><%= t(".company") %></dt>
+          <dd class="text-primary"><%= quickbooks_item.company_key ? quickbooks_item.name : t(".no_company") %></dd>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <dt class="text-secondary"><%= t(".last_contact") %></dt>
+          <dd class="text-primary">
+            <%= quickbooks_item.web_connector_seen_at ? t(".ago", time: time_ago_in_words(quickbooks_item.web_connector_seen_at)) : t(".never") %>
+          </dd>
+        </div>
+      </dl>
+
+      <% if quickbooks_item.company_key %>
+        <%= render DS::Alert.new(variant: :info, message: t(".currency", currency: quickbooks_item.currency)) %>
+      <% end %>
+
+      <%= render "quickbooks_items/desktop_steps" %>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <%= render DS::Link.new(text: t(".download"), icon: "download", variant: :outline,
+              href: quickbooks_desktop_connection_path(quickbooks_item), data: { turbo: false }) %>
+        <%= render DS::Button.new(text: t(".new_password"), icon: "key", variant: :outline, method: :patch,
+              href: quickbooks_desktop_connection_path(quickbooks_item), form: { data: { turbo: false } }) %>
+      </div>
+      <p class="text-xs text-secondary"><%= t(".new_password_hint") %></p>
+
+      <% if quickbooks_item.mappings.where.not(problem: nil).any? %>
+        <%= render DS::Button.new(text: t(".check_accounts"), icon: "refresh-cw", variant: :outline, method: :post,
+              href: recheck_accounts_quickbooks_desktop_connection_path(quickbooks_item)) %>
+        <p class="text-xs text-secondary"><%= t(".check_accounts_hint") %></p>
+      <% end %>
+    <% else %>
+      <p class="text-sm text-secondary"><%= t(".reconnect_hint") %></p>
+      <%= render DS::Button.new(text: t(".reconnect"), icon: "plug", method: :patch,
+            href: quickbooks_desktop_connection_path(quickbooks_item), form: { data: { turbo: false } }) %>
+    <% end %>
+  </div>
+<% end %>

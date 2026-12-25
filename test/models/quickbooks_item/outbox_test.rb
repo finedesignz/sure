@@ -275,6 +275,19 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert_not_equal posting.request_id, fresh.request_id
   end
 
+  test "a posting QuickBooks could not store for now waits, then starts afresh" do
+    posting = outbox.next_postings(limit: 5).sole
+    outbox.attempt!(posting, "body")
+    outbox.release!(posting, posting.counter_mapping, problem: "In use", recheck_at: 1.hour.from_now)
+
+    assert_empty outbox.next_postings(limit: 5)
+
+    travel 2.hours
+    fresh = outbox.next_postings(limit: 5).sole
+    assert_not_equal posting.request_id, fresh.request_id
+    assert_not fresh.handed_over?
+  end
+
   test "flags sent postings whose transaction changed since" do
     posting = outbox.next_postings(limit: 5).sole
     outbox.confirm!(posting, remote_type: "Purchase", remote_id: "145")
