@@ -191,6 +191,53 @@ class LedgerChangeTest < ActiveSupport::TestCase
     assert_equal 1, queries.size
   end
 
+  test "records a split import, the parent and each line" do
+    import = QifImport.create!(family: @family, account: @account)
+    import.update!(raw_file_str: <<~QIF)
+      !Type:Bank
+      D1/ 1'24
+      U-150.00
+      T-150.00
+      PHardware store
+      SHome
+      $-100.00
+      SSupplies
+      $-50.00
+      ^
+    QIF
+    import.generate_rows_from_csv
+    import.sync_mappings
+    sign_in_as @user
+
+    import.import!
+
+    parent = import.entries.find_by!(name: "Hardware store", parent_entry_id: nil)
+    added = LedgerChange.added.where(entry_id: [ parent.id, *parent.child_entries.ids ])
+
+    assert_equal 2, parent.child_entries.count
+    assert_equal 3, added.count
+    assert_equal [ @user ], added.map(&:user).uniq
+  end
+
+  test "records a bank sync only when it writes into a closed period" do
+    @family.update!(books_closed_on: Date.new(2026, 6, 30))
+    adapter = Account::ProviderImportAdapter.new(@account)
+    sync = ->(id, date, amount) {
+      adapter.import_transaction(external_id: id, amount: amount, currency: "USD", date: date, name: "Card", source: "plaid")
+    }
+
+    open_entry = sync.call("open", Date.new(2026, 7, 1), 10)
+    late_entry = sync.call("late", Date.new(2026, 6, 15), 20)
+    sync.call("late", Date.new(2026, 6, 15), 25)
+
+    assert_empty LedgerChange.where(entry_id: open_entry.id)
+
+    changes = LedgerChange.where(entry_id: late_entry.id).order(:created_at)
+    assert_equal %w[added edited], changes.map(&:action)
+    assert_equal [ Date.new(2026, 6, 30) ] * 2, changes.map(&:closed_through)
+    assert_equal [ nil, nil ], changes.map(&:user)
+  end
+
   test "rows cannot be edited or deleted" do
     sign_in_as @user
     entry = create_transaction(account: @account)
