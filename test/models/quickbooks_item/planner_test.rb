@@ -197,6 +197,15 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
     assert_equal({ split_changed: 1 }, plan.waiting)
   end
 
+  test "holds a leg whose other leg QuickBooks refused" do
+    create_settled_transfer(to: accounts(:connected))
+    @item.outbox.reject!(@item.outbox.claim(plan.documents.sole), code: "6210", message: "Closed")
+    @item.chart.for_account(accounts(:connected)).update!(enabled: true)
+
+    assert_empty plan.documents
+    assert_equal({ transfer_refused: 1 }, plan.waiting)
+  end
+
   test "holds a leg whose other leg was edited after it was sent" do
     transfer = create_settled_transfer(to: accounts(:connected))
     @item.outbox.claim(plan.documents.sole)

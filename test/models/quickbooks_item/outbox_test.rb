@@ -149,6 +149,28 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert_empty outbox.next_postings(limit: 5)
   end
 
+  test "a run that is under way sends nothing the member settled meanwhile" do
+    posting = unanswered_posting
+    outbox.retry!(posting)
+    outbox.settle!(QuickbooksPosting.find(posting.id))
+
+    assert_not outbox.may_repeat?(posting, alike: false)
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+    outbox.reject!(posting, code: "1", message: "Refused")
+    assert posting.reload.sent?
+  end
+
+  test "claims nothing more once sending is switched off" do
+    3.times { create_settled_transaction }
+
+    offered = 0
+    outbox.each_posting(limit: 10) do
+      offered += 1
+      QuickbooksItem.find(@item.id).disconnect! if offered == 2
+    end
+    assert_equal 2, offered
+  end
+
   test "only an unanswered posting can be settled by hand" do
     posting = outbox.next_postings(limit: 1).sole
     outbox.settle!(posting)
