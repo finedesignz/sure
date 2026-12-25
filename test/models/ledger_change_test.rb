@@ -238,6 +238,18 @@ class LedgerChangeTest < ActiveSupport::TestCase
     assert_equal [ nil, nil ], changes.map(&:user)
   end
 
+  test "an old entry without a currency or date can still be removed" do
+    entry = create_transaction(account: @account)
+    entry.update_columns(currency: nil, date: nil)
+    @family.update!(books_closed_on: Date.current)
+    sign_in_as @user
+
+    entry.reload.destroy!
+
+    change = LedgerChange.removed.where(entry_id: entry.id).sole
+    assert_equal [ @account.currency, entry.created_at.to_date ], [ change.currency, change.entry_date ]
+  end
+
   test "rows cannot be edited or deleted" do
     sign_in_as @user
     entry = create_transaction(account: @account)

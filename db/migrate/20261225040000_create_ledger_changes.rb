@@ -3,8 +3,8 @@ class CreateLedgerChanges < ActiveRecord::Migration[8.1]
     add_column :families, :books_closed_on, :date
 
     create_table :ledger_changes, id: :uuid do |t|
-      # Kept on the row so history stays with the family that made it, even if
-      # the account later moves to another one.
+      # The family that made the change, so a family the account later moves to
+      # never sees it.
       t.references :family, type: :uuid, null: false, foreign_key: { on_delete: :cascade }
       t.references :account, type: :uuid, null: false, index: false, foreign_key: { on_delete: :cascade }
       # No foreign key: the history of a deleted entry has to outlive it.

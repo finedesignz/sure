@@ -37,7 +37,8 @@ class LedgerChange < ApplicationRecord
       return unless attributes
 
       attributes[:field_changes] = yield if block_given?
-      create!(attributes)
+      # Handing over the loaded account spares a query per row.
+      create!(attributes.except(:account_id).merge(account: entry.account))
     end
 
     # For writes that skip model callbacks (import!, update_all). The block
@@ -82,7 +83,9 @@ class LedgerChange < ApplicationRecord
       end
 
       def attributes_for(entry, action:, closed_on:, previous_date: nil)
-        closed = closed_on.present? && [ previous_date, entry.date ].compact.min <= closed_on
+        # Old rows can lack a date or currency. They must stay editable.
+        date = entry.date || entry.created_at.to_date
+        closed = closed_on.present? && [ previous_date, date ].compact.min <= closed_on
         user = Current.user || Current.ledger_actor
         return unless user || closed
 
@@ -98,10 +101,10 @@ class LedgerChange < ApplicationRecord
           impersonator_name: impersonator&.display_name,
           action: action,
           entry_type: entry.entryable_type,
-          entry_date: entry.date,
+          entry_date: date,
           entry_name: entry.name,
           amount: entry.amount,
-          currency: entry.currency,
+          currency: entry.currency || entry.account.currency,
           field_changes: {},
           closed_through: (closed_on if closed)
         }
