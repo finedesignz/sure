@@ -90,7 +90,7 @@ class QuickbooksItem::Desktop::QbxmlTest < ActiveSupport::TestCase
 
     query = query_for("JournalEntry", request_for("transfer", counter: "credit_card"))
     assert_equal %w[TxnDateRangeFilter IncludeLineItems], query.elements.map(&:name)
-    assert_equal %w[2026-12-01 2026-12-01], query.xpath("./TxnDateRangeFilter/*").map(&:text)
+    assert_equal %w[2026-10-31 2027-01-01], query.xpath("./TxnDateRangeFilter/*").map(&:text)
   end
 
   test "adds an account under its parent" do
