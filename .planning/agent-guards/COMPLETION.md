@@ -11,5 +11,6 @@
 
 Reinstalling the skill overwrites these.
 
-- `lib.mjs`, `context-checkpoint.mjs`: odd input or a damaged or unwritable state file now exits 0 (before: exit 1).
-- `skills-usage-log.mjs`: emails and long token-like strings are redacted from the logged search text, capped at 200 characters.
+- `lib.mjs`: a fault inside a hook now exits 0 (before: exit 1 on odd input or unwritable state).
+- `context-checkpoint.mjs`: the count survives parallel tool calls, each note is raised once, and subagent calls are ignored.
+- `skills-usage-log.mjs`: the search text is no longer logged, only its length; action and skill are logged only when they look like identifiers.
