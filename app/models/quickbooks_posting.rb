@@ -31,7 +31,7 @@ class QuickbooksPosting < ApplicationRecord
   # undone. Sure never rewrites what
   # QuickBooks holds, so these are shown for a person to settle.
   scope :changed_since_sent, -> {
-    sent.where(<<~SQL.squish)
+    sent.where(<<~SQL.squish, clearing: QuickbooksMapping::TRANSFER_CLEARING, transfer_kinds: Transaction::TRANSFER_KINDS)
       EXISTS (
         SELECT 1 FROM quickbooks_posting_entries claim
         LEFT JOIN entries ON entries.id = claim.entry_id
@@ -43,8 +43,8 @@ class QuickbooksPosting < ApplicationRecord
             OR entries.date <> claim.date
             OR entries.account_id <> claim.account_id
             OR transactions.category_id IS DISTINCT FROM claim.category_id
-            OR ((quickbooks_postings.kind = 'transfer' OR quickbooks_postings.document ->> 'counter_key' = '#{QuickbooksMapping::TRANSFER_CLEARING}')
-              AND transactions.kind NOT IN (#{Transaction::TRANSFER_KINDS.map { |kind| "'#{kind}'" }.join(", ")})))
+            OR ((quickbooks_postings.kind = 'transfer' OR quickbooks_postings.document ->> 'counter_key' = :clearing)
+              AND transactions.kind NOT IN (:transfer_kinds)))
       )
     SQL
   }
