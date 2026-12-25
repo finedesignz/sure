@@ -59,15 +59,15 @@ class BooksReadinessesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the transfer review link lists the matches counted, and all of them on request" do
-    match = ->(name, account, date) do
+    match = ->(name, account, date, to: accounts(:investment)) do
       out = create_transaction(account: account, name: name, amount: 50, date: date)
-      inflow = create_transaction(account: accounts(:investment), name: "In #{name}", amount: -50, date: date)
+      inflow = create_transaction(account: to, name: "In #{name}", amount: -50, date: date)
       Transfer.create!(outflow_transaction: out.entryable, inflow_transaction: inflow.entryable, status: "pending", amount: 50)
     end
-    accounts(:credit_card).update!(exclude_from_reports: true)
+    [ accounts(:credit_card), accounts(:loan) ].each { |account| account.update!(exclude_from_reports: true) }
     match.call("Counted move", accounts(:depository), @day)
     match.call("Other year move", accounts(:depository), @day - 1.year)
-    match.call("Unreported move", accounts(:credit_card), @day)
+    match.call("Unreported move", accounts(:credit_card), @day, to: accounts(:loan))
 
     get books_readiness_url(start_date: @day - 1, end_date: @day + 1)
     assert_select "#books_check_unconfirmed_transfers", text: /1/

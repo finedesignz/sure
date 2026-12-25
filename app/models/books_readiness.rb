@@ -61,17 +61,19 @@ class BooksReadiness
     checks.all?(&:clear?)
   end
 
-  # Matches nobody confirmed whose outflow leg is dated in the period, so one
-  # that straddles two periods counts once.
+  # Matches nobody confirmed with a leg counted in the period: that leg is
+  # ordinary spending or income in the period's reports whatever the other leg's
+  # date or account is. Both accounts must be open to the member, who could not
+  # settle the match otherwise.
   def unconfirmed_transfers
-    counted_transaction_ids = Transaction
-      .where(id: Entry.where(account_id: accounts.select(:id), entryable_type: "Transaction", excluded: false).select(:entryable_id))
-      .select(:id)
-    outflows_in_period = Entry.where(entryable_type: "Transaction", date: start_date..end_date).select(:entryable_id)
+    counted = period_entries.select(:entryable_id)
+    accessible = Entry
+      .where(account_id: family.accounts.accessible_by(user).select(:id), entryable_type: "Transaction")
+      .select(:entryable_id)
 
     Transfer.pending
-      .where(inflow_transaction_id: counted_transaction_ids, outflow_transaction_id: counted_transaction_ids)
-      .where(outflow_transaction_id: outflows_in_period)
+      .where(inflow_transaction_id: accessible, outflow_transaction_id: accessible)
+      .merge(Transfer.where(inflow_transaction_id: counted).or(Transfer.where(outflow_transaction_id: counted)))
   end
 
   private

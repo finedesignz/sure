@@ -52,13 +52,14 @@ class BooksReadinessTest < ActiveSupport::TestCase
     assert_equal 1, count(:foreign_currency)
   end
 
-  test "counts a pending transfer match by its outflow leg's date" do
+  test "counts a pending transfer match in each period one of its legs falls in" do
     out = create_transaction(account: @checking, name: "Move", amount: 50, date: @day, category: categories(:food_and_drink))
     inflow = create_transaction(account: @card, name: "Payment", amount: -50, date: @day + 3, category: categories(:food_and_drink))
     Transfer.create!(outflow_transaction: out.entryable, inflow_transaction: inflow.entryable, status: "pending", amount: 50)
 
     assert_equal 1, count(:unconfirmed_transfers)
-    assert_equal 0, count(:unconfirmed_transfers, start_date: @day + 1, end_date: @day + 10)
+    assert_equal 1, count(:unconfirmed_transfers, start_date: @day + 1, end_date: @day + 10)
+    assert_equal 0, count(:unconfirmed_transfers, start_date: @day + 4, end_date: @day + 10)
   end
 
   test "keeps an early start date and drops one no calendar uses" do
@@ -91,12 +92,31 @@ class BooksReadinessTest < ActiveSupport::TestCase
     assert_equal 1, count(:uncategorized)
   end
 
-  test "does not count a transfer match with an excluded leg" do
-    out = create_transaction(account: @checking, name: "Move", amount: 50, date: @day, excluded: true)
-    inflow = create_transaction(account: @card, name: "Payment", amount: -50, date: @day)
+  test "counts a transfer match while either leg is still in the reports" do
+    left_out = @family.accounts.create!(name: "Left out", balance: 0, currency: "USD", accountable: Depository.new, owner: @user, exclude_from_reports: true)
+    match = ->(from, to, **out_options) do
+      out = create_transaction(account: from, name: "Move", amount: 50, date: @day, **out_options)
+      inflow = create_transaction(account: to, name: "Payment", amount: -50, date: @day)
+      Transfer.create!(outflow_transaction: out.entryable, inflow_transaction: inflow.entryable, status: "pending", amount: 50)
+    end
+
+    match.call(@checking, left_out)
+    match.call(left_out, @checking)
+    match.call(@checking, @card, excluded: true)
+    match.call(left_out, left_out.dup.tap { |account| account.update!(name: "Left out too", accountable: Depository.new) })
+
+    assert_equal 3, count(:unconfirmed_transfers)
+  end
+
+  test "does not count a transfer match into an account the member cannot open" do
+    member = users(:family_member)
+    own = @family.accounts.create!(name: "Own", balance: 0, currency: "USD", accountable: Depository.new, owner: member)
+    private_account = @family.accounts.create!(name: "Admin only", balance: 0, currency: "USD", accountable: Depository.new, owner: @user)
+    out = create_transaction(account: own, name: "Move", amount: 50, date: @day)
+    inflow = create_transaction(account: private_account, name: "Payment", amount: -50, date: @day)
     Transfer.create!(outflow_transaction: out.entryable, inflow_transaction: inflow.entryable, status: "pending", amount: 50)
 
-    assert_equal 0, count(:unconfirmed_transfers)
+    assert_empty BooksReadiness.new(@family, user: member, start_date: @day, end_date: @day).unconfirmed_transfers
   end
 
   test "counts a shared account only for a member who keeps it in their finances" do
