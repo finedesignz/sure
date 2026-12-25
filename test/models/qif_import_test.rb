@@ -1517,6 +1517,70 @@ class QifImportTest < ActiveSupport::TestCase
     refute import.will_adjust_opening_anchor?
   end
 
+  # ── Investment (Invst) QIF: actions that move shares and cash together ──────
+
+  test "import! leaves cash unchanged for a reinvested dividend and records the income" do
+    entries = import_investment_action("ReinvDiv", amount: "100.00")
+
+    assert_equal [ [ "Transaction", -100 ], [ "Trade", 100 ] ].sort, entries.map { |e| [ e.entryable_type, e.amount ] }.sort
+    assert_equal 2, entries.find(&:trade?).entryable.qty
+  end
+
+  test "import! adds shares for reinvested interest and capital gains" do
+    %w[ReinvInt ReinvLg ReinvSh ReinvMd].each do |action|
+      entries = import_investment_action(action, amount: "100.00")
+
+      assert_equal 0, entries.sum(&:amount), action
+      assert_equal 2, entries.find(&:trade?)&.entryable&.qty, action
+    end
+  end
+
+  test "import! buys shares with transferred-in cash for BuyX" do
+    entries = import_investment_action("BuyX", amount: "100.00")
+
+    assert_equal 0, entries.sum(&:amount)
+    assert_equal 2, entries.find(&:trade?)&.entryable&.qty
+  end
+
+  test "import! removes shares and transfers the proceeds out for SellX" do
+    entries = import_investment_action("SellX", amount: "100.00")
+
+    assert_equal 0, entries.sum(&:amount)
+    assert_equal(-2, entries.find(&:trade?)&.entryable&.qty)
+    assert_equal(-100, entries.find(&:trade?)&.amount)
+  end
+
+  test "import! records income and the transfer out for income paid elsewhere" do
+    %w[DivX IntIncX CGLongX CGShortX CGMidX MiscIncX RtrnCapX].each do |action|
+      entries = import_investment_action(action, amount: "100.00")
+
+      assert_equal [ -100, 100 ], entries.map(&:amount).sort, action
+    end
+  end
+
+  test "import! records the transfer in and the expense for expenses paid from elsewhere" do
+    %w[MiscExpX MargIntX].each do |action|
+      entries = import_investment_action(action, amount: "100.00")
+
+      assert_equal [ -100, 100 ], entries.map(&:amount).sort, action
+    end
+  end
+
+  test "import! signs contributions, withdrawals and returns of capital" do
+    { "ContribX" => -100, "WithdrwX" => 100, "RtrnCap" => -100, "CGMid" => -100 }.each do |action, expected|
+      entries = import_investment_action(action, amount: "100.00")
+
+      assert_equal [ expected ], entries.map(&:amount), action
+    end
+  end
+
+  test "import! covers a short position for CvrShrt" do
+    entries = import_investment_action("CvrShrt", amount: "100.00")
+
+    assert_equal [ 100 ], entries.map(&:amount)
+    assert_equal 2, entries.first.entryable.qty
+  end
+
   # ── QifParser: normalize_qif_date ──────────────────────────────────────────
 
   test "normalize_qif_date preserves single spaces for month-name dates" do
@@ -1972,4 +2036,27 @@ class QifImportTest < ActiveSupport::TestCase
     assert_equal "2026-06-12", mdy[:preview]
     assert_includes formats.map { |f| f[:format] }, "%d.%m.%Y"
   end
+
+  private
+
+    def import_investment_action(action, amount:)
+      import = QifImport.create!(family: @family, account: accounts(:investment))
+      import.update!(raw_file_str: <<~QIF)
+        !Type:Invst
+        D1/17'22
+        N#{action}
+        YACME
+        I50.00
+        Q2
+        U#{amount}
+        T#{amount}
+        ^
+      QIF
+      import.generate_rows_from_csv
+      import.sync_mappings
+      Security::Resolver.any_instance.stubs(:resolve).returns(securities(:aapl))
+      import.import!
+
+      accounts(:investment).entries.where(import: import).to_a
+    end
 end
