@@ -47,12 +47,10 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     Neuer Kontostand vom 30.04.2026          2.000,00 EUR
   TEXT
 
-  test "reads a period whose ordinal suffixes are raised" do
-    [ "Statement period: 1ˢᵗ April 2026 - 30ᵗʰ April 2026", "Période : 1ᵉʳ avril 2026 au 30 avril 2026", "Period: 01ˢᵗ 4 2026 - 30ᵗʰ 4 2026" ].each do |text|
-      result = AccountStatement::TextMetadataParser.parse(text)
+  test "reads a French first of the month" do
+    result = AccountStatement::TextMetadataParser.parse("Période : 1er avril 2026 au 30 avril 2026")
 
-      assert_equal [ Date.new(2026, 4, 1), Date.new(2026, 4, 30) ], [ result&.period_start_on, result&.period_end_on ], text
-    end
+    assert_equal [ Date.new(2026, 4, 1), Date.new(2026, 4, 30) ], [ result.period_start_on, result.period_end_on ]
   end
 
   test "reads period, balances and IBAN from a summary table" do

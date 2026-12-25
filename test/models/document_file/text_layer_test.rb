@@ -54,13 +54,29 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
     end
   end
 
+  test "returns raised and lowered text as plain characters, except digits touching a number" do
+    {
+      "1st April 2026" => [ [ 12, 0, "1" ], [ 7, 5, "st" ], [ 12, 0, " April 2026" ] ],
+      "Period 01-04-2026" => [ [ 14, 0, "Period " ], [ 8, -2, "01-04-2026" ] ],
+      "Period 2026" => [ [ 14, 0, "Period " ], [ 8, 5, "2026" ] ],
+      "1,234.56¹²" => [ [ 12, 0, "1,234.56" ], [ 7, 5, "12" ] ],
+      "1,234⁵⁰" => [ [ 12, 0, "1,234" ], [ 7, 5, "50" ] ]
+    }.each do |expected, runs|
+      drawn = runs.map { |size, rise, text| "/F1 #{size} Tf #{rise} Ts (#{text}) Tj" }.join(" ")
+      content = pdf(Zlib::Deflate.deflate("BT 72 700 Td #{drawn} ET"))
+
+      assert_equal expected, DocumentFile::TextLayer.pages(content).first.squish
+      assert_equal expected, DocumentFile::TextLayer.last_page(content).squish
+    end
+  end
+
   private
     # A one-page PDF with the given compressed page content.
     def pdf(stream)
       objects = [
         "<</Type/Catalog/Pages 2 0 R>>",
         "<</Type/Pages/Kids[3 0 R]/Count 1>>",
-        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<<>>>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>>>>>>>",
         "<</Length #{stream.bytesize}/Filter/FlateDecode>>stream\n".b + stream + "\nendstream".b
       ]
       out = "%PDF-1.5\n".b
