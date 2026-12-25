@@ -207,13 +207,6 @@ class QuickbooksItem::Desktop::Conversation
       # QuickBooks takes a transfer from an account to itself, which moves nothing.
       return hold_back(posting, counter, problem(:same_account, name: counter.remote_name)) if account.remote_id == counter.remote_id
 
-      # Looking the accounts up may have taken a while.
-      unless item.sends?(posting)
-        session.update!(posting: nil)
-        outbox.release_unsent!
-        return
-      end
-
       transmit(posting, account, counter)
     rescue QuickbooksItem::Desktop::Accounts::Unusable => error
       hold_back(posting, error.mapping, error.message)
@@ -224,8 +217,9 @@ class QuickbooksItem::Desktop::Conversation
       item.update!(answered_request_id: nil)
       ask("posting", body, first_time: true)
     rescue ActiveRecord::RecordNotFound
-      # The claim was released in the meantime, so the transaction is not ours to send.
+      # The claim was released in the meantime, or the member no longer sends it.
       session.update!(posting: nil)
+      outbox.release_unsent!
       nil
     end
 

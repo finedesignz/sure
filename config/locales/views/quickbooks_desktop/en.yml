@@ -8,6 +8,7 @@ en:
       credit_card_type: '"%{name}" is an account of type %{type} in QuickBooks. A credit card can only go to a Credit Card account, so pick another name under "Where things go".'
       currency: '"%{name}" is kept in %{currency} in QuickBooks. Sure sends only your home currency, so pick another name under "Where things go".'
       inactive: '"%{name}" is inactive in QuickBooks. Make it active there, or pick another name under "Where things go".'
+      no_id: 'QuickBooks did not say which account "%{name}" is. Check it there, or pick another name under "Where things go".'
       parent_type: '"%{name}" can''t be added under "%{parent}", because that has the type %{type} and QuickBooks wants one type for both. Add it in QuickBooks yourself, or pick another name under "Where things go".'
     problems:
       account_not_added: 'QuickBooks did not add the account "%{name}": %{reason}'

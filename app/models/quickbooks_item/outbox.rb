@@ -230,7 +230,7 @@ class QuickbooksItem::Outbox
   # one, QuickBooks Desktop would only repeat its answer.
   def release!(posting, mapping, problem:, recheck_at:)
     hold!(posting, mapping, problem: problem, recheck_at: recheck_at)
-    posting.destroy!
+    discard!(posting)
   end
 
   # When there is next something to send, or nil.

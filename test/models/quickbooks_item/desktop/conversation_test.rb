@@ -688,6 +688,40 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     end
   end
 
+  test "disconnecting ends the run" do
+    ticket = sign_in_web_connector
+    QuickbooksItem.find(@item.id).disconnect!
+
+    assert_equal "", next_request(ticket, host_answer: company_answer)
+    assert_nil @item.reload.company_key
+  end
+
+  test "sending switched off right before a transaction leaves keeps it here" do
+    create_settled_transaction
+    outbox = QuickbooksItem::Outbox
+    attempt = outbox.instance_method(:attempt!)
+    outbox.define_method(:attempt!) do |posting, body|
+      QuickbooksItem.find(posting.quickbooks_item_id).update!(sending_enabled: false)
+      attempt.bind_call(self, posting, body)
+    end
+
+    run_session(@quickbooks)
+    assert_empty @quickbooks.transactions
+    assert_empty @item.postings
+  ensure
+    outbox.define_method(:attempt!, attempt)
+  end
+
+  test "holds back an account QuickBooks gives no id for" do
+    create_settled_transaction
+    ticket = sign_in_web_connector
+    next_request(ticket, host_answer: company_answer)
+    answer(ticket, result_answer("AccountQuery", content: %w[Checking\ Account Food\ &amp;\ Drink].map { |name| account_ret(name, "Bank", id: "") }.join))
+    next_request(ticket)
+
+    assert_match "did not say which account", @item.mappings.where.not(problem: nil).first.problem
+  end
+
   test "a new sign-in ends the session before it" do
     create_settled_transaction
     old_ticket, = reach_posting

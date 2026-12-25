@@ -224,6 +224,7 @@ class QuickbooksItem < ApplicationRecord
   def disconnect!
     update!(connected_at: nil, sending_enabled: false, status: :good)
     revoke_online_authorization if online?
+    web_connector_session&.finish!
     log!("disconnected")
   end
 

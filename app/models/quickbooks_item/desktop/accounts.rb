@@ -55,6 +55,7 @@ class QuickbooksItem::Desktop::Accounts
       account = known[path.downcase]
       return addition(mapping, path, parent) if account.nil?
 
+      unusable(mapping, :no_id, name: path) if account["id"].blank?
       check_active(mapping, path, account)
       parent = account
     end
