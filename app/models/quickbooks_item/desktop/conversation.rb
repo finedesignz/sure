@@ -283,7 +283,11 @@ class QuickbooksItem::Desktop::Conversation
       return postpone(posting, "unclear_answer", problem(:unexpected_answer)) unless result.about?(posting)
 
       # Repeating an earlier answer, QuickBooks may leave out the transaction.
-      if (remote_id = result.transaction_id(type)) || result.ok?
+      remote_id = result.transaction_id(type)
+      # An error that names a transaction all the same contradicts itself.
+      return postpone(posting, result.code, result.message) if remote_id && result.error?
+
+      if remote_id || result.ok?
         outbox.confirm!(posting, remote_type: type, remote_id: remote_id)
         answered(posting)
       elsif result.refused_for_now?

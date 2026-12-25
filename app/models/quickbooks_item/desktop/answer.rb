@@ -6,11 +6,15 @@ class QuickbooksItem::Desktop::Answer
       code == "0"
     end
 
+    def error?
+      severity.casecmp?("error")
+    end
+
     # The 3000s say a request broke a rule and was not carried out. The one
     # exception is 3231, about a request QuickBooks never looked at. Everything
     # else, such as an internal error, leaves open what was stored.
     def refused?
-      severity.casecmp?("error") && code.match?(/\A3\d{3}\z/) && code != "3231"
+      error? && code.match?(/\A3\d{3}\z/) && code != "3231"
     end
 
     # The record is open somewhere, or the login QuickBooks runs under may not

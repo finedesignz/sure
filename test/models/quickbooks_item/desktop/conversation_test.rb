@@ -405,6 +405,14 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     assert_equal "1A2B-1071531489", @item.postings.sole.remote_id
   end
 
+  test "an error that names a transaction settles nothing" do
+    create_settled_transaction
+    ticket, = reach_posting(@quickbooks)
+    answer(ticket, result_answer("CheckAdd", code: 3231, message: "Not processed", content: "<CheckRet><TxnID>9</TxnID></CheckRet>"))
+
+    assert @item.postings.sole.sending?
+  end
+
   test "a refusal is final and the session goes on" do
     2.times { |index| create_settled_transaction(name: "Transaction #{index}") }
     ticket, = reach_posting
