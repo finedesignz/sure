@@ -411,9 +411,10 @@ class Transaction < ApplicationRecord
 
       next 0 if updated_ids.empty?
 
-      yield updated_ids if block_given?
-
+      # Before the block, which may remove the old categories.
       LedgerChange.capture_recategorization(previous_category_ids, category_id)
+
+      yield updated_ids if block_given?
 
       # Touch exactly the rows the UPDATE reassigned (RETURNING), so a
       # transaction entering the scope mid-merge can't be updated without its

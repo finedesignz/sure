@@ -84,6 +84,16 @@ class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
     assert_nil @family.reload.books_closed_on
   end
 
+  test "shows the old amount of an entry without a currency in the account's currency" do
+    entry = create_transaction(account: accounts(:depository), name: "Legacy", amount: 100)
+    entry.update_columns(currency: nil)
+
+    patch transaction_url(entry), params: { entry: { amount: 125, currency: "EUR", nature: "outflow" } }
+    get change_history_url
+
+    assert_select "p", text: /Amount: -\$100\.00 → -€125\.00/
+  end
+
   test "renders every kind of change" do
     category = categories(:food_and_drink)
     merchant = merchants(:netflix)

@@ -1,9 +1,13 @@
 module LedgerChangesHelper
   def ledger_change_lines(change)
+    # The old amount was in the old currency. An old entry without one was in
+    # its account's.
+    currency_before = change.field_changes.key?("currency") ? change.field_changes.dig("currency", 0) || change.account.currency : change.currency
+
     change.field_changes.map do |field, (before, after)|
       t("ledger_changes.field_change",
         field: t("ledger_changes.fields.#{field}", default: field.humanize),
-        before: ledger_change_value(change, field, before, currency: change.field_changes.dig("currency", 0)),
+        before: ledger_change_value(change, field, before, currency: currency_before),
         after: ledger_change_value(change, field, after))
     end
   end
