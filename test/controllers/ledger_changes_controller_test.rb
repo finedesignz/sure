@@ -63,6 +63,17 @@ class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
     assert_nil @family.reload.books_closed_on
   end
 
+  test "refuses a closing date that is not text" do
+    @family.update!(books_closed_on: Date.new(2026, 6, 30))
+
+    [ nil, true, 5 ].each do |value|
+      patch change_history_url, params: { family: { books_closed_on: value } }, as: :json
+
+      assert_equal I18n.t("ledger_changes.update.invalid_date"), flash[:alert]
+      assert_equal Date.new(2026, 6, 30), @family.reload.books_closed_on
+    end
+  end
+
   test "rejects a future or unreadable closing date without reopening the books" do
     @family.update!(books_closed_on: Date.new(2026, 6, 30))
 
