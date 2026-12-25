@@ -26,6 +26,18 @@ class LedgerChangeTest < ActiveSupport::TestCase
     assert_nil changes.second.closed_through
   end
 
+  test "shows stored amounts as whole currency units" do
+    entry = create_transaction(account: @account, amount: 100)
+    sign_in_as @user
+    entry.update!(amount: 125.5)
+
+    change = LedgerChange.where(entry_id: entry.id).sole
+    before = change.field_changes.dig("amount", 0)
+
+    assert_equal "-$125.50", change.display_amount.format
+    assert_equal "-$100.00", change.display_amount(BigDecimal(before)).format
+  end
+
   test "records category names when a transaction is recategorized" do
     entry = create_transaction(account: @account)
     sign_in_as @user
