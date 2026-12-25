@@ -72,11 +72,17 @@ class QuickbooksItem::Outbox
   # frees all of it, however many parts the sent one had.
   def unlink!(posting)
     roots = posting.posting_entries.where.not(relinked_at: nil).pluck(:root_entry_id)
-    item.posting_entries.where(root_entry_id: roots).where.not(relinked_at: nil).each do |claim|
-      gone_id = claim.relinked_from || claim.entry_id
-      claim.update!(entry_id: gone_id, root_entry_id: gone_id, refused_root_id: claim.root_entry_id, relinked_from: nil, relinked_at: nil)
+    QuickbooksPosting.transaction do
+      item.posting_entries.where(root_entry_id: roots).where.not(relinked_at: nil).group_by(&:root_entry_id).each do |root_id, claims|
+        # Parts of one split stay together, so they still account for one transaction.
+        gone_root_id = claims.first.relinked_from || claims.first.entry_id
+        claims.each do |claim|
+          claim.update!(entry_id: claim.relinked_from || claim.entry_id, root_entry_id: gone_root_id, refused_root_id: root_id,
+                        relinked_from: nil, relinked_at: nil)
+        end
+      end
+      item.log!("unlinked", posting: posting)
     end
-    item.log!("unlinked", posting: posting)
   end
 
   # @return [QuickbooksPosting, nil] nil when another process holds an entry
@@ -236,7 +242,8 @@ class QuickbooksItem::Outbox
 
     def still_sent?(posting)
       current = QuickbooksItem.find(item.id)
-      current.sending? && current.sends?(posting) && QuickbooksPosting.outdated.where(id: posting.id).none?
+      wanted = posting.date >= current.start_date && (current.send_uncategorized? || !posting.uncategorized?)
+      wanted && current.sending? && current.sends?(posting) && QuickbooksPosting.outdated.where(id: posting.id).none?
     end
 
     def relink!(claims, root)

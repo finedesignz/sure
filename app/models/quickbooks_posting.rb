@@ -88,6 +88,10 @@ class QuickbooksPosting < ApplicationRecord
     mapping_for("counter_key")
   end
 
+  def uncategorized?
+    document["counter_key"].in?([ QuickbooksMapping::UNCATEGORIZED_EXPENSE, QuickbooksMapping::UNCATEGORIZED_INCOME ])
+  end
+
   def payee
     document["payee"]
   end
