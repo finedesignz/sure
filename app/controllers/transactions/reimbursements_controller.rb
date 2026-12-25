@@ -2,14 +2,14 @@ class Transactions::ReimbursementsController < ApplicationController
   PAID_LIMIT = 50
 
   def index
-    scope = TransactionReimbursement.visible_to(Current.user).counted.with_entry
-    @unpaid = newest_first(scope.unpaid)
+    scope = TransactionReimbursement.visible_to(Current.user).with_entry
+    @unpaid = newest_first(scope.owed)
 
     respond_to do |format|
       format.html do
         @totals = TransactionReimbursement.totals(@unpaid)
         @paid = scope.paid.order(reimbursed_on: :desc, id: :desc).limit(PAID_LIMIT).to_a
-        @settleable_ids = TransactionReimbursement.annotatable_by(Current.user).unpaid.pluck(:id).to_set
+        @settleable_ids = TransactionReimbursement.annotatable_by(Current.user).owed.pluck(:id).to_set
         @breadcrumbs = [
           [ t("breadcrumbs.home"), root_path ],
           [ t("breadcrumbs.transactions"), transactions_path ],
@@ -26,11 +26,11 @@ class Transactions::ReimbursementsController < ApplicationController
 
   # Marks the ticked transactions as paid back.
   def settle
-    reimbursed_on = parse_date(params[:reimbursed_on])
+    reimbursed_on = TransactionReimbursement.parse_date(params[:reimbursed_on])
     return redirect_to transactions_reimbursements_path, alert: t(".invalid_date") unless reimbursed_on
 
     reimbursements = TransactionReimbursement.annotatable_by(Current.user)
-                                             .unpaid
+                                             .owed
                                              .where(id: Array(params[:ids]))
                                              .with_entry
                                              .to_a
@@ -49,11 +49,5 @@ class Transactions::ReimbursementsController < ApplicationController
   private
     def newest_first(scope)
       scope.to_a.sort_by { |reimbursement| [ reimbursement.entry.date, reimbursement.entry.created_at ] }.reverse
-    end
-
-    def parse_date(value)
-      Date.iso8601(value.to_s)
-    rescue Date::Error
-      nil
     end
 end

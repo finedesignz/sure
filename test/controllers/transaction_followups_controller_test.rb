@@ -42,6 +42,25 @@ class TransactionFollowupsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("transaction_reimbursements.update.not_an_expense"), flash[:alert]
   end
 
+  test "keeps the paid date when it is sent something that isn't one" do
+    @entry.transaction.create_reimbursement!(reimbursed_on: Date.new(2026, 5, 2))
+
+    [ "31/02/2026", "+999999999-01-01", "2026-01-01#{"0" * 200}" ].each do |junk|
+      patch transaction_reimbursement_url(@entry), params: { reimbursement: { reimbursable: "1", reimbursed_on: junk } }
+      assert_equal I18n.t("transactions.reimbursements.settle.invalid_date"), flash[:alert]
+    end
+
+    assert_equal Date.new(2026, 5, 2), @entry.transaction.reload.reimbursement.reimbursed_on
+  end
+
+  test "rejects params of the wrong shape" do
+    patch transaction_reimbursement_url(@entry), params: { reimbursement: "x" }
+    assert_response :bad_request
+
+    post transaction_questions_url(@entry), params: { transaction_question: "x" }
+    assert_response :bad_request
+  end
+
   test "asks, answers, reopens and deletes a question" do
     assert_difference "TransactionQuestion.count", 1 do
       post transaction_questions_url(@entry), params: { transaction_question: { question: "Who attended?" } }, as: :turbo_stream
@@ -57,6 +76,9 @@ class TransactionFollowupsControllerTest < ActionDispatch::IntegrationTest
 
     patch transaction_question_url(@entry, question, reopen: true), as: :turbo_stream
     assert question.reload.open?
+
+    patch transaction_question_url(@entry, question), params: { transaction_question: { answer: "Two clients" } }, as: :turbo_stream
+    assert_not question.reload.open?
 
     assert_difference "TransactionQuestion.count", -1 do
       delete transaction_question_url(@entry, question), as: :turbo_stream

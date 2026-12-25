@@ -9,7 +9,7 @@ class TransactionReimbursementsController < ApplicationController
     @entry.transaction.with_lock do
       flagged = @entry.transaction.reimbursement.present?
 
-      if flag_param == "0"
+      if reimbursement_params[:reimbursable] == "0"
         @entry.transaction.reimbursement&.destroy!
         toggled = flagged
       else
@@ -24,16 +24,16 @@ class TransactionReimbursementsController < ApplicationController
   end
 
   private
-    def flag_param
-      params.dig(:reimbursement, :reimbursable)
-    end
-
     def reimbursement_params
-      params.require(:reimbursement).permit(:owed_by, :reimbursed_on)
+      @reimbursement_params ||= params.expect(reimbursement: [ :reimbursable, :owed_by, :reimbursed_on ])
     end
 
     # Returns why nothing was saved, or nil.
     def save_reimbursement
+      attributes = reimbursement_params.slice(:owed_by, :reimbursed_on).to_h
+      paid_on = attributes["reimbursed_on"]
+      return t("transactions.reimbursements.settle.invalid_date") if paid_on.present? && !TransactionReimbursement.parse_date(paid_on)
+
       reimbursement = @entry.transaction.reimbursement
 
       if reimbursement.nil?
@@ -42,7 +42,7 @@ class TransactionReimbursementsController < ApplicationController
         reimbursement = @entry.transaction.build_reimbursement
       end
 
-      if reimbursement.update(reimbursement_params)
+      if reimbursement.update(attributes)
         keep_from_sync!
         nil
       else

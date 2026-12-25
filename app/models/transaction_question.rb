@@ -21,6 +21,14 @@ class TransactionQuestion < ApplicationRecord
     answered_at.nil?
   end
 
+  # From the answer form. It closes the question even when the text is the one
+  # kept from before it was reopened.
+  def record_answer(text)
+    self.answer = text
+    answer_will_change!
+    save
+  end
+
   def reopen!
     update!(answered_at: nil)
   end

@@ -1101,13 +1101,16 @@ class Family::DataImporter
         created = reimbursement.new_record?
         reimbursement.update!(
           owed_by: data["owed_by"].to_s.first(TransactionReimbursement::OWED_BY_MAX_LENGTH),
-          reimbursed_on: (parse_import_date(data["reimbursed_on"]) if data["reimbursed_on"].present?)
+          reimbursed_on: TransactionReimbursement.parse_date(data["reimbursed_on"])
         )
         increment_summary("TransactionReimbursement", created ? :created : :updated)
       end
     end
 
     def import_transaction_questions(records)
+      # One row per record, though two questions may read the same.
+      claimed = []
+
       records.each do |record|
         data = record["data"]
         transaction_id = mapped_id(:transactions, data["transaction_id"], record_type: "TransactionQuestion", required: false)
@@ -1117,15 +1120,27 @@ class Family::DataImporter
           next
         end
 
-        question = TransactionQuestion.find_or_initialize_by(transaction_id: transaction_id, question: text)
+        matches = TransactionQuestion.where(transaction_id: transaction_id, question: text).where.not(id: claimed)
+        question = matches.order(:created_at, :id).first || TransactionQuestion.new(transaction_id: transaction_id, question: text)
         created = question.new_record?
         question.answer = data["answer"].to_s.first(TransactionQuestion::MAX_LENGTH)
         question.save!
-        # The source's own times, not the time of the import.
-        times = { created_at: data["created_at"], answered_at: data["answered_at"] }.compact_blank
+        claimed << question.id
+
+        # The source's own state and times: a reopened question keeps its
+        # answer and stays open.
+        times = { created_at: parse_import_time(data["created_at"]) }.compact
+        times[:answered_at] = parse_import_time(data["answered_at"]) if data.key?("answered_at")
         question.update_columns(times) if times.any?
+
         increment_summary("TransactionQuestion", created ? :created : :updated)
       end
+    end
+
+    def parse_import_time(value)
+      Time.zone.parse(value.to_s) if value.present?
+    rescue ArgumentError
+      nil
     end
 
     def mapped_tag_ids(old_tag_ids, record_type:)

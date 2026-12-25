@@ -730,12 +730,13 @@ class Family::DataExporter
       @family_transaction_ids ||= exportable_transactions.select(:id)
     end
 
+    # Split parents included: they are exported too, and keep their own questions.
     def family_reimbursements
-      TransactionReimbursement.where(transaction_id: family_transaction_ids)
+      TransactionReimbursement.where(transaction_id: @family.transactions.select(:id))
     end
 
     def family_questions
-      TransactionQuestion.where(transaction_id: family_transaction_ids)
+      TransactionQuestion.where(transaction_id: @family.transactions.select(:id))
     end
 
     def family_transfers

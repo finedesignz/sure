@@ -12,19 +12,23 @@ class TransactionReimbursement < ApplicationRecord
   scope :unpaid, -> { where(reimbursed_on: nil) }
   scope :paid, -> { where.not(reimbursed_on: nil) }
 
-  # A split parent's parts carry its amount. Once any part is flagged, the parts
-  # say what is owed and the parent's own flag no longer counts.
-  scope :counted, -> {
-    where(<<~SQL.squish)
-      NOT EXISTS (
-        SELECT 1 FROM entries parents
-        INNER JOIN entries parts ON parts.parent_entry_id = parents.id AND parts.entryable_type = 'Transaction'
-        INNER JOIN transaction_reimbursements flagged_parts ON flagged_parts.transaction_id = parts.entryable_id
-        WHERE parents.entryable_type = 'Transaction'
-          AND parents.entryable_id = transaction_reimbursements.transaction_id
-      )
-    SQL
+  # Unpaid and still money going out: a flag left on a transaction since turned
+  # into income or a transfer is owed nothing.
+  scope :owed, -> {
+    unpaid.joins(txn: :entry)
+      .where("entries.amount > 0")
+      .where("transactions.kind NOT IN (?)", Transaction::TRANSFER_KINDS)
   }
+
+  after_create :release_split_parent
+
+  # An ISO date as a date field sends it, or nil.
+  def self.parse_date(value)
+    text = value.to_s
+    Date.iso8601(text) if text.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+  rescue Date::Error
+    nil
+  end
 
   # Money per currency. Amounts in different currencies are never added together.
   def self.totals(reimbursements)
@@ -34,7 +38,11 @@ class TransactionReimbursement < ApplicationRecord
       .map { |_currency, amounts| amounts.sum }
   end
 
-  def paid?
-    reimbursed_on.present?
-  end
+  private
+    # A split's parts carry its amount, so flagging one replaces the unpaid flag
+    # on the whole.
+    def release_split_parent
+      parent = txn.entry&.parent_entry
+      self.class.unpaid.where(transaction_id: parent.entryable_id).delete_all if parent
+    end
 end

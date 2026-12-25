@@ -18,17 +18,27 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     assert_equal [ Money.new(10, "EUR"), Money.new(42.5, "USD") ], totals
   end
 
-  test "a split parent stops counting once one of its parts is flagged" do
+  test "flagging a part of a split replaces the unpaid flag on the whole" do
     parent = create_transaction(account: accounts(:depository), amount: 100)
     reimbursement = parent.transaction.create_reimbursement!
     parts = parent.split!([ { name: "Theirs", amount: 30 }, { name: "Mine", amount: 70 } ])
 
-    assert_includes TransactionReimbursement.counted, reimbursement
+    assert_includes TransactionReimbursement.owed, reimbursement
 
     part = parts.first.transaction.create_reimbursement!
+    assert_equal [ part ], TransactionReimbursement.owed.to_a
 
-    assert_not_includes TransactionReimbursement.counted, reimbursement.reload
-    assert_includes TransactionReimbursement.counted, part
+    parent.unsplit!
+    assert_empty TransactionReimbursement.owed
+  end
+
+  test "a flag left on what became income or a transfer is not owed" do
+    income = flag(amount: 40)
+    income.entry.update!(amount: -40)
+    payment = flag(amount: 50)
+    payment.txn.update!(kind: "cc_payment")
+
+    assert_empty TransactionReimbursement.owed
   end
 
   test "only money going out that is not a transfer can be reimbursed" do
@@ -70,6 +80,9 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     question.reopen!
     assert question.open?
     assert_equal "Office chairs", question.answer
+
+    question.record_answer("Office chairs")
+    assert_not question.open?
   end
 
   test "follow-ups are removed with their transaction" do
@@ -126,6 +139,11 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     entry.transaction.create_reimbursement!(owed_by: "Acme", reimbursed_on: Date.new(2026, 3, 4))
     entry.transaction.questions.create!(question: "Which visit?", answer: "The March one")
     entry.transaction.questions.create!(question: "Receipt?")
+    entry.transaction.questions.create!(question: "Receipt?", answer: "Lost").reopen!
+    split = create_transaction(account: account, amount: 80, name: "Hotel")
+    split.transaction.create_reimbursement!(owed_by: "Globex")
+    split.transaction.questions.create!(question: "Whole stay?")
+    split.split!([ { name: "Room", amount: 60 }, { name: "Minibar", amount: 20 } ])
 
     ndjson = nil
     Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
@@ -136,10 +154,17 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     assert_equal "Acme", imported.reimbursement.owed_by
     assert_equal Date.new(2026, 3, 4), imported.reimbursement.reimbursed_on
 
-    answered, unanswered = imported.questions.to_a.sort_by(&:question).reverse
+    assert_equal 3, imported.questions.size
+    answered = imported.questions.find_by!(question: "Which visit?")
     assert_equal "The March one", answered.answer
     assert_equal entry.transaction.questions.find_by!(question: "Which visit?").answered_at.to_i, answered.answered_at.to_i
-    assert unanswered.open?
+    repeated = imported.questions.where(question: "Receipt?")
+    assert repeated.all?(&:open?)
+    assert_equal [ "", "Lost" ], repeated.map { |question| question.answer.to_s }.sort
+
+    parent = target.entries.find_by!(name: "Hotel").transaction
+    assert_equal "Globex", parent.reimbursement.owed_by
+    assert_equal [ "Whole stay?" ], parent.questions.map(&:question)
   end
 
   private

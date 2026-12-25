@@ -20,7 +20,7 @@ class TransactionQuestionsController < ApplicationController
     saved = if params[:reopen].present?
       @question.reopen!
     else
-      @question.update(question_params.slice(:answer))
+      @question.record_answer(question_params[:answer])
     end
 
     alert = saved ? nil : @question.errors.full_messages.to_sentence
@@ -44,6 +44,6 @@ class TransactionQuestionsController < ApplicationController
     end
 
     def question_params
-      params.require(:transaction_question).permit(:question, :answer)
+      params.expect(transaction_question: [ :question, :answer ])
     end
 end
