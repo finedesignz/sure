@@ -113,7 +113,7 @@ class QuickbooksItem::Planner
       outflow = transfer.outflow_transaction_id == entry.entryable_id
       other = (outflow ? transfer.inflow_transaction : transfer.outflow_transaction)&.entry
       return :split_changed if other && split_changed?(other)
-      return :sent_elsewhere if other && sent_elsewhere?(other)
+      return :transfer_sent_elsewhere if other && sent_elsewhere?(other)
       return classify_second_leg(entry, other, claims[other.id]) if other && claims.key?(other.id)
       return draft(entry, QuickbooksMapping::TRANSFER_CLEARING, transfer_leg: true) unless sent_together?(entry, other)
       return :settling if settling?(other) || other.entryable.pending? || other.date > Date.current
