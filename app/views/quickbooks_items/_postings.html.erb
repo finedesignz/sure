@@ -1,7 +1,10 @@
-<%# locals: (postings:, label:, action:) %>
+<%# locals: (postings:, label:, action:, returned_names: nil) %>
 <%= render DS::Table.new(rows: postings, inset: true, label: label) do |table| %>
   <% table.with_column(t(".date")) { |posting| l(posting.date, format: :long) } %>
   <% table.with_column(t(".transaction")) { |posting| posting.memo.to_s } %>
+  <% if returned_names %>
+    <% table.with_column(t(".returned_as")) { |posting| returned_names[posting.id].to_s } %>
+  <% end %>
   <% table.with_column(t(".amount"), numeric: true, class: "privacy-sensitive") { |posting| Money.new(posting.amount, posting.currency).format } %>
   <% if action == :retry %>
     <% table.with_column(t(".reason")) { |posting| posting.error_message.to_s } %>
