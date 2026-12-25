@@ -33,7 +33,7 @@ class QuickbooksItem::OnlineDocument
         [ "DocNumber = #{Provider::QuickbooksOnline.quote(posting.request_id)}", ->(record) { record["DocNumber"] == posting.request_id } ]
       else
         # Someone may have corrected the date.
-        [ "TxnDate >= '#{(posting.date - 31).iso8601}' and TxnDate <= '#{(posting.date + 31).iso8601}'", ->(record) { record["PrivateNote"].to_s.end_with?(tag(posting)) } ]
+        [ "TxnDate >= '#{(posting.date - 31).iso8601}' and TxnDate <= '#{(posting.date + 31).iso8601}'", ->(record) { record["PrivateNote"].to_s.include?(tag(posting)) } ]
       end
     end
 

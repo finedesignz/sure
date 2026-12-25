@@ -120,7 +120,7 @@ that touches a credit card becomes a `JournalEntry`, because Intuit documents
 `requestid`, which makes it return its first response to a repeat. Intuit doesn't
 publish how long it remembers one, so before repeating a request the courier also
 looks for the record: by `DocNumber`, or for a deposit or transfer, a month around its date, by the
-`[Sure <id>]` tag at the end of its note. An unmarked record of the same kind, day
+`[Sure <id>]` tag in its note. An unmarked record of the same kind, day
 and amount might be it, edited, so then the member decides. Only a `ValidationFault` answer to a
 create rejects a posting. Timeouts, 5xx, 401, 403 and 429 leave it unanswered.
 

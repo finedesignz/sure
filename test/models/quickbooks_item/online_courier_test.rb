@@ -175,6 +175,19 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     assert @item.postings.sole.sent?
   end
 
+  test "finds a lost record someone added a remark to" do
+    create_settled_transaction(amount: -900)
+    @company.after_create = ->(entity) { raise no_answer if entity == "Deposit" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @company.after_create = nil
+    @company.forget_request_ids
+    @company.records["Deposit"].sole["PrivateNote"] += " - checked by Ann"
+
+    travel(1.day) { deliver }
+    assert_equal 1, @company.money.size
+    assert @item.postings.sole.sent?
+  end
+
   test "sending switched off during the lookup repeats nothing" do
     create_settled_transaction(amount: 10)
     @company.before_create = ->(entity) { raise no_answer if entity == "Purchase" }
