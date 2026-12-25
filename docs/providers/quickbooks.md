@@ -105,7 +105,8 @@ that touches a credit card becomes a `JournalEntry`, because Intuit documents
 publish how long it remembers one, so before repeating a request the courier also
 looks for the record: by `DocNumber`, or for a deposit or transfer by date and the
 `[Sure <id>]` tag at the end of its note. Only a `ValidationFault` answer to a
-create rejects a posting. Timeouts, 5xx, 401, 403 and 429 leave it unanswered.
+create rejects a posting, or a lookup that finds nothing once its account is no
+longer sent. Timeouts, 5xx, 401, 403 and 429 leave it unanswered.
 
 **Accounts.** A mapping's account is matched by full name, inactive ones included,
 and created when missing. A category may point at any account that isn't a bank,

@@ -221,13 +221,13 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     assert_match(/type Expense/, checking_problem)
 
     @company.records["Account"].first.merge!("AccountType" => "Bank", "Active" => false)
-    deliver
+    check_again
     assert_match(/inactive/, checking_problem)
     assert_empty @company.money
     assert_empty @item.postings
 
     @company.records["Account"].first.merge!("Active" => true)
-    deliver
+    check_again
     assert_nil checking_problem
     assert_equal 1, @company.money.size
   end
@@ -243,6 +243,59 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
 
     assert_equal 1, @company.money.size
     assert_equal 1, QuickbooksItem.find(@item.id).planner.waiting[:account_problem]
+  end
+
+  test "an account on hold does not keep a long queue waiting" do
+    @company.add("Account", "Name" => "Credit Card", "AccountType" => "Expense")
+    3.times { create_settled_transaction(account: accounts(:credit_card), date: 8.days.ago.to_date) }
+    create_settled_transaction
+    stub_const(QuickbooksItem::OnlineCourier, :POSTINGS_PER_SYNC, 2) { 2.times { deliver } }
+
+    assert_equal 1, @company.money.size
+    assert_equal 1, @item.logs.where(event: "account_problem").count
+  end
+
+  test "accounts that cannot be created hold up the rest for one run at most" do
+    create_settled_transaction(account: accounts(:credit_card), date: 9.days.ago.to_date)
+    create_settled_transaction(date: 8.days.ago.to_date)
+    @item.chart.for_account(accounts(:connected)).update!(enabled: true)
+    create_settled_transaction(account: accounts(:connected))
+    @company.add("Account", "Name" => "Food & Drink", "AccountType" => "Expense")
+    @company.add("Account", "Name" => "Plaid Depository Account", "AccountType" => "Bank")
+    @company.before_create = ->(entity) { raise no_answer if entity == "Account" }
+
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    deliver
+
+    assert_equal 1, @company.money.size
+  end
+
+  test "a request that never arrived is dropped once its account is switched off" do
+    create_settled_transaction
+    @company.before_create = ->(entity) { raise no_answer if entity == "Purchase" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @company.before_create = nil
+    @item.reload.update_settings({}, account_ids: [])
+
+    travel(1.day) { deliver }
+
+    assert_empty @company.money
+    assert_equal "withdrawn", @item.postings.sole.error_code
+  end
+
+  test "an account that stays behind when a member moves is not sent again" do
+    joint = accounts(:depository)
+    joint.update!(owner: users(:family_member))
+    joint.account_shares.where(user: @item.user).delete_all
+    joint.account_shares.create!(user: @item.user, permission: "full_control")
+    create_settled_transaction
+    deliver
+    @item.user.transfer_to_family!(Family.create!(name: "New", currency: "USD"), role: "admin")
+
+    @item = create_quickbooks_item(user: users(:family_member), accounts: [ joint ])
+    deliver
+
+    assert_equal 1, @company.money.size
   end
 
   test "stops when a second account cannot be created either" do
@@ -296,6 +349,11 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
 
     def account_id(name)
       @company.records["Account"].find { |account| account["FullyQualifiedName"] == name }.fetch("Id")
+    end
+
+    def check_again
+      @item.recheck_accounts!(now: true)
+      deliver
     end
 
     def checking_problem

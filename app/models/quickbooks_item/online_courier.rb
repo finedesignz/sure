@@ -10,8 +10,6 @@ class QuickbooksItem::OnlineCourier
   end
 
   def deliver
-    # Whatever was wrong with an account may have been put right in QuickBooks.
-    item.mappings.update_all(problem: nil)
     outbox.each_posting(limit: POSTINGS_PER_SYNC) do |posting|
       # The member may disconnect, or switch sending off, while this runs.
       break unless item.reload.sending?
@@ -34,6 +32,7 @@ class QuickbooksItem::OnlineCourier
     def send_posting(posting)
       if posting.handed_over?
         return if confirm_if_stored(posting)
+        return withdraw(posting) unless chosen?(posting)
       elsif closed?(posting)
         return reject_closed(posting)
       end
@@ -48,6 +47,16 @@ class QuickbooksItem::OnlineCourier
       retry_at = (error.retry_after&.seconds || RATE_LIMIT_PAUSE).from_now if error.type == :rate_limited
       outbox.postpone!(posting, code: error.code || error.type.to_s, message: error.message, retry_at: retry_at)
       raise
+    end
+
+    # QuickBooks doesn't have it, and since it was sent the member has switched its
+    # account off or lost access to it.
+    def withdraw(posting)
+      outbox.reject!(posting, code: "withdrawn", message: I18n.t("quickbooks_items.online.withdrawn"))
+    end
+
+    def chosen?(posting)
+      (posting.posting_entries.pluck(:account_id) - item.enabled_account_ids).empty?
     end
 
     # One account that can't be created shouldn't hold up the rest. A second one

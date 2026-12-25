@@ -50,6 +50,7 @@ en:
       account_not_created: "QuickBooks could not create the account \"%{name}\": %{message}"
       account_wrong_type: The QuickBooks account "%{name}" is of type %{type}, which doesn't fit here. Choose another under Where things go.
       books_closed: The books in QuickBooks are closed through %{date}.
+      withdrawn: QuickBooks never got this one, and its account is no longer sent.
     online_details:
       disconnected: This company is disconnected. Reconnect to carry on where Sure left off.
       production: Live company
