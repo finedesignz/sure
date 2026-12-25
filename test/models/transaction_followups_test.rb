@@ -1,0 +1,149 @@
+require "test_helper"
+
+class TransactionFollowupsTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup do
+    @family = families(:dylan_family)
+    @admin = users(:family_admin)
+    @member = users(:family_member)
+  end
+
+  test "totals are kept apart per currency" do
+    dollars = [ flag(amount: 40), flag(amount: 2.5) ]
+    euros = flag(amount: 10, currency: "EUR")
+
+    totals = TransactionReimbursement.totals(dollars + [ euros ])
+
+    assert_equal [ Money.new(10, "EUR"), Money.new(42.5, "USD") ], totals
+  end
+
+  test "a split parent stops counting once one of its parts is flagged" do
+    parent = create_transaction(account: accounts(:depository), amount: 100)
+    reimbursement = parent.transaction.create_reimbursement!
+    parts = parent.split!([ { name: "Theirs", amount: 30 }, { name: "Mine", amount: 70 } ])
+
+    assert_includes TransactionReimbursement.counted, reimbursement
+
+    part = parts.first.transaction.create_reimbursement!
+
+    assert_not_includes TransactionReimbursement.counted, reimbursement.reload
+    assert_includes TransactionReimbursement.counted, part
+  end
+
+  test "only money going out that is not a transfer can be reimbursed" do
+    assert create_transaction(amount: 10).transaction.reimbursable_expense?
+    assert_not create_transaction(amount: -10).transaction.reimbursable_expense?
+
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:credit_card), amount: 10)
+    assert_not transfer.outflow_transaction.reimbursable_expense?
+  end
+
+  test "a user sees only the follow-ups of accounts they can reach, and changes only annotatable ones" do
+    owned = flag(amount: 10, account: accounts(:investment))
+    full = flag(amount: 10, account: accounts(:depository))
+    read_only = flag(amount: 10, account: accounts(:credit_card))
+
+    visible = TransactionReimbursement.visible_to(@member)
+    assert_includes visible, full
+    assert_includes visible, read_only
+    assert_not_includes visible, owned
+
+    annotatable = TransactionReimbursement.annotatable_by(@member)
+    assert_includes annotatable, full
+    assert_not_includes annotatable, read_only
+  end
+
+  test "an answer closes a question and clearing it opens the question again" do
+    question = create_transaction.transaction.questions.create!(question: " What was this? ")
+
+    assert_equal "What was this?", question.question
+    assert question.open?
+
+    question.update!(answer: "Office chairs")
+    assert_not question.open?
+
+    question.update!(answer: "  ")
+    assert question.open?
+
+    question.update!(answer: "Office chairs")
+    question.reopen!
+    assert question.open?
+    assert_equal "Office chairs", question.answer
+  end
+
+  test "follow-ups are removed with their transaction" do
+    entry = create_transaction
+    entry.transaction.create_reimbursement!
+    entry.transaction.questions.create!(question: "Why?")
+
+    assert_difference [ "TransactionReimbursement.count", "TransactionQuestion.count" ], -1 do
+      entry.destroy!
+    end
+  end
+
+  test "merging a pending transaction keeps its follow-ups on the posted one" do
+    account = accounts(:depository)
+    posted = create_transaction(account: account, amount: 25, name: "Cafe")
+    pending = create_transaction(account: account, amount: 25, name: "Cafe")
+    pending.transaction.update!(extra: {
+      "plaid" => { "pending" => true },
+      "potential_posted_match" => { "entry_id" => posted.id }
+    })
+    pending.transaction.create_reimbursement!(owed_by: "Acme")
+    pending.transaction.questions.create!(question: "Who was there?")
+    # Loaded before the merge, as a controller would have them.
+    pending.transaction.reimbursement
+    pending.transaction.questions.to_a
+
+    assert pending.transaction.merge_with_duplicate!
+
+    assert_equal "Acme", posted.transaction.reload.reimbursement.owed_by
+    assert_equal [ "Who was there?" ], posted.transaction.questions.map(&:question)
+  end
+
+  test "a reimbursement already on the posted transaction wins a merge" do
+    account = accounts(:depository)
+    posted = create_transaction(account: account, amount: 25)
+    pending = create_transaction(account: account, amount: 25)
+    pending.transaction.update!(extra: {
+      "plaid" => { "pending" => true },
+      "potential_posted_match" => { "entry_id" => posted.id }
+    })
+    posted.transaction.create_reimbursement!(owed_by: "Kept")
+    pending.transaction.create_reimbursement!(owed_by: "Dropped")
+
+    assert pending.transaction.merge_with_duplicate!
+
+    assert_equal "Kept", posted.transaction.reload.reimbursement.owed_by
+    assert_equal 1, TransactionReimbursement.count
+  end
+
+  test "exported follow-ups come back on import" do
+    source = Family.create!(name: "Source Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    entry = create_transaction(account: account, amount: 12, name: "Parking")
+    entry.transaction.create_reimbursement!(owed_by: "Acme", reimbursed_on: Date.new(2026, 3, 4))
+    entry.transaction.questions.create!(question: "Which visit?", answer: "The March one")
+    entry.transaction.questions.create!(question: "Receipt?")
+
+    ndjson = nil
+    Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
+    target = families(:empty)
+    Family::DataImporter.new(target, ndjson).import!
+
+    imported = target.entries.find_by!(name: "Parking").transaction
+    assert_equal "Acme", imported.reimbursement.owed_by
+    assert_equal Date.new(2026, 3, 4), imported.reimbursement.reimbursed_on
+
+    answered, unanswered = imported.questions.to_a.sort_by(&:question).reverse
+    assert_equal "The March one", answered.answer
+    assert_equal entry.transaction.questions.find_by!(question: "Which visit?").answered_at.to_i, answered.answered_at.to_i
+    assert unanswered.open?
+  end
+
+  private
+    def flag(account: accounts(:depository), **attributes)
+      create_transaction(account: account, **attributes).transaction.create_reimbursement!
+    end
+end

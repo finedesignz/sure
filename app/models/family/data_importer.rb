@@ -31,7 +31,7 @@ class Family::DataImporter
     end
   end
 
-  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding Valuation Budget BudgetCategory Rule].freeze
+  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction TransactionReimbursement TransactionQuestion Transfer RejectedTransfer Trade Holding Valuation Budget BudgetCategory Rule].freeze
   PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
   VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
@@ -79,6 +79,8 @@ class Family::DataImporter
     "RecurringPriceChange" => "recurring_price_changes",
     "RecurringMatchRejection" => "recurring_match_rejections",
     "Transaction" => "transactions",
+    "TransactionReimbursement" => "transaction_reimbursements",
+    "TransactionQuestion" => "transaction_questions",
     "Transfer" => "transfers",
     "RejectedTransfer" => "rejected_transfers",
     "Trade" => "trades",
@@ -134,6 +136,8 @@ class Family::DataImporter
       import_provider_merchants(records["ProviderMerchant"] || [])
       import_recurring_transactions(records["RecurringTransaction"] || [])
       import_transactions(records["Transaction"] || [])
+      import_transaction_reimbursements(records["TransactionReimbursement"] || [])
+      import_transaction_questions(records["TransactionQuestion"] || [])
       # Bills: rules and occurrences need their series, allocations and the
       # rest also need transactions, so all of it replays here.
       import_recurrence_rules(records["RecurrenceRule"] || [])
@@ -1079,6 +1083,48 @@ class Family::DataImporter
         end
 
         increment_summary("Transaction", created ? :created : :updated)
+      end
+    end
+
+    # A follow-up whose transaction isn't in the file is skipped, as a rejected
+    # transfer is. A re-run updates the rows it made rather than adding more.
+    def import_transaction_reimbursements(records)
+      records.each do |record|
+        data = record["data"]
+        transaction_id = mapped_id(:transactions, data["transaction_id"], record_type: "TransactionReimbursement", required: false)
+        unless transaction_id
+          increment_summary("TransactionReimbursement", :skipped)
+          next
+        end
+
+        reimbursement = TransactionReimbursement.find_or_initialize_by(transaction_id: transaction_id)
+        created = reimbursement.new_record?
+        reimbursement.update!(
+          owed_by: data["owed_by"].to_s.first(TransactionReimbursement::OWED_BY_MAX_LENGTH),
+          reimbursed_on: (parse_import_date(data["reimbursed_on"]) if data["reimbursed_on"].present?)
+        )
+        increment_summary("TransactionReimbursement", created ? :created : :updated)
+      end
+    end
+
+    def import_transaction_questions(records)
+      records.each do |record|
+        data = record["data"]
+        transaction_id = mapped_id(:transactions, data["transaction_id"], record_type: "TransactionQuestion", required: false)
+        text = data["question"].to_s.strip.first(TransactionQuestion::MAX_LENGTH)
+        unless transaction_id && text.present?
+          increment_summary("TransactionQuestion", :skipped)
+          next
+        end
+
+        question = TransactionQuestion.find_or_initialize_by(transaction_id: transaction_id, question: text)
+        created = question.new_record?
+        question.answer = data["answer"].to_s.first(TransactionQuestion::MAX_LENGTH)
+        question.save!
+        # The source's own times, not the time of the import.
+        times = { created_at: data["created_at"], answered_at: data["answered_at"] }.compact_blank
+        question.update_columns(times) if times.any?
+        increment_summary("TransactionQuestion", created ? :created : :updated)
       end
     end
 

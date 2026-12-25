@@ -497,6 +497,36 @@ class Family::DataExporter
         }.to_json
       end
 
+      # Follow-ups come after transactions so import can remap their transaction.
+      family_reimbursements.find_each do |reimbursement|
+        lines << {
+          type: "TransactionReimbursement",
+          data: {
+            id: reimbursement.id,
+            transaction_id: reimbursement.transaction_id,
+            owed_by: reimbursement.owed_by,
+            reimbursed_on: reimbursement.reimbursed_on,
+            created_at: reimbursement.created_at,
+            updated_at: reimbursement.updated_at
+          }
+        }.to_json
+      end
+
+      family_questions.find_each do |question|
+        lines << {
+          type: "TransactionQuestion",
+          data: {
+            id: question.id,
+            transaction_id: question.transaction_id,
+            question: question.question,
+            answer: question.answer,
+            answered_at: question.answered_at,
+            created_at: question.created_at,
+            updated_at: question.updated_at
+          }
+        }.to_json
+      end
+
       family_rejected_transfers.find_each do |rejected_transfer|
         lines << {
           type: "RejectedTransfer",
@@ -698,6 +728,14 @@ class Family::DataExporter
 
     def family_transaction_ids
       @family_transaction_ids ||= exportable_transactions.select(:id)
+    end
+
+    def family_reimbursements
+      TransactionReimbursement.where(transaction_id: family_transaction_ids)
+    end
+
+    def family_questions
+      TransactionQuestion.where(transaction_id: family_transaction_ids)
     end
 
     def family_transfers

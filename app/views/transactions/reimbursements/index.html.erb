@@ -1,0 +1,84 @@
+<div class="space-y-4 pb-6 lg:pb-12">
+  <header class="flex flex-wrap items-center justify-between gap-2">
+    <h1 class="text-xl text-primary font-medium"><%= t(".title") %></h1>
+    <% if @unpaid.any? %>
+      <%= render DS::Link.new(
+            text: t(".export"),
+            icon: "download",
+            variant: "outline",
+            href: transactions_reimbursements_path(format: :csv),
+            data: { turbo: false }
+          ) %>
+    <% end %>
+  </header>
+
+  <div class="bg-container rounded-xl shadow-border-xs p-4 space-y-1">
+    <p class="text-sm text-secondary"><%= t(".outstanding", count: @unpaid.size) %></p>
+    <% @totals.each do |total| %>
+      <p class="text-2xl text-primary font-medium privacy-sensitive"><%= format_money(total) %></p>
+    <% end %>
+  </div>
+
+  <% if @unpaid.empty? %>
+    <div class="bg-container rounded-xl shadow-border-xs">
+      <%= render DS::EmptyState.new(icon: "hand-coins", title: t(".empty_title"), description: t(".empty_description")) %>
+    </div>
+  <% else %>
+    <%= styled_form_with url: settle_transactions_reimbursements_path, class: "space-y-3" do |f| %>
+      <%= render DS::Table.new(rows: @unpaid, label: t(".unpaid_label"), class: "@container") do |table| %>
+        <% if @settleable_ids.any? %>
+          <% table.with_column(tag.span(t(".select"), class: "sr-only")) do |reimbursement| %>
+            <% if @settleable_ids.include?(reimbursement.id) %>
+              <%= check_box_tag "ids[]", reimbursement.id, false,
+                    id: dom_id(reimbursement, :select),
+                    class: "checkbox checkbox--light",
+                    aria: { label: t(".select_named", name: reimbursement.entry.name) } %>
+            <% end %>
+          <% end %>
+        <% end %>
+        <% table.with_column(t(".date"), hide_below: :md) { |reimbursement| l(reimbursement.entry.date, format: :long) } %>
+        <% table.with_column(t(".name")) do |reimbursement| %>
+          <%= link_to reimbursement.entry.name, transaction_path(reimbursement.entry),
+                class: "text-primary hover:underline", data: { turbo_frame: "drawer", turbo_prefetch: false } %>
+          <p class="text-xs text-secondary"><%= reimbursement.entry.account.name %></p>
+          <p class="text-xs text-secondary @md:hidden">
+            <%= [ l(reimbursement.entry.date, format: :short), reimbursement.owed_by ].compact.join(" • ") %>
+          </p>
+        <% end %>
+        <% table.with_column(t(".owed_by"), hide_below: :md) { |reimbursement| reimbursement.owed_by.to_s } %>
+        <% table.with_column(t(".amount"), numeric: true, class: "privacy-sensitive") { |reimbursement| format_money(reimbursement.entry.amount_money) } %>
+      <% end %>
+
+      <% if @settleable_ids.any? %>
+        <div class="flex flex-wrap items-end justify-end gap-2">
+          <div class="form-field">
+            <div class="form-field__body">
+              <%= label_tag :reimbursed_on, t(".reimbursed_on"), class: "form-field__label" %>
+              <%= date_field_tag :reimbursed_on, Date.current, required: true, autocomplete: "off", class: "form-field__input" %>
+            </div>
+          </div>
+          <%= render DS::Button.new(text: t(".mark_reimbursed"), type: :submit) %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <% if @paid.any? %>
+    <section class="space-y-2">
+      <h2 class="text-sm text-secondary font-medium"><%= t(".paid_title") %></h2>
+      <%= render DS::Table.new(rows: @paid, label: t(".paid_title"), class: "@container") do |table| %>
+        <% table.with_column(t(".reimbursed_on"), hide_below: :md) { |reimbursement| l(reimbursement.reimbursed_on, format: :long) } %>
+        <% table.with_column(t(".name")) do |reimbursement| %>
+          <%= link_to reimbursement.entry.name, transaction_path(reimbursement.entry),
+                class: "text-primary hover:underline", data: { turbo_frame: "drawer", turbo_prefetch: false } %>
+          <p class="text-xs text-secondary"><%= reimbursement.entry.account.name %></p>
+          <p class="text-xs text-secondary @md:hidden">
+            <%= [ l(reimbursement.reimbursed_on, format: :short), reimbursement.owed_by ].compact.join(" • ") %>
+          </p>
+        <% end %>
+        <% table.with_column(t(".owed_by"), hide_below: :md) { |reimbursement| reimbursement.owed_by.to_s } %>
+        <% table.with_column(t(".amount"), numeric: true, class: "privacy-sensitive") { |reimbursement| format_money(reimbursement.entry.amount_money) } %>
+      <% end %>
+    </section>
+  <% end %>
+</div>

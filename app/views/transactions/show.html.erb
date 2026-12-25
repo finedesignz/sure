@@ -183,6 +183,13 @@
       </div>
     <% end %>
 
+    <% dialog.with_section(title: t(".followups"), open: @entry.transaction.reimbursement.present? || @entry.transaction.questions.any?) do %>
+      <div class="space-y-2">
+        <%= render "transactions/reimbursement", entry: @entry, can_annotate: can_annotate_entry? %>
+        <%= render "transactions/questions", entry: @entry, can_annotate: can_annotate_entry? %>
+      </div>
+    <% end %>
+
     <% dialog.with_section(title: t(".attachments")) do %>
       <%= render "transactions/attachments", transaction: @entry.transaction, can_upload: can_annotate_entry?, can_delete: can_edit_entry? %>
     <% end %>

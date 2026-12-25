@@ -330,6 +330,8 @@ en:
       recurring_transactions: "Recurring Transactions"
       transfers: "Transfers"
       rejected_transfers: "Rejected Transfers"
+      transaction_reimbursements: "Reimbursements"
+      transaction_questions: "Transaction questions"
       trades: "Trades"
       holdings: "Holdings"
       valuations: "Valuations"
