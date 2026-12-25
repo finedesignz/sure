@@ -167,6 +167,30 @@ class LedgerChangeTest < ActiveSupport::TestCase
     end
   end
 
+  test "deleting an account does not record its entries as removed" do
+    account = @family.accounts.create!(name: "Temporary", balance: 0, currency: "USD", owner: @user, accountable: Depository.new)
+    create_transaction(account: account)
+    sign_in_as @user
+
+    LedgerChange.expects(:capture).never
+
+    account.destroy!
+  end
+
+  test "bulk capture reads the closing date once per batch" do
+    entries = 3.times.map { create_transaction(account: @account) }
+    sign_in_as @user
+
+    queries = []
+    subscriber = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?("books_closed_on") }
+
+    ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+      ActiveRecord::Base.uncached { LedgerChange.capture_entries(entries.map(&:id), action: "edited") }
+    end
+
+    assert_equal 1, queries.size
+  end
+
   test "rows cannot be edited or deleted" do
     sign_in_as @user
     entry = create_transaction(account: @account)

@@ -32,7 +32,8 @@ class LedgerChange < ApplicationRecord
     # The block returns the field changes. It only runs when the change is going
     # to be recorded, so unattended writes don't pay for looking up names.
     def capture(entry, action:, previous_date: nil)
-      attributes = attributes_for(entry, action:, previous_date:)
+      closed_on = closing_dates([ entry ])[entry.account.family_id]
+      attributes = attributes_for(entry, action:, previous_date:, closed_on:)
       return unless attributes
 
       attributes[:field_changes] = yield if block_given?
@@ -43,8 +44,12 @@ class LedgerChange < ApplicationRecord
     # returns an entry's field changes, or nil to leave the entry out.
     def capture_entries(entry_ids, action:)
       entry_ids.each_slice(BATCH_SIZE) do |ids|
-        rows = Entry.where(id: ids).includes(:account).filter_map do |entry|
-          next unless (attributes = attributes_for(entry, action:))
+        entries = Entry.where(id: ids).includes(:account).to_a
+        closed_dates = closing_dates(entries)
+
+        rows = entries.filter_map do |entry|
+          closed_on = closed_dates[entry.account.family_id]
+          next unless (attributes = attributes_for(entry, action:, closed_on:))
 
           field_changes = block_given? ? yield(entry) : {}
           attributes.merge(field_changes: field_changes) if field_changes
@@ -68,11 +73,13 @@ class LedgerChange < ApplicationRecord
     end
 
     private
-      def attributes_for(entry, action:, previous_date: nil)
-        # Read at write time: a sync can hold a family loaded before the books
-        # were closed.
-        family_id = entry.account.family_id
-        closed_on = Family.where(id: family_id).pick(:books_closed_on)
+      # Read at write time: a sync can hold a family loaded before the books
+      # were closed.
+      def closing_dates(entries)
+        Family.where(id: entries.map { _1.account.family_id }.uniq).pluck(:id, :books_closed_on).to_h
+      end
+
+      def attributes_for(entry, action:, closed_on:, previous_date: nil)
         closed = closed_on.present? && [ previous_date, entry.date ].compact.min <= closed_on
         user = Current.user || Current.ledger_actor
         return unless user || closed
@@ -80,7 +87,7 @@ class LedgerChange < ApplicationRecord
         impersonator = (Current.true_user if Current.true_user != Current.user) || Current.ledger_impersonator
 
         {
-          family_id: family_id,
+          family_id: entry.account.family_id,
           account_id: entry.account_id,
           entry_id: entry.id,
           user_id: user&.id,
