@@ -1,6 +1,8 @@
 ---
 en:
   auto_matches:
+    books_check: "Only the matches the books check counts, from %{start_date} to %{end_date}."
+    show_all: Show all matches
     title: Auto Matches
     settings:
       enable_label: Enable Auto Match

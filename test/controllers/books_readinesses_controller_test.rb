@@ -58,6 +58,26 @@ class BooksReadinessesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the transfer review link lists the matches counted, and all of them on request" do
+    match = ->(name, account, date) do
+      out = create_transaction(account: account, name: name, amount: 50, date: date)
+      inflow = create_transaction(account: accounts(:investment), name: "In #{name}", amount: -50, date: date)
+      Transfer.create!(outflow_transaction: out.entryable, inflow_transaction: inflow.entryable, status: "pending", amount: 50)
+    end
+    accounts(:credit_card).update!(exclude_from_reports: true)
+    match.call("Counted move", accounts(:depository), @day)
+    match.call("Other year move", accounts(:depository), @day - 1.year)
+    match.call("Unreported move", accounts(:credit_card), @day)
+
+    get books_readiness_url(start_date: @day - 1, end_date: @day + 1)
+    assert_select "#books_check_unconfirmed_transfers", text: /1/
+    get css_select("#books_check_unconfirmed_transfers a").first["href"]
+    assert_equal [ "Counted move" ], [ "Counted move", "Other year move", "Unreported move" ].select { |name| response.body.include?(name) }
+
+    get auto_matches_url
+    assert_equal 3, [ "Counted move", "Other year move", "Unreported move" ].count { |name| response.body.include?(name) }
+  end
+
   test "a listed transfer still names an account left out of reports" do
     accounts(:credit_card).update!(exclude_from_reports: true, name: "Quiet card")
     create_transfer(from_account: accounts(:depository), to_account: accounts(:credit_card), amount: 75, date: @day)

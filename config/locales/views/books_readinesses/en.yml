@@ -9,7 +9,7 @@ en:
       to: To
       update: Update
       ready_title: Nothing to settle
-      ready_message: Every transaction in this period is categorized, posted and in your currency, and no transfer match is waiting.
+      ready_message: Every transaction in this period is categorized, posted and in your currency, and none of its transfer matches is waiting.
       review: Review
       scope_note: Counts leave out excluded transactions and accounts left out of your reports.
       checks:
@@ -24,4 +24,4 @@ en:
           description: Reports convert these at an exchange rate, so check the converted amounts.
         unconfirmed_transfers:
           title: Unconfirmed transfer matches
-          description: Until you confirm a match, both sides count as ordinary spending and income. The list shows every waiting match, whatever its date or account.
+          description: Until you confirm a match, both sides count as ordinary spending and income.

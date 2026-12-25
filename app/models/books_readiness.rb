@@ -2,7 +2,7 @@
 # transactions without a category, bank transactions still pending, entries in
 # a currency other than the family's, and transfer matches nobody confirmed.
 #
-# It looks only at the accounts in the member's own reports. Excluded
+# It looks only at the accounts of accounts_for. Excluded
 # entries and the parents of split transactions are never counted; the parts of
 # a split are.
 class BooksReadiness
@@ -21,6 +21,29 @@ class BooksReadiness
     user.family.accounts.historical.included_in_reports.included_in_finances_for(user)
   end
 
+  # Years outside this are typing mistakes, and the database rejects the far ones.
+  READABLE_YEARS = 1900..2999
+
+  # The period in request parameters, by default this year up to today; nil when
+  # it ends before it starts.
+  # @return [Hash, nil] { start_date:, end_date: }
+  def self.period_from(params)
+    start_date = readable_date(params[:start_date]) || Date.current.beginning_of_year
+    end_date = readable_date(params[:end_date]) || Date.current
+
+    { start_date: start_date, end_date: end_date } if start_date <= end_date
+  end
+
+  def self.readable_date(value)
+    return unless value.is_a?(String)
+
+    date = Date.iso8601(value)
+    date if READABLE_YEARS.cover?(date.year)
+  rescue ArgumentError # Date::Error, or a string too long to parse
+    nil
+  end
+  private_class_method :readable_date
+
   attr_reader :start_date, :end_date
 
   def initialize(family, user:, start_date:, end_date:)
@@ -36,6 +59,19 @@ class BooksReadiness
 
   def ready?
     checks.all?(&:clear?)
+  end
+
+  # Matches nobody confirmed whose outflow leg is dated in the period, so one
+  # that straddles two periods counts once.
+  def unconfirmed_transfers
+    counted_transaction_ids = Transaction
+      .where(id: Entry.where(account_id: accounts.select(:id), entryable_type: "Transaction", excluded: false).select(:entryable_id))
+      .select(:id)
+    outflows_in_period = Entry.where(entryable_type: "Transaction", date: start_date..end_date).select(:entryable_id)
+
+    Transfer.pending
+      .where(inflow_transaction_id: counted_transaction_ids, outflow_transaction_id: counted_transaction_ids)
+      .where(outflow_transaction_id: outflows_in_period)
   end
 
   private
@@ -71,17 +107,7 @@ class BooksReadiness
       period_entries.excluding_pending.where.not(currency: family.currency).count
     end
 
-    # A match belongs to the period its outflow leg is dated in, so one that
-    # straddles two periods is counted once.
     def unconfirmed_transfers_count
-      accessible_transaction_ids = Transaction
-        .where(id: Entry.where(account_id: accounts.select(:id), entryable_type: "Transaction", excluded: false).select(:entryable_id))
-        .select(:id)
-
-      Transfer.pending
-        .where(inflow_transaction_id: accessible_transaction_ids, outflow_transaction_id: accessible_transaction_ids)
-        .joins(outflow_transaction: :entry)
-        .where(entries: { date: start_date..end_date })
-        .count
+      unconfirmed_transfers.count
     end
 end
