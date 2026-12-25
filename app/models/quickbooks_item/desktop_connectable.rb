@@ -18,7 +18,7 @@ module QuickbooksItem::DesktopConnectable
       def same_company_items
         return super unless desktop? && company_file.present?
 
-        super.or(QuickbooksItem.desktop.where("LOWER(company_file) = ?", company_file.downcase))
+        super.or(QuickbooksItem.desktop.where("LOWER(REPLACE(BTRIM(company_file), '/', '\\')) = ?", self.class.normalize_company_file(company_file)))
       end
   end
 

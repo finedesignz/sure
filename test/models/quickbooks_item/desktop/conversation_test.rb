@@ -314,6 +314,8 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     Entry.where(account: account).update_all(date: 5.days.ago.to_date) # the helper re-dates earlier entries
 
     assert_equal 0, @item.planner.ready_count
+    QuickbooksItem.where.not(id: @item.id).update_all("company_file = REPLACE(company_file, '\\', '/')")
+    assert_equal 0, QuickbooksItem.find(@item.id).planner.ready_count
   end
 
   test "a record in use holds back one of the accounts until the next session" do
