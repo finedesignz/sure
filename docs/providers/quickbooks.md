@@ -64,7 +64,9 @@ way to send. An edition must keep to this order:
      someone has open. What posts to the same account waits for the next run;
    - `postpone!` for anything else, including no answer. The same request is
      repeated under the same `request_id`, with growing delays, up to
-     `MAX_ATTEMPTS`.
+     `MAX_ATTEMPTS`. Look for the record first. Not finding it is no proof, so
+     once the posting is no longer `repeatable?` (three days), `ask_member!`
+     instead of repeating it.
 
 Whether QuickBooks may hold a posting is `handed_over?`, never the attempt count,
 which a manual retry resets. Only a posting that wasn't handed over may be refused
@@ -78,7 +80,8 @@ transactions to the sent ones whose entries are gone, and `relink_returned_entri
 passes the claims on. The page lists them, with a way to send one after all.
 
 Whether an entry was sent is asked of the company (`company_posting_entries`), not
-of one connection row.
+of one connection row. When such an entry comes back under a new id, the connection
+takes over a copy of the other one's posting.
 
 Disconnecting keeps the connection row and its postings, and reconnecting the
 same company (`company_key`) must reuse that row. Resetting the family's financial
@@ -107,7 +110,8 @@ that touches a credit card becomes a `JournalEntry`, because Intuit documents
 `requestid`, which makes it return its first response to a repeat. Intuit doesn't
 publish how long it remembers one, so before repeating a request the courier also
 looks for the record: by `DocNumber`, or for a deposit or transfer by date and the
-`[Sure <id>]` tag at the end of its note. Only a `ValidationFault` answer to a
+`[Sure <id>]` tag at the end of its note. After three days it asks the member instead
+of repeating. Only a `ValidationFault` answer to a
 create rejects a posting. Timeouts, 5xx, 401, 403 and 429 leave it unanswered.
 
 **Accounts.** A mapping's account is matched by full name, inactive ones included,

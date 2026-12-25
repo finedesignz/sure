@@ -123,6 +123,35 @@ class QuickbooksItemTest < ActiveSupport::TestCase
     assert_equal 1, other.reload.planner.ready_count
   end
 
+  test "a claim another connection abandoned unsent can still be sent" do
+    entry = create_settled_transaction
+    @item.outbox.next_postings(limit: 5)
+    @item.update!(family: Family.create!(name: "Moved", currency: "USD"))
+    other = create_quickbooks_item
+    entry.reload.update!(date: 5.days.ago.to_date)
+
+    assert_equal 0, other.planner.ready_count
+    travel(2.days) { assert_equal 1, other.planner.ready_count }
+  end
+
+  test "a sync that keeps failing waits for the nightly one" do
+    @item.stubs(:courier).returns(stub.tap { |courier| courier.stubs(:deliver).raises(IOError) })
+    syncer = QuickbooksItem::Syncer.new(@item)
+
+    assert_enqueued_jobs QuickbooksItem::Syncer::MAX_FAILED_SYNCS - 1, only: QuickbooksFollowUpSyncJob do
+      8.times { assert_raises(IOError) { syncer.perform_sync(nil) } }
+    end
+  end
+
+  test "hides an account's problem from a member who can't open the account" do
+    posting = @item.outbox.next_postings(limit: 1).sole
+    @item.outbox.hold!(posting, posting.account_mapping, problem: "Checking is inactive")
+    assert_equal [ "Checking is inactive" ], @item.visible_logs.pluck(:message)
+
+    @item.mappings.accounts.each { |mapping| Account.find(mapping.record_id).update!(exclude_from_reports: true) }
+    assert_empty QuickbooksItem.find(@item.id).visible_logs
+  end
+
   test "follows its member to another family with its record" do
     member = users(:family_member)
     let_manage_quickbooks(member)

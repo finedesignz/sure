@@ -33,11 +33,18 @@ class QuickbooksItem::OnlineCourier
       if posting.handed_over?
         return if confirm_if_stored(posting)
         return outbox.park!(posting, message: I18n.t("quickbooks_items.online.parked")) unless chosen?(posting)
-      elsif closed?(posting)
-        return reject_closed(posting)
+        return outbox.ask_member!(posting) unless posting.repeatable?
+
+        body = posting.request_body
+      else
+        return reject_closed(posting) if closed?(posting)
+
+        body = document_for(posting).to_json
+        # Getting here may have taken several calls to QuickBooks.
+        return outbox.release_unsent! unless item.reload.sending? && chosen?(posting)
       end
 
-      create(posting, outbox.attempt!(posting, posting.request_body || document_for(posting).to_json))
+      create(posting, outbox.attempt!(posting, body))
     rescue QuickbooksItem::OnlineAccounts::Unusable => error
       outbox.hold!(posting, error.mapping, problem: error.message)
       stop_if_quickbooks_is_down(error)

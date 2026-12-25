@@ -125,6 +125,24 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert_equal [ request_id ], outbox.next_postings(limit: 5).map(&:request_id)
   end
 
+  test "repeats on its own for a few days only, then asks the member" do
+    posting = outbox.next_postings(limit: 1).sole
+    outbox.attempt!(posting, "body")
+    assert posting.repeatable?
+
+    travel 4.days do
+      assert_not posting.repeatable?
+      outbox.attempt!(posting, "body")
+      assert_not posting.repeatable?
+      outbox.ask_member!(posting)
+      assert_equal [ posting ], @item.postings.needs_attention
+
+      outbox.retry!(posting)
+      assert posting.reload.repeatable?
+      assert_empty @item.postings.needs_attention
+    end
+  end
+
   test "a sent posting is never offered again" do
     posting = outbox.next_postings(limit: 5).sole
     outbox.confirm!(posting, remote_type: "Purchase", remote_id: "145")

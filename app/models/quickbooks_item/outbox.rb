@@ -16,6 +16,7 @@ class QuickbooksItem::Outbox
   RECHECK_ACCOUNT_AFTER = 1.day
   PARKED = "parked".freeze
   LONGEST_PARKING = 1.day
+  REPEAT_FOR = 3.days
 
   def initialize(item)
     @item = item
@@ -59,6 +60,7 @@ class QuickbooksItem::Outbox
   def relink_returned_entries!
     returned = QuickbooksItem::ReturnedEntries.new(item).matches
     returned.each do |claims, root|
+      claims = take_over(claims) unless claims.first.quickbooks_item_id == item.id
       whole = claims.one? && claims.first.entry_id == claims.first.root_entry_id && !root.split_parent?
       claims.each do |claim|
         claim.update!(root_entry_id: root.id, account_id: root.account_id, relinked_at: Time.current,
@@ -102,6 +104,7 @@ class QuickbooksItem::Outbox
       posting.update!(
         request_body: posting.request_body || request_body,
         attempts: attempts,
+        repeat_until: posting.repeat_until || REPEAT_FOR.from_now,
         last_attempt_at: Time.current,
         # Holds even if this process dies before it hears back.
         next_attempt_at: retry_delay(attempts).from_now
@@ -144,6 +147,12 @@ class QuickbooksItem::Outbox
     posting.update!(error_code: PARKED, error_message: message, next_attempt_at: LONGEST_PARKING.from_now)
   end
 
+  # Leaves it to the member whether to repeat a posting that is no longer
+  # #repeatable? and can't be found in QuickBooks.
+  def ask_member!(posting)
+    park!(posting, message: I18n.t("quickbooks_items.unconfirmed"))
+  end
+
   # A member asked to try again. QuickBooks holds nothing of a rejected posting,
   # so its entries are released and planned afresh. An unanswered one may have
   # arrived, so it stays as it is and the same request is repeated.
@@ -153,7 +162,7 @@ class QuickbooksItem::Outbox
         item.log!("retried", details: { kind: posting.kind, date: posting.date, amount: posting.amount.to_s })
         posting.destroy!
       elsif posting.sending?
-        posting.update!(attempts: 0, next_attempt_at: nil)
+        posting.update!(attempts: 0, next_attempt_at: nil, repeat_until: REPEAT_FOR.from_now, error_code: nil, error_message: nil)
         item.log!("retried", posting: posting)
       end
     end
@@ -164,7 +173,7 @@ class QuickbooksItem::Outbox
   # `recheck_at`, a new name, or the member's next manual sync.
   def hold!(posting, mapping, problem:, recheck_at: RECHECK_ACCOUNT_AFTER.from_now)
     mapping.update!(problem: problem, recheck_at: recheck_at)
-    item.log!("account_problem", level: "error", message: problem)
+    item.log!("account_problem", level: "error", message: problem, details: { mapping_key: mapping.key })
     posting.delete unless posting.handed_over?
   end
 
@@ -186,6 +195,22 @@ class QuickbooksItem::Outbox
 
   private
     attr_reader :item
+
+    # Copies what another connection to the same company sent, so that this one's
+    # member can see it and say it is a different transaction. The other member's
+    # wording stays with them.
+    def take_over(claims)
+      QuickbooksPosting.transaction do
+        claims.group_by(&:quickbooks_posting).flat_map do |sent, covered|
+          posting = item.postings.create!(
+            **sent.slice(:kind, :date, :amount, :currency, :remote_type, :remote_id, :sent_at),
+            document: sent.document.except("payee", "memo"), status: :sent, user_id: item.user_id,
+            request_id: SecureRandom.hex(REQUEST_ID_BYTES)
+          )
+          covered.map { |claim| posting.posting_entries.create!(**claim.slice(:entry_id, :root_entry_id, :account_id, :date, :amount, :root_amount), quickbooks_item: item) }
+        end
+      end
+    end
 
     def claim_entry(posting, entry)
       posting.posting_entries.create!(

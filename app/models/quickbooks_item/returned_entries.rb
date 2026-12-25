@@ -35,7 +35,21 @@ class QuickbooksItem::ReturnedEntries
 
     # Claims by transaction, for those with no entry left.
     def gone_transactions
-      item.posting_entries.includes(:quickbooks_posting).joins(:quickbooks_posting)
+      gone(item.posting_entries).values + gone(sent_elsewhere).values
+    end
+
+    # What another connection sent to the same company and this one hasn't taken
+    # over yet. Only the account, or a company Intuit itself identifies, ties it to
+    # this family.
+    def sent_elsewhere
+      known = item.posting_entries.select(:entry_id)
+      renamed = item.posting_entries.where.not(relinked_from: nil).select(:relinked_from)
+      claims = item.company_posting_entries.where.not(quickbooks_item_id: item.id).where.not(entry_id: known).where.not(entry_id: renamed)
+      item.online? ? claims : claims.where(account_id: item.enabled_account_ids)
+    end
+
+    def gone(claims)
+      claims.includes(:quickbooks_posting).joins(:quickbooks_posting)
         .where.not(quickbooks_postings: { status: "rejected" })
         .where(<<~SQL.squish)
           NOT EXISTS (
@@ -43,7 +57,7 @@ class QuickbooksItem::ReturnedEntries
             WHERE entries.id IN (quickbooks_posting_entries.entry_id, quickbooks_posting_entries.root_entry_id)
           )
         SQL
-        .order(:date, :created_at, :id).group_by(&:root_entry_id).values
+        .order(:date, :created_at, :id).group_by { |claim| [ claim.quickbooks_item_id, claim.root_entry_id ] }
     end
 
     def unsent_roots(dates)
@@ -54,7 +68,14 @@ class QuickbooksItem::ReturnedEntries
     end
 
     def replaced?(claim, account)
+      account.created_at > claim.created_at && account_gone?(claim)
+    end
+
+    # An account another member took along isn't gone.
+    def account_gone?(claim)
+      return !Account.exists?(claim.account_id) unless claim.quickbooks_item_id == item.id
+
       @existing_account_ids ||= item.family.accounts.pluck(:id).to_set
-      @existing_account_ids.exclude?(claim.account_id) && account.created_at > claim.created_at
+      @existing_account_ids.exclude?(claim.account_id)
     end
 end
