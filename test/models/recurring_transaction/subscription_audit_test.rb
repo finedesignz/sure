@@ -223,6 +223,12 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_in_delta 10, audit.findings.sole.monthly.amount, 0.001
   end
 
+  test "a plan already set to be cancelled is not advised to cancel before it renews" do
+    create_subscription(name: "CLOUD YEARLY", amount: 120, renews_on: Date.current + 20, cancelled_on: Date.current + 5, interval: :yearly)
+
+    assert_empty Audit.new(@family).findings
+  end
+
   test "a price rise in the last year is annualised into price creep, not savings" do
     series = create_subscription(name: "STREAMFLIX", amount: 25)
     series.recurring_price_changes.create!(effective_on: 2.months.ago.to_date, previous_amount: 20,

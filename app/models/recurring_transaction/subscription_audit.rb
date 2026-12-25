@@ -214,6 +214,8 @@ class RecurringTransaction
       end
 
       def renewal_soon?(series)
+        return false if series.cancelled_on.present?
+
         series.renews_on.present? && series.renews_on.between?(as_of, as_of + RENEWAL_LOOKAHEAD_DAYS)
       end
 
