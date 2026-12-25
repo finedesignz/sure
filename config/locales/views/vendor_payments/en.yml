@@ -1,0 +1,49 @@
+---
+en:
+  vendor_payments:
+    reports_link: Vendor payments
+    no_vendor: No merchant
+    index:
+      title: Vendor payments
+      export: Export CSV
+      year: Year
+      threshold: "Threshold (%{currency})"
+      apply: Apply
+      threshold_in_use: "Marking payees paid %{amount} or more."
+      explanation: >-
+        What you paid each merchant in the calendar year, from the accounts
+        counted in Reports. Transfers, card payments and loan payments are left
+        out. The threshold is compared with what was not paid by credit card,
+        because card processors report card payments on Form 1099-K. Debit
+        cards and payment apps can't be told apart from bank payments, and not
+        every payee needs a 1099, so check each one.
+      threshold_may_change: The IRS may adjust this threshold for inflation. Check the figure for this year.
+      unassigned:
+        one: "%{count} payment names no merchant, totaling"
+        other: "%{count} payments name no merchant, totaling"
+      review_unassigned: Review them
+      missing_rates: "Some amounts have no exchange rate to %{currency} and are left out of the totals."
+      vendor: Vendor
+      meets_threshold: Meets threshold
+      payments: Payments
+      paid_by_card: By credit card
+      paid_other: Other ways
+      total: Total paid
+      money_back: Money back
+      empty_title: "No vendor payments in %{year}"
+      empty_description: Payments appear here once their transactions name a merchant.
+    show:
+      title: "%{vendor}, %{year}"
+      export: Export CSV
+      back: All vendors
+      date: Date
+      description: Description
+      account: Account
+      category: Category
+      paid_by_card: Credit card
+      card_yes: "Yes"
+      card_no: "No"
+      amount: Amount
+      money_back: "%{amount} back"
+      no_rate: No exchange rate
+      empty_title: "No payments in %{year}"

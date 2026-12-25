@@ -9,7 +9,7 @@ module SafePagination
       default = default.to_i
       default = 10 unless allowed_values.include?(default)
 
-      per_page = params[:per_page].to_i
+      per_page = params[:per_page].to_s.to_i
 
       return default if per_page <= 0
 

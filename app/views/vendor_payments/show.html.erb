@@ -1,0 +1,51 @@
+<% content_for :page_header do %>
+  <header class="flex flex-wrap justify-between items-center gap-4 mb-6">
+    <h1 class="text-xl lg:text-3xl font-medium text-primary"><%= t(".title", vendor: @vendor_name, year: @report.year) %></h1>
+    <%= render DS::Link.new(
+      text: t(".export"),
+      variant: "outline",
+      icon: "download",
+      href: vendor_payment_path(@vendor_id, format: :csv, year: @report.year),
+      data: { turbo: false }
+    ) %>
+  </header>
+<% end %>
+
+<div class="space-y-4">
+  <div>
+    <%= render DS::Link.new(
+      text: t(".back"),
+      variant: "outline",
+      icon: "chevron-left",
+      href: vendor_payments_path(year: @report.year, threshold: @threshold_param)
+    ) %>
+  </div>
+
+  <% if @payments.any? %>
+    <%= render DS::Table.new(rows: @payments, label: t(".title", vendor: @vendor_name, year: @report.year)) do |table| %>
+      <% table.with_column(t(".date"), class: "whitespace-nowrap") { |entry| l(entry.date, format: :short_with_year) } %>
+      <% table.with_column(t(".description"), row_header: true) do |entry| %>
+        <%= link_to entry.name, entry_path(entry), data: { turbo_frame: "drawer" }, class: "text-primary hover:underline" %>
+      <% end %>
+      <% table.with_column(t(".amount"), numeric: true, class: "privacy-sensitive") do |entry| %>
+        <% if entry.amount.negative? %>
+          <span class="text-secondary"><%= t(".money_back", amount: format_money(entry.amount_money.abs)) %></span>
+        <% else %>
+          <%= format_money(entry.amount_money) %>
+        <% end %>
+        <% if entry["converted_amount"].nil? %>
+          <span class="block text-xs text-warning"><%= t(".no_rate") %></span>
+        <% elsif entry.currency != @report.currency %>
+          <span class="block text-xs text-secondary"><%= format_money(Money.new(entry["converted_amount"].abs, @report.currency)) %></span>
+        <% end %>
+      <% end %>
+      <% table.with_column(t(".account")) { |entry| entry.account.name } %>
+      <% table.with_column(t(".category")) { |entry| entry.entryable.category&.name.to_s } %>
+      <% table.with_column(t(".paid_by_card")) { |entry| entry.account.accountable_type == "CreditCard" ? t(".card_yes") : t(".card_no") } %>
+    <% end %>
+
+    <%= render "shared/pagination", pagy: @pagy %>
+  <% else %>
+    <%= render DS::EmptyState.new(icon: "receipt", title: t(".empty_title", year: @report.year)) %>
+  <% end %>
+</div>
