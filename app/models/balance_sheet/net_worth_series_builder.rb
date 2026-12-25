@@ -46,14 +46,12 @@ class BalanceSheet::NetWorthSeriesBuilder
     end
 
     def cache_key(period)
-      shares_version = user ? AccountShare.where(user: user).maximum(:updated_at)&.to_i : nil
       key = [
         "balance_sheet_net_worth_series_historical",
         ExchangeRate::CONVERSION_CACHE_VERSION,
         # A rate stored later can bring back an account the series left out.
         ExchangeRate.updated_at_version,
         user&.id,
-        shares_version,
         accounts_digest,
         period.start_date,
         period.end_date
@@ -65,11 +63,12 @@ class BalanceSheet::NetWorthSeriesBuilder
       )
     end
 
-    # A narrowed series must not share a cache entry with the full one, and a
-    # share granted or revoked changes the set, so the key carries the ids.
+    # Names the accounts a narrowed series is built from. Removing a share
+    # writes neither the account nor necessarily the newest share, so a key
+    # built from timestamps would keep serving the removed account.
     def accounts_digest
-      return nil unless accounts
+      return nil unless user || accounts
 
-      Digest::MD5.hexdigest(historical_account_ids.sort.join(","))
+      Digest::SHA256.hexdigest(historical_account_ids.sort.join(","))
     end
 end

@@ -122,7 +122,6 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilder
     end
 
     def cache_key(period)
-      shares_version = user ? AccountShare.where(user: user).maximum(:updated_at)&.to_i : nil
       key = [
         "balance_sheet_net_worth_breakdown_series",
         CACHE_VERSION,
@@ -130,7 +129,7 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilder
         # A rate stored later can bring back an account the series left out.
         ExchangeRate.updated_at_version,
         user&.id,
-        shares_version,
+        accounts_digest,
         period.start_date,
         period.end_date
       ].compact.join("_")
@@ -139,5 +138,14 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilder
         key,
         invalidate_on_data_updates: true
       )
+    end
+
+    # Names the accounts a member's breakdown is built from. Removing a share
+    # writes neither the account nor necessarily the newest share, so a key
+    # built from timestamps would keep serving the removed account.
+    def accounts_digest
+      return nil unless user
+
+      Digest::SHA256.hexdigest(historical_accounts.map(&:id).sort.join(","))
     end
 end
