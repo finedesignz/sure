@@ -1,0 +1,62 @@
+---
+en:
+  quickbooks_desktop:
+    accounts:
+      bank_type: '"%{name}" is an account of type %{type} in QuickBooks. A bank account can only go to a Bank account, so pick another name under "Where things go".'
+      blank_name: '"%{name}" has no characters QuickBooks Desktop can store. Give it another name under "Where things go".'
+      category_type: '"%{name}" is an account of type %{type} in QuickBooks, which can''t hold a category. Pick another name under "Where things go".'
+      credit_card_type: '"%{name}" is an account of type %{type} in QuickBooks. A credit card can only go to a Credit Card account, so pick another name under "Where things go".'
+      currency: '"%{name}" is kept in %{currency} in QuickBooks. Sure sends only your home currency, so pick another name under "Where things go".'
+      inactive: '"%{name}" is inactive in QuickBooks. Make it active there, or pick another name under "Where things go".'
+      parent_type: '"%{name}" can''t be added under "%{parent}", because that has the type %{type} and QuickBooks wants one type for both. Add it in QuickBooks yourself, or pick another name under "Where things go".'
+    problems:
+      account_not_added: 'QuickBooks did not add the account "%{name}": %{reason}'
+      account_not_found_out: 'QuickBooks could not look up the account "%{name}": %{reason}'
+      closing_date: The books in QuickBooks are closed through %{date}. Change the closing date there, or enter this transaction yourself.
+      company_taken: '"%{name}" already has another connection in Sure. Only one may send to it, or transactions would be entered twice.'
+      no_answer: QuickBooks did not answer. The same request will be sent again.
+      not_opened: The Web Connector could not reach the company in QuickBooks. %{details}
+      session_over: This run is over. The next one carries on from here.
+      too_old: Sure needs QuickBooks Desktop 2014 or newer.
+      unclear_answer: QuickBooks gave an answer Sure could not read.
+      unexpected_answer: The Web Connector passed on an answer Sure did not ask for.
+      unknown_company: QuickBooks did not say which company is open, or its preferences could not be read.
+      unknown_currency: Sure could not find the currency code of "%{currency}", the home currency in QuickBooks.
+      wrong_company: '"%{open}" is open in QuickBooks, but this connection belongs to "%{expected}". Open that company, or connect this one separately in Sure.'
+    setup_file:
+      description: Sends your transactions to QuickBooks
+  quickbooks_desktop_connections:
+    password:
+      continue: Choose accounts
+      copied: Copied!
+      copy: Copy
+      download: Download setup file
+      heading: Your Web Connector password
+      needs_https: The Web Connector only calls addresses that start with https. Set that up for Sure first.
+      subtitle: Copy it now. Sure shows it only once.
+      title: Connect QuickBooks Desktop
+  quickbooks_items:
+    connect_desktop:
+      connect: Connect QuickBooks Desktop
+      reconnect_instead: To connect a company you disconnected, open it above and reconnect it there. Sure then knows what it already sent.
+      requirements: You need QuickBooks Desktop 2014 or newer on Windows and the free QuickBooks Web Connector on the same computer.
+      subtitle: Intuit's Web Connector asks Sure for new transactions and enters them in QuickBooks.
+      title: QuickBooks Desktop
+    desktop_details:
+      ago: "%{time} ago"
+      company: Company
+      download: Download setup file
+      last_contact: Last contact with the Web Connector
+      never: Not yet
+      new_password: New password
+      new_password_hint: A new password replaces the old one, so enter it in the Web Connector as well.
+      no_company: Set the first time the Web Connector runs
+      reconnect: Reconnect
+      reconnect_hint: Reconnecting gives you a new password for the Web Connector. Nothing already sent is sent again.
+      subtitle: QuickBooks has to be open with this company while the Web Connector runs.
+      title: Web Connector
+    desktop_steps:
+      add: In the QuickBooks Web Connector, choose Add an Application and pick the file.
+      allow: Open your company in QuickBooks as the Admin user and allow access when it asks.
+      download: Download the setup file on the computer with QuickBooks.
+      password: Enter the password from Sure in the Web Connector, then turn on Auto-Run.

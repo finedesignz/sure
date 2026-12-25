@@ -1,0 +1,381 @@
+# Decides what to ask QuickBooks next in one Web Connector session, and what its
+# answer means for the posting at hand.
+#
+# A session first makes sure the right company is open. Then, for each posting,
+# it looks up or adds the accounts it needs and sends it on its own. Only one
+# posting is ever without an answer: until QuickBooks has settled it, the
+# connection sends nothing newer.
+#
+# What stands in the way of an account is noted on its mapping. The planner then
+# holds back the transactions that need it.
+class QuickbooksItem::Desktop::Conversation
+  FINISHED = 100
+  FAILED = -1
+  # Keeps a session short. The Web Connector comes back for the rest.
+  POSTINGS_PER_SESSION = 100
+  # QuickBooks could not read the request, so it did nothing with it.
+  UNREADABLE = "80040400".freeze
+
+  # Ends the session. The message is for the member.
+  class Stop < StandardError
+    attr_reader :logged
+
+    def initialize(message, logged: false)
+      super(message)
+      @logged = logged
+    end
+  end
+
+  class << self
+    # Call at the start of a run, before anything is counted. Accounts that did not
+    # fit get another look: the member may have put them right in QuickBooks.
+    def prepare(item)
+      item.outbox.release_unsent!
+      item.mappings.where.not(problem: nil).update_all(problem: nil) if item.sending?
+    end
+
+    # A connection that has not met its company yet gets a session as well, so the
+    # member sees that it works before switching on sending.
+    def needed?(item)
+      item.company_key.nil? || waiting_count(item).positive?
+    end
+
+    def waiting_count(item)
+      return 0 if !item.sending? || awaiting_answer?(item)
+
+      due = item.postings.due.where(attempts: ...QuickbooksItem::Outbox::MAX_ATTEMPTS).count
+      [ due + item.planner.ready_count, POSTINGS_PER_SESSION ].min
+    end
+
+    # An unanswered posting whose time to be repeated has not come.
+    def awaiting_answer?(item)
+      item.postings.unanswered.where(attempts: ...QuickbooksItem::Outbox::MAX_ATTEMPTS)
+        .where("next_attempt_at > ?", Time.current).exists?
+    end
+  end
+
+  def initialize(session)
+    @session = session
+    @item = session.quickbooks_item
+  end
+
+  # @return [String] qbXML, or "" when the session is over
+  def next_request(host_answer:, company_file:, qbxml_version:)
+    return "" if session.last_error
+    stop(:no_answer) if session.step
+
+    unless state["company"]
+      stop(:too_old) if qbxml_version < QuickbooksItem::Desktop::Qbxml::VERSION
+      state["company_file"] = company_file
+      return ask("company", qbxml.company_query) unless meet_company(host_answer)
+    end
+    return ask("currency", qbxml.currency_query(home_currency_name)) if home_currency_name && !state["currency_known"]
+
+    # A session can't end on a request, so with nothing left it asks for nothing much.
+    posting_request || ask("idle", qbxml.host_query)
+  rescue Stop => error
+    fail_with(error)
+    ""
+  end
+
+  # @return [Integer] progress in percent, FINISHED or FAILED
+  def receive(response, hresult:, message:)
+    return FAILED if session.last_error
+
+    step = session.step
+    stop(:unexpected_answer) unless step
+    posting = session.posting
+    session.update!(step: nil, posting: (posting unless step == "posting"))
+
+    failure = [ hresult, message ].compact_blank.join(": ").presence
+    if failure || response.blank?
+      receive_failure(step, posting, code: hresult.presence || "no_answer", message: failure || problem(:no_answer))
+    else
+      receive_answer(step, posting, response)
+    end
+
+    finished_after?(step) ? FINISHED : progress
+  rescue Stop => error
+    fail_with(error)
+    FAILED
+  end
+
+  private
+    attr_reader :session, :item
+
+    def state
+      session.state
+    end
+
+    def outbox
+      item.outbox
+    end
+
+    def qbxml
+      QuickbooksItem::Desktop::Qbxml
+    end
+
+    def home_currency_name
+      state.dig("company", "home_currency_name")
+    end
+
+    # --- Company ---
+
+    # Checks the open company against the connection, or ties a new connection to it.
+    #
+    # @return [Boolean] false when the answer doesn't tell enough
+    def meet_company(xml, last_chance: false)
+      company = read_company(xml)
+      stop(:unknown_company) if company.nil? && last_chance
+      return false unless company
+
+      path = state["company_file"]
+      unless item.recognizes_company?(name: company.name, path: path, stamped: company.stamps.include?(item.web_connector_file_id))
+        stop(:wrong_company, open: company.name, expected: item.name) if last_chance
+        return false
+      end
+      # The session goes with the connection when an earlier one takes over.
+      @item = item.bind_company(name: company.name, path: path) || stop(:company_taken, name: company.name)
+      session.quickbooks_item = item
+
+      state["company"] = { "closing_date" => company.closing_date&.iso8601, "home_currency_name" => company.home_currency_name }
+      session.save!
+      true
+    end
+
+    def read_company(xml)
+      QuickbooksItem::Desktop::Answer.new(xml).company if xml.present?
+    rescue QuickbooksItem::Desktop::SafeXml::Invalid
+      nil
+    end
+
+    # QuickBooks names its home currency in words; Sure needs the code.
+    def receive_currency(answer)
+      code = answer.result("CurrencyQuery")&.records("Currency")&.first&.at_xpath("./CurrencyCode")&.text
+      stop(:unknown_currency, currency: home_currency_name) if code.blank?
+
+      item.update!(home_currency: code.upcase)
+      state["currency_known"] = true
+      session.save!
+    end
+
+    # --- Postings ---
+
+    def posting_request
+      while item.sending? && (posting = session.posting || pick_posting)
+        request = request_for(posting)
+        return request if request
+      end
+    end
+
+    def pick_posting
+      return if !item.sending? || session.postings_count >= POSTINGS_PER_SESSION || self.class.awaiting_answer?(item)
+
+      posting = outbox.next_postings(limit: 1).first
+      session.update!(posting: posting, postings_count: session.postings_count + 1) if posting
+      posting
+    end
+
+    # @return [String, nil] nil when the posting was turned down here
+    def request_for(posting)
+      # QuickBooks may hold it already, so nothing but its answer may settle it.
+      return transmit(posting, posting.request_body) if posting.handed_over?
+      return turn_down(posting, "closing_date", problem(:closing_date, date: I18n.l(closing_date, format: :long))) if closing_date && posting.date <= closing_date
+
+      account, counter = posting.account_mapping, posting.counter_mapping
+      account_request([ account, counter ].reject(&:remote_id)) ||
+        transmit(posting, qbxml.posting(posting, account: account, counter: counter, answered_request_id: item.answered_request_id))
+    rescue QuickbooksItem::Desktop::Accounts::Unusable => error
+      hold_back(posting, error.mapping, error.message)
+    end
+
+    def transmit(posting, body)
+      ask("posting", outbox.attempt!(posting, body))
+    rescue ActiveRecord::RecordNotFound
+      # The claim was released in the meantime, so the transaction is not ours to send.
+      session.update!(posting: nil)
+      nil
+    end
+
+    # Goes on with whatever does not need this account.
+    def hold_back(posting, mapping, message)
+      session.update!(posting: nil)
+      outbox.hold!(posting, mapping, problem: message)
+      nil
+    end
+
+    def turn_down(posting, code, message)
+      session.update!(posting: nil)
+      outbox.reject!(posting, code: code, message: message)
+      nil
+    end
+
+    def closing_date
+      state.dig("company", "closing_date")&.to_date
+    end
+
+    def receive_posting(posting, answer)
+      type = qbxml.type_in(posting.request_body)
+      result = answer.result("#{type}Add")
+      return postpone(posting, *answer.message_set_status) if result.nil?
+
+      # Repeating an earlier answer, QuickBooks may leave out the transaction.
+      if (remote_id = result.transaction_id(type)) || result.ok?
+        outbox.confirm!(posting, remote_type: type, remote_id: remote_id)
+        answered(posting)
+      elsif result.refused_for_now?
+        answered(posting)
+        # QuickBooks doesn't say which record it was. Holding back the category
+        # rather than the bank account lets the rest have a try.
+        outbox.release!(posting, posting.counter_mapping, problem: result.message)
+      elsif result.refused?
+        refuse(posting, result)
+      else
+        postpone(posting, result.code, result.message)
+      end
+    end
+
+    def refuse(posting, result)
+      answered(posting)
+      # The account was removed since Sure found it. Look it up again next time.
+      if result.reference_missing?
+        item.mappings.where(id: [ posting.account_mapping.id, posting.counter_mapping.id ]).update_all(remote_id: nil)
+      end
+      outbox.reject!(posting, code: result.code, message: result.message)
+    end
+
+    def postpone(posting, code, message)
+      message = message.presence || problem(:unclear_answer)
+      outbox.postpone!(posting, code: code.presence || "unclear_answer", message: message)
+      raise Stop.new(message, logged: true)
+    end
+
+    def answered(posting)
+      item.update!(answered_request_id: posting.request_id)
+    end
+
+    # --- Accounts ---
+
+    # @return [String, nil] nil once every mapping has its account
+    def account_request(mappings)
+      accounts = known_accounts
+      names = accounts.unknown_names(mappings)
+      return ask("accounts", qbxml.account_query(names), names: names, mapping_id: mappings.last.id) if names.any?
+
+      mappings.each do |mapping|
+        missing = accounts.missing(mapping) or next
+        return ask("add_account", qbxml.account_add(**missing.except(:full_name)), names: [ missing[:full_name] ], mapping_id: mapping.id)
+      end
+      mappings.each { |mapping| assign(mapping, accounts.id_for(mapping)) }
+      nil
+    end
+
+    # Only while the mapping still has the name that was looked up.
+    def assign(mapping, remote_id)
+      item.mappings.where(id: mapping.id, remote_name: mapping.remote_name).update_all(remote_id: remote_id, updated_at: Time.current)
+      mapping.remote_id = remote_id
+    end
+
+    def known_accounts
+      QuickbooksItem::Desktop::Accounts.new(state["accounts"] ||= {}, home_currency_name: home_currency_name)
+    end
+
+    def receive_accounts(posting, answer)
+      result = answer.result("AccountQuery")
+      # 1 and 500 say that some or all of the names don't exist.
+      stop(:unclear_answer) if result.nil?
+      return account_failed(posting, :account_not_found_out, result.message) unless result.ok? || result.code.in?(%w[1 500])
+
+      known_accounts.learn(state["names"], result.records("Account"))
+      session.save!
+    end
+
+    def receive_added_account(posting, answer)
+      name = state["names"].first
+      result = answer.result("AccountAdd")
+
+      if result&.ok? || result&.records("Account")&.any?
+        known_accounts.added(name, result.records("Account").first)
+        session.save!
+      else
+        account_failed(posting, :account_not_added, result&.message)
+      end
+    end
+
+    # Holds back this account whatever went wrong. Ending the run instead would
+    # have the next one fail on the same account, and nothing else would ever go.
+    def account_failed(posting, reason, message)
+      mapping = item.mappings.find_by(id: state["mapping_id"])
+      return unless posting && mapping
+
+      hold_back(posting, mapping, problem(reason, name: mapping.remote_name, reason: message.presence || problem(:unclear_answer)))
+    end
+
+    # --- Answers ---
+
+    def receive_answer(step, posting, response)
+      answer = QuickbooksItem::Desktop::Answer.new(response)
+
+      case step
+      when "company" then meet_company(response, last_chance: true)
+      when "currency" then receive_currency(answer)
+      when "accounts" then receive_accounts(posting, answer)
+      when "add_account" then receive_added_account(posting, answer)
+      when "posting" then receive_posting(posting, answer) if posting&.sending?
+      end
+    rescue QuickbooksItem::Desktop::SafeXml::Invalid
+      receive_failure(step, posting, code: "unclear_answer", message: problem(:unclear_answer))
+    end
+
+    # The Web Connector got no answer from QuickBooks.
+    def receive_failure(step, posting, code:, message:)
+      unreadable = code.downcase.delete_prefix("0x") == UNREADABLE
+
+      if posting&.sending? && step == "posting"
+        return postpone(posting, code, message) unless unreadable
+
+        answered(posting)
+        turn_down(posting, code, message)
+      elsif step == "add_account" || (step == "accounts" && unreadable)
+        account_failed(posting, step == "accounts" ? :account_not_found_out : :account_not_added, message)
+      else
+        stop_with(message)
+      end
+    end
+
+    def finished_after?(step)
+      case step
+      when "idle" then true
+      when "posting" then pick_posting.nil?
+      else false
+      end
+    end
+
+    def progress
+      (session.postings_count * 100 / [ session.postings_total, 1 ].max).clamp(1, FINISHED - 1)
+    end
+
+    def ask(step, request, **details)
+      state.merge!("names" => nil, "mapping_id" => nil, **details.stringify_keys)
+      session.update!(step: step)
+      request
+    end
+
+    def fail_with(error)
+      session.update!(last_error: error.message)
+      outbox.release_unsent!
+      item.log_web_connector_problem(error.message) unless error.logged
+    end
+
+    def stop(reason, **details)
+      stop_with(problem(reason, **details))
+    end
+
+    def stop_with(message)
+      raise Stop, message.presence || problem(:unclear_answer)
+    end
+
+    def problem(reason, **details)
+      I18n.t("quickbooks_desktop.problems.#{reason}", **details)
+    end
+end

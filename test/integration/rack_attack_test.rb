@@ -40,6 +40,7 @@ class RackAttackTest < ActionDispatch::IntegrationTest
       api_login/ip api_login/email
       api_sso_link/ip api_sso_link/email
       password_change/ip password_change/user
+      quickbooks_web_connector/ip
     ].each do |name|
       assert_includes throttles, name, "#{name} should have rate limiting configured"
     end

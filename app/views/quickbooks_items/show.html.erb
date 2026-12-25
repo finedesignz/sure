@@ -18,6 +18,8 @@
 
   <% if @quickbooks_item.online? %>
     <%= render "quickbooks_items/online_details", quickbooks_item: @quickbooks_item %>
+  <% elsif @quickbooks_item.desktop? %>
+    <%= render "quickbooks_items/desktop_details", quickbooks_item: @quickbooks_item %>
   <% end %>
 
   <% if @quickbooks_item.requires_update? %>

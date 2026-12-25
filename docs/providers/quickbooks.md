@@ -59,6 +59,8 @@ way to send. An edition must keep to this order:
 3. Then exactly one of:
    - `confirm!` when QuickBooks says it stored it;
    - `reject!` **only** when QuickBooks says it stored nothing;
+   - `release!` likewise, when the reason passes on its own, such as a record
+     someone has open. What posts to the same account waits for the next run;
    - `postpone!` for anything else, including no answer. The same request is
      repeated under the same `request_id`, with growing delays, up to
      `MAX_ATTEMPTS`.
@@ -125,3 +127,58 @@ credit card account without a subtype.
   directly.
 - Add it to `QuickbooksItem::CONNECTABLE_EDITIONS` and provide the partial
   `quickbooks_items/_connect_<edition>`.
+
+## QuickBooks Desktop
+
+Desktop has no online API. Intuit's
+[QuickBooks Web Connector](https://developer.intuit.com/app/developer/qbdesktop/docs/get-started/get-started-with-quickbooks-web-connector)
+runs next to it, calls Sure over HTTPS and passes qbXML on. It needs QuickBooks
+Desktop 2014 or newer (qbXML 13.0) with the company file open.
+
+> Tested only against the requests and answers Intuit documents, not against a
+> real QuickBooks Desktop or Web Connector.
+
+Setup: connect on the QuickBooks page, add the downloaded `.qwc` file to the Web
+Connector, allow access in QuickBooks, then enter the password. Sure shows the
+password once and stores a digest. The connection is `connected_at` from that
+moment, so the member can choose accounts before the first run.
+
+| Part | Does |
+| --- | --- |
+| [`QuickbooksWebConnectorController`](../../app/controllers/quickbooks_web_connector_controller.rb) | `/quickbooks/web_connector`: SOAP in and out, the service description on `GET` |
+| [`Desktop::WebService`](../../app/models/quickbooks_item/desktop/web_service.rb) | The operations: sign-in, next request, answer, closing |
+| [`QuickbooksWebConnectorSession`](../../app/models/quickbooks_web_connector_session.rb) | One run, stored so that any web process can go on with it; one per connection |
+| [`Desktop::Conversation`](../../app/models/quickbooks_item/desktop/conversation.rb) | What to ask next, and what an answer means for the outbox |
+| [`Desktop::Accounts`](../../app/models/quickbooks_item/desktop/accounts.rb) | Finds or adds the accounts of a posting |
+| [`Desktop::Qbxml`](../../app/models/quickbooks_item/desktop/qbxml.rb), [`Desktop::Answer`](../../app/models/quickbooks_item/desktop/answer.rb) | Write requests, read answers |
+
+### Rules it keeps to
+
+- **The right company.** The first company file a connection reaches is its own.
+  Later, two of these must match: the company name, the file path, and the FileID
+  the Web Connector stamped into the file. Two connections of a family can't
+  share a company. Connecting one again picks up its earlier connection, paused,
+  if that is the member's own and disconnected, or its member is gone.
+- **One posting per message set**, with `request_id` as `newMessageSetID`.
+  QuickBooks repeats its stored answer when it gets the same one again, possibly
+  without the transaction, so a sent posting may lack a `remote_id`. The next new
+  posting names the last answered one as `oldMessageSetID`, which lets QuickBooks
+  forget it.
+- **Nothing overtakes an unanswered posting.** Until it is due again, a run has
+  nothing to do. Once it is out of attempts, it no longer holds up the rest.
+- **What an answer means.** Status 0 confirms. A status in the 3000s, or HRESULT
+  `0x80040400` (unreadable request), means nothing was stored. Records in use
+  (3175, 3176) and missing permissions (3260, 3261, 3263) hold back that category
+  until the next run. Everything else, including 3231 and message set errors such as
+  9001, is open, so the same bytes are sent again.
+- **Accounts** are looked up by name before anything is added. A bank or card must
+  be that type; a category may be any type except bank, card, receivable, payable
+  and non-posting. An account that is inactive, unfit or can't be added holds
+  back what posts to it, and the rest goes on.
+- **Closing date.** A posting on or before it is rejected unsent.
+- **Kinds.** `expense` is a check with a blank number, `deposit` a deposit,
+  `charge` and `card_credit` their credit card forms. `transfer` is a transfer
+  between two bank accounts and a journal entry otherwise. The payee goes in the
+  memo, because QuickBooks only takes payees already on its lists.
+- **Home currency** is read from a company with several currencies; otherwise it is
+  the family's.

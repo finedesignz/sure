@@ -10,7 +10,7 @@
 # reconnect.
 class QuickbooksItem < ApplicationRecord
   include Syncable, Encryptable
-  include Online
+  include Online, DesktopConnectable
 
   if encryption_ready?
     encrypts :client_secret
@@ -29,7 +29,7 @@ class QuickbooksItem < ApplicationRecord
   COURIERS = { "online" => "QuickbooksItem::OnlineCourier" }.freeze
 
   # Editions a member can connect today.
-  CONNECTABLE_EDITIONS = %w[online].freeze
+  CONNECTABLE_EDITIONS = %w[online desktop].freeze
 
   enum :edition, { online: "online", desktop: "desktop" }, validate: true
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good

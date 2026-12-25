@@ -1,0 +1,46 @@
+<?xml version="1.0" ?>
+<QBXML>
+<QBXMLMsgsRs>
+<HostQueryRs requestID="0" statusCode="0" statusSeverity="Info" statusMessage="Status OK">
+<HostRet>
+<ProductName>QuickBooks Enterprise Solutions 24.0</ProductName>
+<MajorVersion>34</MajorVersion>
+<MinorVersion>0</MinorVersion>
+<Country>US</Country>
+<SupportedQBXMLVersion>12.0</SupportedQBXMLVersion>
+<SupportedQBXMLVersion>13.0</SupportedQBXMLVersion>
+<SupportedQBXMLVersion>16.0</SupportedQBXMLVersion>
+<IsAutomaticLogin>false</IsAutomaticLogin>
+<QBFileMode>SingleUser</QBFileMode>
+</HostRet>
+</HostQueryRs>
+<CompanyQueryRs requestID="1" statusCode="0" statusSeverity="Info" statusMessage="Status OK">
+<CompanyRet>
+<IsSampleCompany>false</IsSampleCompany>
+<CompanyName>Rock Castle Construction</CompanyName>
+<LegalCompanyName>Rock Castle Construction</LegalCompanyName>
+<DataExtRet>
+<OwnerID>{7B1D0C52-6E0F-4B0B-9C4E-2F5A8D3E61A7}</OwnerID>
+<DataExtName>FileID</DataExtName>
+<DataExtType>STR255TYPE</DataExtType>
+<DataExtValue>{00000000-0000-0000-0000-000000000000}</DataExtValue>
+</DataExtRet>
+</CompanyRet>
+</CompanyQueryRs>
+<PreferencesQueryRs requestID="2" statusCode="0" statusSeverity="Info" statusMessage="Status OK">
+<PreferencesRet>
+<AccountingPreferences>
+<IsUsingAccountNumbers>false</IsUsingAccountNumbers>
+<IsRequiringAccounts>true</IsRequiringAccounts>
+<IsUsingClassTracking>false</IsUsingClassTracking>
+<IsUsingAuditTrail>true</IsUsingAuditTrail>
+<IsAssigningJournalEntryNumbers>true</IsAssigningJournalEntryNumbers>
+<ClosingDate>2020-12-31</ClosingDate>
+</AccountingPreferences>
+<MultiCurrencyPreferences>
+<IsMultiCurrencyOn>false</IsMultiCurrencyOn>
+</MultiCurrencyPreferences>
+</PreferencesRet>
+</PreferencesQueryRs>
+</QBXMLMsgsRs>
+</QBXML>
