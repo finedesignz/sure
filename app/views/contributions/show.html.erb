@@ -51,7 +51,7 @@
       <% if summary.rows.any? %>
         <ul class="divide-y divide-subdued">
           <% summary.rows.each do |row| %>
-            <li id="<%= dom_id(row.entry) %>" class="py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+            <li id="<%= dom_id(row.entry) %>" class="py-3 space-y-2">
               <div class="min-w-0">
                 <p class="text-sm text-primary truncate privacy-sensitive"><%= row.entry.name %></p>
                 <p class="text-xs text-secondary">
@@ -62,11 +62,13 @@
               </div>
 
               <% if @annotatable_account_ids.include?(row.entry.account_id) %>
-                <%= styled_form_with scope: :contribution, url: contribution_entry_path(row.entry, year: @year), method: :patch, class: "flex flex-wrap items-end gap-2 shrink-0" do |f| %>
+                <%= styled_form_with scope: :contribution, url: contribution_entry_path(row.entry, year: @year), method: :patch, class: "grid grid-cols-2 md:grid-cols-4 gap-2 items-center" do |f| %>
                   <%= f.select :counted, [ [ t(".count"), "1" ], [ t(".skip"), "0" ] ], { label: t(".counted_label"), selected: row.counted ? "1" : "0" }, { id: dom_id(row.entry, :counted) } %>
                   <%= f.select :tax_year, row.tax_years, { label: t(".tax_year"), selected: row.tax_year }, { id: dom_id(row.entry, :tax_year) } %>
                   <%= f.select :source, Transaction::ContributionDesignation::SOURCES.map { [ t(".sources.#{_1}"), _1 ] }, { label: t(".source"), selected: row.source }, { id: dom_id(row.entry, :source) } %>
-                  <%= render DS::Button.new(text: t(".save"), type: "submit", variant: "outline", size: :sm) %>
+                  <div>
+                    <%= render DS::Button.new(text: t(".save"), type: "submit", variant: "outline", size: :sm) %>
+                  </div>
                 <% end %>
               <% end %>
             </li>
