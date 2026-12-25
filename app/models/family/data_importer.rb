@@ -1099,6 +1099,7 @@ class Family::DataImporter
 
         reimbursement = TransactionReimbursement.find_or_initialize_by(transaction_id: transaction_id)
         created = reimbursement.new_record?
+        reimbursement.restoring = true
         reimbursement.update!(
           owed_by: data["owed_by"].to_s.first(TransactionReimbursement::OWED_BY_MAX_LENGTH),
           reimbursed_on: TransactionReimbursement.parse_date(data["reimbursed_on"])
@@ -1137,8 +1138,10 @@ class Family::DataImporter
       end
     end
 
+    # Nil for anything the database could not hold as a timestamp.
     def parse_import_time(value)
-      Time.zone.parse(value.to_s) if value.present?
+      time = Time.zone.parse(value.to_s) if value.present?
+      time if time&.year&.between?(1, 9999)
     rescue ArgumentError
       nil
     end

@@ -18,18 +18,52 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     assert_equal [ Money.new(10, "EUR"), Money.new(42.5, "USD") ], totals
   end
 
-  test "flagging a part of a split replaces the unpaid flag on the whole" do
+  test "a flagged part takes over from the whole, and unflagging it hands back" do
     parent = create_transaction(account: accounts(:depository), amount: 100)
-    reimbursement = parent.transaction.create_reimbursement!
+    whole = parent.transaction.create_reimbursement!
     parts = parent.split!([ { name: "Theirs", amount: 30 }, { name: "Mine", amount: 70 } ])
 
-    assert_includes TransactionReimbursement.owed, reimbursement
+    assert_equal [ whole ], TransactionReimbursement.owed.to_a
 
     part = parts.first.transaction.create_reimbursement!
     assert_equal [ part ], TransactionReimbursement.owed.to_a
 
+    part.destroy!
+    assert_equal [ whole ], TransactionReimbursement.owed.to_a
+  end
+
+  test "a split is never counted twice, whatever happens to the flag on the whole" do
+    parent = create_transaction(account: accounts(:depository), amount: 100)
+    whole = parent.transaction.create_reimbursement!(reimbursed_on: Date.current)
+    parts = parent.split!([ { name: "Theirs", amount: 30 }, { name: "Mine", amount: 70 } ])
+    part = parts.first.transaction.create_reimbursement!
+
+    whole.update!(reimbursed_on: nil)
+
+    assert_equal [ part ], TransactionReimbursement.owed.to_a
+  end
+
+  test "once a part is paid back the whole is not owed again after unsplitting" do
+    parent = create_transaction(account: accounts(:depository), amount: 100)
+    parent.transaction.create_reimbursement!
+    parts = parent.split!([ { name: "Theirs", amount: 30 }, { name: "Mine", amount: 70 } ])
+    parts.first.transaction.create_reimbursement!.update!(reimbursed_on: Date.current)
+
     parent.unsplit!
+
     assert_empty TransactionReimbursement.owed
+  end
+
+  test "restoring rows leaves the flag on a split whole as exported" do
+    parent = create_transaction(account: accounts(:depository), amount: 100)
+    whole = parent.transaction.create_reimbursement!
+    parts = parent.split!([ { name: "Theirs", amount: 30 }, { name: "Mine", amount: 70 } ])
+
+    part = parts.first.transaction.create_reimbursement!(reimbursed_on: Date.current, restoring: true)
+
+    assert TransactionReimbursement.exists?(whole.id)
+    assert_not_includes TransactionReimbursement.owed, whole
+    assert part.paid?
   end
 
   test "a flag left on what became income or a transfer is not owed" do

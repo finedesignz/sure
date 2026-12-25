@@ -13,14 +13,25 @@ class TransactionReimbursement < ApplicationRecord
   scope :paid, -> { where.not(reimbursed_on: nil) }
 
   # Unpaid and still money going out: a flag left on a transaction since turned
-  # into income or a transfer is owed nothing.
+  # into income or a transfer is owed nothing. A split's parts carry its amount,
+  # so once any part is flagged the flag on the whole stops counting.
   scope :owed, -> {
     unpaid.joins(txn: :entry)
       .where("entries.amount > 0")
       .where("transactions.kind NOT IN (?)", Transaction::TRANSFER_KINDS)
+      .where(<<~SQL.squish)
+        NOT EXISTS (
+          SELECT 1 FROM entries parts
+          INNER JOIN transaction_reimbursements flagged_parts ON flagged_parts.transaction_id = parts.entryable_id
+          WHERE parts.parent_entry_id = entries.id AND parts.entryable_type = 'Transaction'
+        )
+      SQL
   }
 
-  after_create :release_split_parent
+  # Set by imports, which restore rows exactly as they were exported.
+  attr_accessor :restoring
+
+  after_save :release_split_parent, if: -> { paid? && !restoring }
 
   # An ISO date as a date field sends it, or nil.
   def self.parse_date(value)
@@ -38,9 +49,14 @@ class TransactionReimbursement < ApplicationRecord
       .map { |_currency, amounts| amounts.sum }
   end
 
+  def paid?
+    reimbursed_on.present?
+  end
+
   private
-    # A split's parts carry its amount, so flagging one replaces the unpaid flag
-    # on the whole.
+    # Once a part is paid back the whole can't be owed again, even if the split
+    # is later removed. Until then its flag is kept, so unflagging the part
+    # brings it back.
     def release_split_parent
       parent = txn.entry&.parent_entry
       self.class.unpaid.where(transaction_id: parent.entryable_id).delete_all if parent
