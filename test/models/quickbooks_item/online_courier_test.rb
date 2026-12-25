@@ -131,6 +131,36 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     assert_equal 10.0, @company.money.sole.dig("Line", 0, "Amount")
   end
 
+  test "after a few days only the member has a request repeated" do
+    create_settled_transaction
+    @company.before_create = ->(entity) { raise Provider::QuickbooksOnline::Error.new("Timeout", :no_answer) unless entity == "Account" }
+    assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+    @company.before_create = nil
+
+    travel 4.days do
+      deliver
+      posting = @item.postings.needs_attention.sole
+      assert_empty @company.money
+
+      @item.outbox.retry!(posting)
+      deliver
+      assert posting.reload.sent?
+      assert_equal 1, @company.money.size
+    end
+  end
+
+  test "an account switched off while a transaction is prepared is not sent" do
+    create_settled_transaction
+    @company.define_singleton_method(:preferences) do
+      QuickbooksItem.sole.update_settings({}, account_ids: [])
+      {}
+    end
+
+    deliver
+    assert_empty @company.money
+    assert_empty @item.postings
+  end
+
   test "a failed lookup never rejects a posting that may be stored" do
     create_settled_transaction
     @company.after_create = ->(entity) { raise no_answer unless entity == "Account" }
