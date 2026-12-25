@@ -647,8 +647,9 @@ class SimplefinItemsController < ApplicationController
             .find_each(&:destroy!)
         end
 
-        # Move all entries to target account
+        # Move all entries to target account, and their change history with them
         source_account.entries.update_all(account_id: target_account.id)
+        LedgerChange.where(account_id: source_account.id).update_all(account_id: target_account.id)
 
         # Destroy the now-empty source account
         source_account.destroy!

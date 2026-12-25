@@ -1,0 +1,130 @@
+require "test_helper"
+
+class LedgerChangeTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup do
+    @family = families(:dylan_family)
+    @user = users(:family_admin)
+    @account = accounts(:depository)
+    Current.session = nil
+  end
+
+  teardown { Current.reset }
+
+  test "records a signed-in user adding, editing and removing an entry" do
+    sign_in_as @user
+    entry = create_transaction(account: @account, amount: 100, name: "Rent")
+    entry.update!(amount: 120)
+    entry.destroy!
+
+    changes = LedgerChange.where(entry_id: entry.id).order(:created_at)
+
+    assert_equal %w[added edited removed], changes.map(&:action)
+    assert_equal [ @user ] * 3, changes.map(&:user)
+    assert_equal [ "100.0", "120.0" ], changes.second.field_changes["amount"]
+    assert_nil changes.second.closed_through
+  end
+
+  test "records category names when a transaction is recategorized" do
+    entry = create_transaction(account: @account)
+    sign_in_as @user
+
+    entry.update!(entryable_attributes: { id: entry.entryable_id, category_id: categories(:food_and_drink).id })
+
+    change = LedgerChange.where(entry_id: entry.id).sole
+    assert_equal [ nil, categories(:food_and_drink).name ], change.field_changes["category"]
+  end
+
+  test "ignores edits that do not change the books" do
+    entry = create_transaction(account: @account)
+    sign_in_as @user
+
+    assert_no_difference -> { LedgerChange.count } do
+      entry.update!(notes: "Paid by check")
+    end
+  end
+
+  test "records nothing unattended while the books are open" do
+    assert_no_difference -> { LedgerChange.count } do
+      entry = create_transaction(account: @account)
+      entry.update!(amount: 5)
+      entry.destroy!
+    end
+  end
+
+  test "marks unattended changes to a closed period" do
+    closed_on = 1.month.ago.to_date
+    @family.update!(books_closed_on: closed_on)
+
+    closed = create_transaction(account: @account.reload, date: closed_on)
+    open = create_transaction(account: @account, date: closed_on + 1)
+
+    assert_equal closed_on, LedgerChange.where(entry_id: closed.id).sole.closed_through
+    assert_empty LedgerChange.where(entry_id: open.id)
+  end
+
+  test "marks an entry moved out of a closed period" do
+    closed_on = 1.month.ago.to_date
+    entry = create_transaction(account: @account, date: closed_on - 1)
+    @family.update!(books_closed_on: closed_on)
+
+    Entry.find(entry.id).update!(date: Date.current)
+
+    assert_equal closed_on, LedgerChange.where(entry_id: entry.id).sole.closed_through
+  end
+
+  test "records transactions recategorized in bulk" do
+    category = categories(:food_and_drink)
+    entry = create_transaction(account: @account, category: category)
+    sign_in_as @user
+
+    Transaction.reassign_category!(Transaction.where(id: entry.entryable_id), nil)
+
+    change = LedgerChange.where(entry_id: entry.id).sole
+    assert_equal [ category.name, nil ], change.field_changes["category"]
+  end
+
+  test "marks stale pending entries excluded in a closed period" do
+    @family.update!(books_closed_on: Date.current)
+    entry = create_transaction(account: @account.reload, date: 30.days.ago.to_date)
+    entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
+
+    Entry.auto_exclude_stale_pending(account: @account)
+
+    change = LedgerChange.where(entry_id: entry.id).edited.sole
+    assert_equal [ false, true ], change.field_changes["excluded"]
+    assert_equal Date.current, change.closed_through
+  end
+
+  test "records nothing when a whole account is deleted" do
+    account = @family.accounts.create!(name: "Temporary", balance: 0, currency: "USD", owner: @user, accountable: Depository.new)
+    create_transaction(account: account)
+    sign_in_as @user
+
+    assert_no_difference -> { LedgerChange.count } do
+      account.destroy!
+    end
+  end
+
+  test "rows cannot be edited or deleted" do
+    sign_in_as @user
+    entry = create_transaction(account: @account)
+    change = LedgerChange.where(entry_id: entry.id).sole
+
+    assert_raises(ActiveRecord::ReadOnlyRecord) { change.update!(entry_name: "Other") }
+    assert_raises(ActiveRecord::ReadOnlyRecord) { change.destroy! }
+  end
+
+  test "closing date cannot be in the future" do
+    @family.books_closed_on = Date.current + 1
+
+    assert_not @family.valid?
+    assert_includes @family.errors.attribute_names, :books_closed_on
+  end
+
+  private
+    def sign_in_as(user)
+      Current.session = user.sessions.create!
+    end
+end

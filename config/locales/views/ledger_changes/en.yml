@@ -1,0 +1,41 @@
+---
+en:
+  ledger_changes:
+    actions:
+      added: Added
+      edited: Edited
+      removed: Removed
+    automatic: Automatic update
+    blank_value: none
+    boolean:
+      'false': 'no'
+      'true': 'yes'
+    field_change: "%{field}: %{before} → %{after}"
+    fields:
+      account: Account
+      amount: Amount
+      category: Category
+      currency: Currency
+      date: Date
+      excluded: Excluded from reports
+      kind: Type
+      merchant: Merchant
+      name: Name
+    impersonated: "%{name} (by %{impersonator})"
+    index:
+      after_close: After close
+      after_close_badge: After close
+      all_changes: All changes
+      changed_by: "%{name}, %{time}"
+      closed_through: Books closed through %{date}
+      closing_date: Closing date
+      description: Closing does not block edits. Changes dated on or before the closing date are marked, including those made by bank syncs.
+      empty: No changes recorded yet.
+      entry_line: "%{date} · %{account}"
+      filter_label: Filter changes
+      open: Books are not closed
+      save: Save
+      title: Change history
+    update:
+      invalid_date: Enter a date that is not in the future.
+      updated: Closing date saved.

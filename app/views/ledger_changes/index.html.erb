@@ -1,0 +1,64 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="space-y-4 flex flex-col">
+  <div class="bg-container rounded-xl shadow-border-xs p-4 flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div>
+      <p class="text-sm font-medium text-primary">
+        <% if @books_closed_on %>
+          <%= t(".closed_through", date: l(@books_closed_on, format: :long)) %>
+        <% else %>
+          <%= t(".open") %>
+        <% end %>
+      </p>
+      <p class="text-xs text-secondary"><%= t(".description") %></p>
+    </div>
+
+    <% if Current.user.admin? %>
+      <%= styled_form_with model: Current.family, url: change_history_path, method: :patch, class: "flex items-end gap-2" do |f| %>
+        <%= f.date_field :books_closed_on, label: t(".closing_date"), value: @books_closed_on, max: Date.current %>
+        <%= render DS::Button.new(text: t(".save"), type: "submit", variant: "outline") %>
+      <% end %>
+    <% end %>
+  </div>
+
+  <%= render DS::SegmentedControl.new(aria_label: t(".filter_label")) do |control| %>
+    <% control.with_segment(t(".all_changes"), href: change_history_path, active: !@after_close_only) %>
+    <% control.with_segment(t(".after_close"), href: change_history_path(filter: "after_close"), active: @after_close_only) %>
+  <% end %>
+
+  <div class="bg-container rounded-xl shadow-border-xs p-4 space-y-4">
+    <% if @ledger_changes.any? %>
+      <ul class="divide-y divide-divider">
+        <% @ledger_changes.each do |change| %>
+          <li id="<%= dom_id(change) %>" class="py-3 flex flex-col md:flex-row md:justify-between gap-2">
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-2 text-sm text-primary">
+                <span class="font-medium"><%= t("ledger_changes.actions.#{change.action}") %></span>
+                <span class="truncate privacy-sensitive"><%= change.entry_name %></span>
+                <% if change.closed_through %>
+                  <%= render DS::Pill.new(label: t(".after_close_badge"), tone: :warning) %>
+                <% end %>
+              </div>
+              <p class="text-xs text-secondary">
+                <%= t(".entry_line", date: l(change.entry_date, format: :long), account: change.account.name) %>
+              </p>
+              <% ledger_change_lines(change).each do |line| %>
+                <p class="text-xs text-primary privacy-sensitive"><%= line %></p>
+              <% end %>
+            </div>
+            <div class="shrink-0 md:text-right space-y-1">
+              <p class="text-sm font-medium text-primary privacy-sensitive"><%= change.display_amount.format %></p>
+              <p class="text-xs text-secondary">
+                <%= t(".changed_by", name: ledger_change_actor(change), time: l(change.created_at, format: :long)) %>
+              </p>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+
+      <%= render "shared/pagination", pagy: @pagy %>
+    <% else %>
+      <p class="text-sm text-secondary text-center py-8"><%= t(".empty") %></p>
+    <% end %>
+  </div>
+</div>

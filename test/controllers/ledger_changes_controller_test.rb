@@ -1,0 +1,84 @@
+require "test_helper"
+
+class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
+  include EntriesTestHelper
+
+  setup do
+    sign_in @admin = users(:family_admin)
+    @member = users(:family_member)
+    @family = @admin.family
+  end
+
+  test "lists changes with their values" do
+    entry = create_transaction(account: accounts(:depository), name: "Office rent", amount: 100)
+    entry.update!(amount: 125)
+
+    get change_history_url
+
+    assert_response :success
+    assert_select "li", text: /Office rent/
+    assert_select "li", text: /-\$100\.00 → -\$125\.00/
+  end
+
+  test "filters to changes made after close" do
+    @family.update!(books_closed_on: 1.month.ago.to_date)
+    create_transaction(account: accounts(:depository).reload, name: "Late entry", date: 2.months.ago.to_date)
+    create_transaction(account: accounts(:depository), name: "Current entry")
+
+    get change_history_url(filter: "after_close")
+
+    assert_select "li", text: /Late entry/
+    assert_select "li", text: /Current entry/, count: 0
+  end
+
+  test "shows only changes in accounts the user can access" do
+    create_transaction(account: accounts(:depository), name: "Shared account entry")
+    create_transaction(account: accounts(:investment), name: "Private account entry")
+
+    sign_in @member
+    get change_history_url
+
+    assert_select "li", text: /Shared account entry/
+    assert_select "li", text: /Private account entry/, count: 0
+  end
+
+  test "never shows another family's changes" do
+    create_transaction(account: accounts(:depository), name: "Dylan entry")
+
+    sign_in users(:empty)
+    get change_history_url
+
+    assert_response :success
+    assert_select "li", text: /Dylan entry/, count: 0
+  end
+
+  test "admin closes and reopens the books" do
+    patch change_history_url, params: { family: { books_closed_on: "2026-06-30" } }
+
+    assert_redirected_to change_history_url
+    assert_equal Date.new(2026, 6, 30), @family.reload.books_closed_on
+
+    patch change_history_url, params: { family: { books_closed_on: "" } }
+
+    assert_nil @family.reload.books_closed_on
+  end
+
+  test "rejects a future or unreadable closing date without reopening the books" do
+    @family.update!(books_closed_on: Date.new(2026, 6, 30))
+
+    [ (Date.current + 1).iso8601, "not a date" ].each do |value|
+      patch change_history_url, params: { family: { books_closed_on: value } }
+
+      assert_equal I18n.t("ledger_changes.update.invalid_date"), flash[:alert]
+      assert_equal Date.new(2026, 6, 30), @family.reload.books_closed_on
+    end
+  end
+
+  test "member cannot change the closing date" do
+    sign_in @member
+
+    patch change_history_url, params: { family: { books_closed_on: "2026-06-30" } }
+
+    assert_nil @family.reload.books_closed_on
+  end
+end

@@ -1,5 +1,5 @@
 class Transaction < ApplicationRecord
-  include Entryable, Transferable, Ruleable, Splittable
+  include Entryable, Transferable, Ruleable, Splittable, ChangeTracking
 
   belongs_to :category, optional: true
   belongs_to :merchant, optional: true
@@ -391,6 +391,8 @@ class Transaction < ApplicationRecord
   # touched.
   def self.reassign_category!(scope, category_id)
     transaction do
+      previous_category_ids = scope.reorder(nil).lock("FOR UPDATE OF transactions").pluck(:id, :category_id).to_h
+
       # Lock inside the scope so a concurrent category edit is rechecked before
       # its ID reaches the UPDATE, rather than overwriting the new category.
       sql = <<~SQL
@@ -408,6 +410,8 @@ class Transaction < ApplicationRecord
       next 0 if updated_ids.empty?
 
       yield updated_ids if block_given?
+
+      LedgerChange.capture_recategorization(previous_category_ids.slice(*updated_ids), category_id)
 
       # Touch exactly the rows the UPDATE reassigned (RETURNING), so a
       # transaction entering the scope mid-merge can't be updated without its

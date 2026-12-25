@@ -166,6 +166,8 @@ class Family < ApplicationRecord
   validates :investment_contributions_as_spending, inclusion: { in: [ true, false ] }
   validates :manual_reconciliation, inclusion: { in: [ true, false ] }
   validates :categories_locked, inclusion: { in: [ true, false ] }
+  validates :books_closed_on, comparison: { less_than_or_equal_to: -> { Date.current } },
+                              allow_nil: true, if: :books_closed_on_changed?
   # The searchable timezone select submits "" while no zone is saved yet;
   # store nil so provider date parsing keeps its default instead of raising.
   # Rails' friendly names (e.g. "Pacific Time (US & Canada)") are stored as

@@ -1,0 +1,33 @@
+class LedgerChangesController < ApplicationController
+  before_action :require_admin!, only: :update
+
+  def index
+    @after_close_only = params[:filter] == "after_close"
+
+    scope = LedgerChange.visible_to(Current.user)
+    scope = scope.after_close if @after_close_only
+
+    @pagy, @ledger_changes = pagy(
+      scope.includes(:account, :user, :impersonator).order(created_at: :desc, id: :desc),
+      limit: safe_per_page(30)
+    )
+    @books_closed_on = Current.family.books_closed_on
+    @breadcrumbs = [
+      [ t("breadcrumbs.home"), root_path ],
+      [ t("breadcrumbs.transactions"), transactions_path ],
+      [ t("ledger_changes.index.title"), nil ]
+    ]
+  end
+
+  def update
+    submitted = params.expect(family: [ :books_closed_on ])[:books_closed_on].presence
+    Current.family.books_closed_on = submitted
+
+    # An unreadable date casts to nil, which would silently reopen the books.
+    if (submitted && Current.family.books_closed_on.nil?) || !Current.family.save
+      redirect_to change_history_path, alert: t(".invalid_date")
+    else
+      redirect_to change_history_path, notice: t(".updated")
+    end
+  end
+end
