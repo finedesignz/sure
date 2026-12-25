@@ -2612,6 +2612,73 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 25, @user.reload.preferences["reports_biggest_expenses_limit"]
   end
 
+  test "export_balances returns monthly balances as csv" do
+    get export_balances_reports_path(start_date: "2021-01-01", end_date: "2021-03-31", format: :csv)
+
+    assert_response :success
+    assert_equal "text/csv", response.media_type
+    assert_match(/filename="balances_20210101_to_20210331\.csv"/, response.headers["Content-Disposition"])
+
+    header = CSV.parse(response.body).first
+    assert_equal "Date", header.first
+    assert_includes header, "Net worth"
+  end
+
+  test "export_balances returns an xlsx workbook" do
+    get export_balances_reports_path(start_date: "2021-01-01", end_date: "2021-03-31", format: :xlsx)
+
+    assert_response :success
+    assert_equal BalanceSheetExport::XLSX_CONTENT_TYPE, response.media_type
+    assert_match(/filename="balances_20210101_to_20210331\.xlsx"/, response.headers["Content-Disposition"])
+    assert response.body.start_with?("PK"), "expected a zip package"
+  end
+
+  test "export_balances swaps a reversed date range" do
+    get export_balances_reports_path(start_date: "2021-03-31", end_date: "2021-01-01", format: :csv)
+
+    assert_response :success
+    assert_match(/filename="balances_20210101_to_20210331\.csv"/, response.headers["Content-Disposition"])
+  end
+
+  test "export_balances ignores malformed date and period params" do
+    get "/reports/export_balances.csv?start_date[]=x&end_date[a]=1&period_type[]=x"
+
+    assert_response :success
+    assert_equal "text/csv", response.media_type
+  end
+
+  test "export_balances never fails on dates it cannot use" do
+    [ { start_date: "1" * 200 }, { start_date: "-5000-01-01", end_date: "-5000-02-01" }, { start_date: "2021-01-01", end_date: "-5000-01-01" } ].each do |dates|
+      %i[csv xlsx].each do |format|
+        get export_balances_reports_path(**dates, format: format)
+
+        assert_response :success, "#{dates} as #{format}"
+      end
+    end
+  end
+
+  test "export_balances bounds an unbounded range" do
+    get export_balances_reports_path(start_date: "0001-01-01", end_date: "9999-12-31", format: :csv)
+
+    assert_response :success
+    assert_operator CSV.parse(response.body).size, :<=, 100 * 12 + 3
+  end
+
+  test "export_balances requires sign in" do
+    reset!
+
+    get export_balances_reports_path(format: :csv)
+
+    assert_redirected_to new_session_path
+  end
+
+  test "reports body links to the balances export" do
+    get reports_path(start_date: "2021-01-01", end_date: "2021-03-31")
+
+    assert_response :success
+    assert_select "a[href=?]", export_balances_reports_path(start_date: "2021-01-01", end_date: "2021-03-31", format: :csv)
+  end
+
   private
     def with_memory_cache
       Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)

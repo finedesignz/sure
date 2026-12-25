@@ -50,6 +50,27 @@
       data-net-worth-chart-liabilities-label-value="<%= t("reports.net_worth.total_liabilities") %>"></div>
   <% end %>
 
+  <%# Monthly balances export %>
+  <% if breakdown_series %>
+    <% export_params = { start_date: breakdown_series[:start_date], end_date: breakdown_series[:end_date] } %>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      <%= render DS::Link.new(
+        text: t("reports.net_worth.export.csv"),
+        variant: "outline",
+        size: "sm",
+        icon: "download",
+        href: export_balances_reports_path(export_params.merge(format: :csv))
+      ) %>
+      <%= render DS::Link.new(
+        text: t("reports.net_worth.export.xlsx"),
+        variant: "outline",
+        size: "sm",
+        icon: "download",
+        href: export_balances_reports_path(export_params.merge(format: :xlsx))
+      ) %>
+    </div>
+  <% end %>
+
   <%# Asset/Liability Breakdown %>
   <div class="grid grid-cols-1 @2xl:grid-cols-2 gap-6">
     <%= render "reports/net_worth_groups", groups: net_worth_metrics[:asset_groups], title: t("reports.net_worth.total_assets"), empty: t("reports.net_worth.no_assets") %>

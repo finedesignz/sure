@@ -1,0 +1,10 @@
+---
+en:
+  balance_sheet_exports:
+    sheet_name: Balances
+    columns:
+      date: Date
+      total_assets: Total assets
+      total_liabilities: Total liabilities
+      net_worth: Net worth
+      change: Change from previous row
