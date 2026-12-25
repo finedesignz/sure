@@ -13,7 +13,25 @@ module SafePagination
     # The page parameters safe to put in a link, a redirect or the session. A
     # hand-edited hash cannot go in a URL, and a NUL byte cannot be stored.
     def carried_page_params
-      { page: params[:page], per_page: params[:per_page] }.transform_values { |value| value.to_s[/\A\d{1,7}\z/] }
+      { page: params[:page], per_page: params[:per_page] }.transform_values { |value| value.to_s[/\A[1-9]\d{0,6}\z/] }
+    end
+
+    # The filter group of a list page. A hand-edited URL can send text where the
+    # group belongs, or a NUL byte, which the database rejects.
+    def search_param_group
+      group = params[:q]
+      return ActionController::Parameters.new unless group.is_a?(ActionController::Parameters)
+
+      ActionController::Parameters.new(without_nul_bytes(group.to_unsafe_h))
+    end
+
+    def without_nul_bytes(value)
+      case value
+      when String then value.delete("\0")
+      when Array then value.map { |item| without_nul_bytes(item) }
+      when Hash then value.transform_values { |item| without_nul_bytes(item) }
+      else value
+      end
     end
 
     # Pagy raises on a page that is not a positive integer, which a hand-edited

@@ -67,6 +67,26 @@ class SafePaginationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a page size of zero does not replace the remembered one" do
+    get transactions_path(per_page: 30)
+    get transactions_path(per_page: 0)
+
+    assert_equal "30", users(:family_admin).sessions.order(:created_at).last.reload.prev_transaction_page_params["per_page"]
+  end
+
+  test "a hand-edited search does not break the filtered pages" do
+    merchant = families(:dylan_family).merchants.create!(name: "Paging Merchant")
+    nul = "\u0000"
+
+    [ "abc", [ "a" ], { search: "a#{nul}b" }, { accounts: [ nul ] }, { search: "x", start_date: nul } ].each do |q|
+      [ transactions_path(q: q), account_path(accounts(:depository), q: q), merchant_path(merchant, q: q) ].each do |path|
+        get path
+
+        assert_includes [ 200, 302 ], response.status, path
+      end
+    end
+  end
+
   test "a page size on the import clean step is taken from the allowed ones" do
     import = imports(:transaction)
     import.update!(

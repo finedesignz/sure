@@ -9,7 +9,7 @@ class Transactions::FiltersController < ApplicationController
 
   private
     def search_params
-      cleaned_params = params.fetch(:q, {})
+      cleaned_params = search_param_group
               .permit(
                 :start_date, :end_date, :search, :amount,
                 :amount_operator, :active_accounts_only, :budget_id,

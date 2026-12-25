@@ -466,7 +466,7 @@ class AccountsController < ApplicationController
     end
 
     def activity_search_params
-      q = params.fetch(:q, {}).permit(
+      q = search_param_group.permit(
         :search, :start_date, :end_date, :amount, :amount_operator, :balance_updates,
         categories: [], tags: [], merchants: [], types: [], status: [], reconcile_status: []
       )

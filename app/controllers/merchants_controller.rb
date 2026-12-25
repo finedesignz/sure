@@ -54,7 +54,7 @@ class MerchantsController < ApplicationController
     end
 
     def search_params
-      q = params.fetch(:q, {}).permit(
+      q = search_param_group.permit(
         :search, :start_date, :end_date, :amount, :amount_operator,
         accounts: [], categories: [], tags: [], types: [], status: []
       ).to_h.compact_blank
