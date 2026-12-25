@@ -43,7 +43,10 @@ class QuickbooksItem::Outbox
     item.planner.ready_entry_ids.each do |entry_id|
       break unless room.positive?
 
-      document = QuickbooksItem.find(item.id).planner(only: [ entry_id ]).documents.first
+      current = QuickbooksItem.find(item.id)
+      break unless current.sending?
+
+      document = current.planner(only: [ entry_id ]).documents.first
       posting = document && claim(document) or next
       room -= 1
       yield posting
@@ -59,17 +62,9 @@ class QuickbooksItem::Outbox
   # Its transactions take over the claims of those they stand for, so they count
   # as sent, whatever happens to them next.
   def relink_returned_entries!
-    returned = QuickbooksItem::ReturnedEntries.new(item).matches
-    returned.each do |claims, root|
-      whole = claims.one? && claims.first.entry_id == claims.first.root_entry_id && !root.split_parent?
-      claims.each do |claim|
-        claim.update!(root_entry_id: root.id, account_id: root.account_id, relinked_at: Time.current,
-                      **(whole ? { entry_id: root.id, relinked_from: claim.entry_id } : {}))
-      end
-      # The wording of a member who has left stays with them.
-      claims.map(&:quickbooks_posting).uniq.reject { |posting| posting.user_id == item.user_id }
-        .each { |posting| posting.update!(document: posting.document.except("payee", "memo")) }
-      item.log!("relinked", posting: claims.first.quickbooks_posting)
+    QuickbooksItem::ReturnedEntries.new(item).matches.each do |claims, root|
+      # In one piece: once a claim names its new entry, it isn't found again.
+      QuickbooksPosting.transaction { relink!(claims, root) }
     end
   end
 
@@ -100,9 +95,12 @@ class QuickbooksItem::Outbox
 
   # Call right before sending. Returns the request to send: the one given the
   # first time, and that same one on every repeat. Raises RecordNotFound when the
-  # claim was released meanwhile, in which case nothing may be sent.
+  # claim was released or settled meanwhile, in which case nothing may be sent.
+  # Looking for a posting in QuickBooks counts as an attempt too.
   def attempt!(posting, request_body)
     posting.with_lock do
+      raise ActiveRecord::RecordNotFound, "Settled meanwhile" unless posting.sending?
+
       attempts = posting.attempts + 1
       posting.update!(
         request_body: posting.request_body || request_body,
@@ -124,8 +122,13 @@ class QuickbooksItem::Outbox
   end
 
   def reject!(posting, code:, message:)
-    posting.update!(status: :rejected, next_attempt_at: nil, error_code: code, error_message: message)
-    item.log!("rejected", posting: posting, level: "error", code: code, message: message)
+    posting.with_lock do
+      # The member may have found it in QuickBooks meanwhile.
+      next unless posting.sending?
+
+      posting.update!(status: :rejected, next_attempt_at: nil, error_code: code, error_message: message)
+      item.log!("rejected", posting: posting, level: "error", code: code, message: message)
+    end
   end
 
   def postpone!(posting, code:, message:, retry_at: nil)
@@ -157,19 +160,21 @@ class QuickbooksItem::Outbox
   #   its mark edited away
   def may_repeat?(posting, alike:)
     current = QuickbooksItem.find(item.id)
-    return false unless current.sending?
-
-    if !current.sends?(posting)
-      park!(posting, message: I18n.t("quickbooks_items.parked"))
-      false
-    elsif posting.cleared_to_repeat?
-      posting.update!(cleared_to_repeat: false, repeat_until: REPEAT_FOR.from_now)
-      true
-    elsif alike || !posting.repeatable?
-      park!(posting, message: I18n.t("quickbooks_items.unconfirmed"))
-      false
-    else
-      true
+    posting.with_lock do
+      if !current.sending? || !posting.sending?
+        false
+      elsif !current.sends?(posting)
+        park!(posting, message: I18n.t("quickbooks_items.parked"))
+        false
+      elsif posting.cleared_to_repeat?
+        posting.update!(cleared_to_repeat: false, repeat_until: REPEAT_FOR.from_now)
+        true
+      elsif alike || !posting.repeatable?
+        park!(posting, message: I18n.t("quickbooks_items.unconfirmed"))
+        false
+      else
+        true
+      end
     end
   end
 
@@ -179,7 +184,7 @@ class QuickbooksItem::Outbox
     posting.with_lock do
       next unless posting.sending? && posting.handed_over?
 
-      posting.update!(status: :sent, next_attempt_at: nil, error_code: nil, error_message: nil)
+      posting.update!(status: :sent, cleared_to_repeat: false, next_attempt_at: nil, error_code: nil, error_message: nil)
       item.log!("settled", posting: posting)
     end
   end
@@ -217,6 +222,18 @@ class QuickbooksItem::Outbox
 
   private
     attr_reader :item
+
+    def relink!(claims, root)
+      whole = claims.one? && claims.first.entry_id == claims.first.root_entry_id && !root.split_parent?
+      claims.each do |claim|
+        claim.update!(root_entry_id: root.id, account_id: root.account_id, relinked_at: Time.current,
+                      **(whole ? { entry_id: root.id, relinked_from: claim.entry_id } : {}))
+      end
+      # The wording of a member who has left stays with them.
+      claims.map(&:quickbooks_posting).uniq.reject { |posting| posting.user_id == item.user_id }
+        .each { |posting| posting.update!(document: posting.document.except("payee", "memo")) }
+      item.log!("relinked", posting: claims.first.quickbooks_posting)
+    end
 
     def claim_entry(posting, entry)
       posting.posting_entries.create!(
