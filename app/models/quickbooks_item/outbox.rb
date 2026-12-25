@@ -95,8 +95,8 @@ class QuickbooksItem::Outbox
 
   # Call right before sending. Returns the request to send: the one given the
   # first time, and that same one on every repeat. Raises RecordNotFound when the
-  # claim was released or settled meanwhile, or the member no longer sends it, in
-  # which case nothing may be sent.
+  # claim was released or settled meanwhile, its entry was edited, or the member no
+  # longer sends it, in which case nothing may be sent.
   # Looking for a posting in QuickBooks counts as an attempt too.
   def attempt!(posting, request_body)
     posting.with_lock do
@@ -236,7 +236,7 @@ class QuickbooksItem::Outbox
 
     def still_sent?(posting)
       current = QuickbooksItem.find(item.id)
-      current.sending? && current.sends?(posting)
+      current.sending? && current.sends?(posting) && QuickbooksPosting.outdated.where(id: posting.id).none?
     end
 
     def relink!(claims, root)
