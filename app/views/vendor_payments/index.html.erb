@@ -19,7 +19,7 @@
             label: t(".threshold", currency: @report.currency),
             value: @threshold_param,
             min: 0,
-            step: "0.01" %>
+            step: Money::Currency.new(@report.currency).step %>
     </div>
     <div><%= form.submit t(".apply") %></div>
   <% end %>

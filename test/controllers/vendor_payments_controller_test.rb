@@ -119,6 +119,25 @@ class VendorPaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "0.0", CSV.parse(response.body, headers: true).first["Threshold"]
   end
 
+  test "a threshold takes as many decimal places as the currency has" do
+    @family.update!(currency: "BTC")
+
+    get vendor_payments_path(format: :csv, year: @year, threshold: "0.006")
+    assert_equal "0.006", CSV.parse(response.body, headers: true).first["Threshold"]
+
+    @family.update!(currency: "JPY")
+
+    get vendor_payments_path(format: :csv, year: @year, threshold: "1999.4")
+    assert_nil CSV.parse(response.body, headers: true).first["Threshold"]
+  end
+
+  test "shows amounts in whole currency units" do
+    get vendor_payments_path(year: @year, threshold: "2000")
+
+    assert_select "p", text: I18n.t("vendor_payments.index.threshold_in_use", amount: "$2,000.00")
+    assert_select "td", text: "$2,500.00"
+  end
+
   test "exports in a currency without decimal places" do
     @family.update!(currency: "JPY")
     ExchangeRate.create!(from_currency: "USD", to_currency: "JPY", date: Date.new(@year, 1, 1), rate: 150)

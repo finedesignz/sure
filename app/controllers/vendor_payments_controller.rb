@@ -1,6 +1,6 @@
 class VendorPaymentsController < ApplicationController
   # Plain digits only: an exponent such as 1e1000000 would take minutes to format.
-  THRESHOLD_FORMAT = /\A\d{1,10}(\.\d{1,2})?\z/
+  THRESHOLD_FORMAT = /\A\d{1,10}(?:\.(\d+))?\z/
 
   before_action :set_report
 
@@ -52,9 +52,14 @@ class VendorPaymentsController < ApplicationController
       Date.current.month <= 3 ? Date.current.year - 1 : Date.current.year
     end
 
+    # The parameter as typed, when it is an amount to no more decimal places
+    # than the currency has.
     def requested_threshold_param
       value = params[:threshold]
-      value if value.is_a?(String) && value.valid_encoding? && value.match?(THRESHOLD_FORMAT)
+      return unless value.is_a?(String) && value.valid_encoding?
+
+      match = THRESHOLD_FORMAT.match(value)
+      value if match && match[1].to_s.length <= Money::Currency.new(@report.currency).default_precision
     end
 
     def requested_page
