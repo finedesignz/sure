@@ -62,7 +62,9 @@ way to send. An edition must keep to this order:
    - `reject!` **only** when QuickBooks says it stored nothing;
    - `postpone!` for anything else, including no answer. The same request is
      repeated under the same `request_id`, with growing delays, up to
-     `MAX_ATTEMPTS`.
+     `MAX_ATTEMPTS`. Look for the record first. Not finding it is no proof, so
+     once the posting is no longer `repeatable?` (three days), `ask_member!`
+     instead of repeating it.
 
 Whether QuickBooks may hold a posting is `handed_over?`, never the attempt count,
 which a manual retry resets. Only a posting that wasn't handed over may be refused
@@ -76,7 +78,8 @@ transactions to the sent ones whose entries are gone, and `relink_returned_entri
 passes the claims on. The page lists them, with a way to send one after all.
 
 Whether an entry was sent is asked of the company (`company_posting_entries`), not
-of one connection row.
+of one connection row. When such an entry comes back under a new id, the connection
+takes over a copy of the other one's posting.
 
 Disconnecting keeps the connection row and its postings, and reconnecting the
 same company (`company_key`) must reuse that row. Resetting the family's financial

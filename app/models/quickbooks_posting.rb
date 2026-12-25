@@ -58,6 +58,13 @@ class QuickbooksPosting < ApplicationRecord
     request_body.present?
   end
 
+  # QuickBooks answers a repeated request from memory, for a time it doesn't
+  # publish, and a record someone has edited there can't be found again. So Sure
+  # repeats one on its own only while it is fresh.
+  def repeatable?
+    repeat_until.nil? || repeat_until.future?
+  end
+
   def account_mapping
     mapping_for("account_key")
   end

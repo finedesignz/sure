@@ -1,5 +1,7 @@
 class QuickbooksItem::Syncer
   RETRY_FAILED_SYNC_AFTER = 1.hour
+  # In a day. Then it is up to the nightly sync, or the member.
+  MAX_FAILED_SYNCS = 6
 
   def initialize(quickbooks_item)
     @quickbooks_item = quickbooks_item
@@ -15,7 +17,7 @@ class QuickbooksItem::Syncer
     follow_up_at(quickbooks_item.outbox.next_send_at)
   rescue => error
     quickbooks_item.log!("sync_failed", level: "error", code: error.class.name.demodulize, message: error.message)
-    follow_up_at(RETRY_FAILED_SYNC_AFTER.from_now)
+    follow_up_at(RETRY_FAILED_SYNC_AFTER.from_now) unless keeps_failing?
     raise
   end
 
@@ -25,6 +27,10 @@ class QuickbooksItem::Syncer
 
   private
     attr_reader :quickbooks_item
+
+    def keeps_failing?
+      quickbooks_item.logs.where(event: "sync_failed", created_at: 1.day.ago..).count >= MAX_FAILED_SYNCS
+    end
 
     def follow_up_at(time)
       return if time.nil? || !quickbooks_item.sending?

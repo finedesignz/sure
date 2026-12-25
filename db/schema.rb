@@ -2231,6 +2231,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_183000) do
     t.uuid "quickbooks_item_id", null: false
     t.string "remote_id"
     t.string "remote_type"
+    t.datetime "repeat_until"
     t.text "request_body"
     t.string "request_id", null: false
     t.datetime "sent_at"
