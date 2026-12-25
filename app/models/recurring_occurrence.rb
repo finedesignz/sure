@@ -9,6 +9,7 @@
 # user.
 class RecurringOccurrence < ApplicationRecord
   include Monetizable
+  include StoredCurrency
 
   # App defaults when the series leaves its per-bill knobs NULL.
   DEFAULT_NOTIFY_DAYS = 3
@@ -109,7 +110,7 @@ class RecurringOccurrence < ApplicationRecord
   end
 
   def resolved_expected_amount_money
-    Money.new(resolved_expected_amount, currency)
+    Money.new(resolved_expected_amount, money_currency)
   end
 
   # effective_due_on as SQL, for queries that select by it. GREATEST skips a
@@ -139,7 +140,7 @@ class RecurringOccurrence < ApplicationRecord
   end
 
   def confirmed_allocated_money
-    Money.new(confirmed_allocated, currency)
+    Money.new(confirmed_allocated, money_currency)
   end
 
   def remaining_amount
@@ -147,7 +148,7 @@ class RecurringOccurrence < ApplicationRecord
   end
 
   def remaining_amount_money
-    Money.new(remaining_amount, currency)
+    Money.new(remaining_amount, money_currency)
   end
 
   attr_writer :spending_share
@@ -156,7 +157,7 @@ class RecurringOccurrence < ApplicationRecord
   # series' charges get split (see .spending_shares).
   def remaining_spending_money
     share = @spending_share || self.class.spending_shares(family, [ recurring_transaction_id ]).fetch(recurring_transaction_id, 1)
-    Money.new((remaining_amount * share).round(Money::Currency.new(currency).default_precision), currency)
+    Money.new((remaining_amount * share).round(money_currency.default_precision), money_currency)
   end
 
   # Exact sum, not tolerance: $1,850 allocated against $2,000 rent is

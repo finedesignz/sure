@@ -122,7 +122,7 @@
                 </div>
                 <div class="shrink-0 text-right">
                   <p class="text-sm font-medium <%= bills_series_amount_tone(series) %> privacy-sensitive">
-                    <%= format_money(Money.new(series.amount.abs, series.currency)) %>
+                    <%= format_money(series.amount_money.abs) %>
                   </p>
                   <%# Under the figure, where the table puts it in its own
                       column: the subline already spends its width on the
@@ -176,7 +176,7 @@
             <% end %>
           <% end %>
           <% table.with_column(t(".col_amount"), numeric: true, class: "privacy-sensitive") do |series| %>
-            <% amount = Money.new(series.amount.abs, series.currency) %>
+            <% amount = series.amount_money.abs %>
             <% monthly = series.monthly_equivalent_amount.abs %>
             <span class="font-medium <%= bills_series_amount_tone(series) %>"><%= format_money(amount) %></span>
             <%# A monthly bill's monthly equivalent is its own amount, so the

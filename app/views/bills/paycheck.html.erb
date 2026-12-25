@@ -43,7 +43,7 @@
         <% end %>
       <% end %>
     </div>
-  <% elsif @plan.none? { |period| period.items.any? } %>
+  <% elsif @plan_unconvertible_bills.empty? && @plan.none? { |period| period.items.any? } %>
     <div class="bg-container rounded-xl shadow-border-xs p-4">
       <%= render DS::EmptyState.new(
             icon: "circle-check",
@@ -69,7 +69,12 @@
     </div>
 
     <% if @plan_unconvertible.to_i.positive? %>
-      <p class="text-xs text-secondary"><%= t(".unconvertible", count: @plan_unconvertible) %></p>
+      <div class="space-y-1 text-xs text-secondary">
+        <p><%= t(".unconvertible", count: @plan_unconvertible) %></p>
+        <% @plan_unconvertible_bills.each do |occurrence| %>
+          <p><%= occurrence.recurring_transaction.display_name %> &middot; <span class="tabular-nums privacy-sensitive"><%= format_money(occurrence.remaining_amount_money) %></span></p>
+        <% end %>
+      </div>
     <% end %>
   <% end %>
 </div>

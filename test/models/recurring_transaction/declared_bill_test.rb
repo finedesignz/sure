@@ -46,11 +46,11 @@ class RecurringTransaction::DeclaredBillTest < ActiveSupport::TestCase
     assert_equal accounts(:depository).currency, build_bill(amount: "40", currency: "").currency
   end
 
-  test "a currency the app doesn't know is ignored, not saved" do
+  test "a currency the app doesn't know is refused, never replaced" do
     series = build_bill(amount: "40", currency: "XYZ")
 
-    assert series.errors.none?
-    assert_equal accounts(:depository).currency, series.currency
+    assert_includes series.errors.full_messages, I18n.t("recurring_transactions.create.currency_unknown")
+    assert_equal "XYZ", series.currency
   end
 
   # The column keeps four decimal places. A finer amount would be rounded on

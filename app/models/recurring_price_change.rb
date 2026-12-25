@@ -4,6 +4,7 @@
 # this year", annualized deltas).
 class RecurringPriceChange < ApplicationRecord
   include Monetizable
+  include StoredCurrency
 
   belongs_to :recurring_transaction
   belongs_to :entry, optional: true

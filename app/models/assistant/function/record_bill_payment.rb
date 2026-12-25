@@ -162,7 +162,7 @@ class Assistant::Function::RecordBillPayment < Assistant::Function
       return nil if amount <= remaining
 
       {
-        error: "#{Money.new(amount, occurrence.currency).format} is more than the " \
+        error: "#{Money.new(amount, occurrence.money_currency).format} is more than the " \
                "#{occurrence.remaining_amount_money.format} still owed on the cycle due " \
                "#{occurrence.due_on.iso8601}",
         hint: "Record at most the remaining amount. If this payment was already recorded, do not retry."

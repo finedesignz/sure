@@ -52,4 +52,17 @@ class Money::CurrencyTest < ActiveSupport::TestCase
     expected_step = 1.0 / (10 ** eth.default_precision)
     assert_equal expected_step, eth.step
   end
+
+  test "a stored code without a currency gets a labelled stand-in that converts into nothing" do
+    assert_same Money::Currency.new("EUR"), Money::Currency.for_stored_code("EUR")
+
+    amount = Money.new(1234.5, Money::Currency.for_stored_code("XQZ"))
+    ExchangeRate.expects(:find_or_fetch_rate).never
+
+    assert_equal "1,234.50 XQZ (unknown currency)", amount.format
+    assert_equal amount * 2, amount + amount
+    assert_raises(Money::ConversionError) { amount.exchange_to("USD") }
+    assert_raises(Money::ConversionError) { amount.exchange_to("USD", custom_rate: 2) }
+    assert_raises(Money::Currency::UnknownCurrencyError) { Money.new(1, "XQZ") }
+  end
 end

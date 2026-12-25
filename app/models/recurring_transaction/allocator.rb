@@ -127,8 +127,8 @@ class RecurringTransaction
           # two concurrent payments can both read the same stale remainder.
           if cap_at_remaining && allocated > occurrence.remaining_amount
             raise OverAllocationError, I18n.t("recurring_transactions.allocator.exceeds_remaining",
-              amount: Money.new(allocated, occurrence.currency).format,
-              remaining: Money.new(occurrence.remaining_amount, occurrence.currency).format)
+              amount: Money.new(allocated, occurrence.money_currency).format,
+              remaining: occurrence.remaining_amount_money.format)
           end
 
           allocation = occurrence.allocations.create!(

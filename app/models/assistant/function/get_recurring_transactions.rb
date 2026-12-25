@@ -111,6 +111,6 @@ class Assistant::Function::GetRecurringTransactions < Assistant::Function
       scope.where(status: "active", destination_account_id: nil)
         .group(:currency)
         .sum(:amount)
-        .each_with_object({}) { |(currency, sum), totals| totals[currency] = Money.new(sum, currency).format }
+        .each_with_object({}) { |(currency, sum), totals| totals[currency] = Money.new(sum, Money::Currency.for_stored_code(currency)).format }
     end
 end

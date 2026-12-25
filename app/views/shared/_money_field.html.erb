@@ -5,7 +5,7 @@
                    elsif form.object && form.object.respond_to?(currency_method)
                      form.object.public_send(currency_method)
                    end
-   currency = Money::Currency.new(currency_value || options[:default_currency] || "USD")
+   currency = Money::Currency.for_stored_code(currency_value || options[:default_currency] || "USD")
    # A text input has no native min/max constraint, so the bounds the old
    # number_field enforced (the caller's, or these defaults) are handed to
    # money_field_controller, which checks the evaluated amount against them.
@@ -136,7 +136,7 @@
              existing_action = currency_data.delete("action")
              currency_data["action"] = ["change->money-field#handleCurrencyChange", existing_action].compact.join(" ") %>
           <%= form.select currency_method,
-                        currency_picker_options_for_family(extra: currency.iso_code),
+                        currency_picker_options_for_family(extra: currency.iso_code) | [ currency.iso_code ],
                         { inline: true, selected: currency.iso_code },
                         {
                           class: "w-fit pr-5 disabled:text-subdued form-field__input",

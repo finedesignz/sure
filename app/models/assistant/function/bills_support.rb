@@ -128,9 +128,9 @@ module Assistant::Function::BillsSupport
         due_on: occurrence.due_on.iso8601,
         effective_due_on: occurrence.effective_due_on.iso8601,
         state: state,
-        expected: Money.new(expected, occurrence.currency).format,
-        paid: Money.new(paid, occurrence.currency).format,
-        remaining: Money.new([ expected - paid, 0 ].max, occurrence.currency).format,
+        expected: Money.new(expected, occurrence.money_currency).format,
+        paid: Money.new(paid, occurrence.money_currency).format,
+        remaining: Money.new([ expected - paid, 0 ].max, occurrence.money_currency).format,
         partially_paid: occurrence.scheduled? && paid.positive? && paid < expected
       }
     end

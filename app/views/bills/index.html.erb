@@ -124,7 +124,7 @@
               the reasoning, which told nobody anything they could judge. %>
           <% reasons = bills_match_reasons(
                suggestion.match_signals,
-               currency: suggestion.recurring_occurrence.currency,
+               currency: suggestion.recurring_occurrence.money_currency,
                expected: suggestion.recurring_occurrence.resolved_expected_amount,
                actual: suggestion.entry&.amount&.abs,
                due_on: suggestion.recurring_occurrence.effective_due_on,
