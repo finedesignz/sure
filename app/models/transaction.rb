@@ -1,5 +1,5 @@
 class Transaction < ApplicationRecord
-  include Entryable, Transferable, Ruleable, Splittable
+  include Entryable, Transferable, Ruleable, Splittable, ChangeTracking
 
   belongs_to :category, optional: true
   belongs_to :merchant, optional: true
@@ -393,19 +393,26 @@ class Transaction < ApplicationRecord
     transaction do
       # Lock inside the scope so a concurrent category edit is rechecked before
       # its ID reaches the UPDATE, rather than overwriting the new category.
+      # The locked subquery also hands back each row's old category, for the
+      # change history.
       sql = <<~SQL
         UPDATE #{quoted_table_name}
         SET category_id = #{connection.quote(category_id)}
-        WHERE id IN (#{scope.reselect(:id).lock("FOR UPDATE OF transactions").to_sql})
-        RETURNING id
+        FROM (#{scope.reselect(:id, :category_id).lock("FOR UPDATE OF transactions").to_sql}) AS previous
+        WHERE #{quoted_table_name}.id = previous.id
+        RETURNING #{quoted_table_name}.id, previous.category_id
       SQL
 
       # Execute the write without read-query memoization and clear cached
       # reads before selecting the affected entries.
-      updated_ids = connection.exec_query(sql, "Transaction Reassign Category").rows.flatten
+      previous_category_ids = connection.exec_query(sql, "Transaction Reassign Category").rows.to_h
+      updated_ids = previous_category_ids.keys
       connection.clear_query_cache
 
       next 0 if updated_ids.empty?
+
+      # Before the block, which may remove the old categories.
+      LedgerChange.capture_recategorization(previous_category_ids, category_id)
 
       yield updated_ids if block_given?
 

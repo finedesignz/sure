@@ -1111,6 +1111,10 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     entry2.reload
     assert_equal target_account.id, entry1.account_id
     assert_equal target_account.id, entry2.account_id
+
+    moves = LedgerChange.edited.where(entry_id: [ entry1.id, entry2.id ], account_id: target_account.id)
+                        .select { _1.field_changes.key?("account") }
+    assert_equal [ [ "Bitcoin", "Cash" ] ] * 2, moves.map { _1.field_changes["account"] }
   end
 
   test "complete_account_setup skips stale account when skip action selected" do

@@ -127,7 +127,11 @@ namespace :simplefin do
         # Family#entries_cache_version keys on, so without it the cached
         # totals keep serving the pre-restore sums until the key rolls over
         # (Date.current) the next day.
-        Entry.where(id: to_restore.map(&:id)).update_all(excluded: false, updated_at: Time.current)
+        ids = to_restore.map(&:id)
+        Entry.transaction do
+          Entry.where(id: ids).update_all(excluded: false, updated_at: Time.current)
+          LedgerChange.capture_entries(ids, action: "edited") { { "excluded" => [ true, false ] } }
+        end
         puts "Restored #{to_restore.count} transactions!"
       end
     else

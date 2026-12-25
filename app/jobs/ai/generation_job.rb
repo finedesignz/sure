@@ -24,6 +24,8 @@
 # when it can't. Any other error ends the run. Either way the requester hears once, so a RuleRun
 # never stays pending.
 class Ai::GenerationJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as { Ai::Routes.queue_for(arguments.first) }
 
   # Another copy of this job committed its step first; that copy carries the run on.
@@ -106,6 +108,7 @@ class Ai::GenerationJob < ApplicationJob
   def saved_step
     feature_args, applied, answered_before = arguments.drop(1)
     { args: feature_args, applied: applied || 0, answered_before: answered_before || false, job_id: }
+      .merge({ ledger_actor_id:, ledger_impersonator_id: }.compact)
   end
 
   # retry_on doesn't check that the retry was queued, so one the queue refused, or failed to take,

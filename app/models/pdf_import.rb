@@ -229,6 +229,7 @@ class PdfImport < Import
       end
 
       Transaction.import!(new_transactions, recursive: true) if new_transactions.any?
+      LedgerChange.capture_entries(new_transactions.map { _1.entry.id }, action: "added")
       reconcile_entries!(reconciled_now, at: reconciled_at)
       # Complete in the ledger's own transaction: a publish whose rows all matched existing
       # entries creates none, so recovery couldn't otherwise tell it committed and would publish

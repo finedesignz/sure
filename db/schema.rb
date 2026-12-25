@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_040000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -894,6 +894,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "updated_at", null: false
     t.string "vector_store_endpoint"
     t.string "vector_store_id"
+    t.date "books_closed_on"
     t.index ["bills_feed_token"], name: "index_families_on_bills_feed_token", unique: true
     t.check_constraint "categorization_confidence_threshold >= 0::numeric AND categorization_confidence_threshold <= 1::numeric", name: "chk_families_categorization_confidence_threshold"
     t.check_constraint "categorization_shadow_rate >= 0::numeric AND categorization_shadow_rate <= 1::numeric", name: "chk_families_categorization_shadow_rate"
@@ -1624,6 +1625,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_kraken_items_on_family_id"
     t.index ["status"], name: "index_kraken_items_on_status"
+  end
+
+  create_table "ledger_changes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "account_id", null: false
+    t.uuid "entry_id", null: false
+    t.uuid "user_id"
+    t.uuid "impersonator_id"
+    t.string "user_name"
+    t.string "impersonator_name"
+    t.string "action", null: false
+    t.string "entry_type", null: false
+    t.date "entry_date", null: false
+    t.string "entry_name"
+    t.decimal "amount", precision: 19, scale: 4, null: false
+    t.string "currency", null: false
+    t.jsonb "field_changes", default: {}, null: false
+    t.date "closed_through"
+    t.datetime "created_at", null: false
+    t.index ["account_id", "created_at"], name: "index_ledger_changes_after_close", where: "(closed_through IS NOT NULL)"
+    t.index ["account_id", "created_at"], name: "index_ledger_changes_on_account_id_and_created_at"
+    t.index ["entry_id"], name: "index_ledger_changes_on_entry_id"
+    t.index ["family_id"], name: "index_ledger_changes_on_family_id"
+    t.index ["impersonator_id"], name: "index_ledger_changes_on_impersonator_id"
+    t.index ["user_id"], name: "index_ledger_changes_on_user_id"
+    t.check_constraint "action::text = ANY (ARRAY['added'::character varying, 'edited'::character varying, 'removed'::character varying]::text[])", name: "chk_ledger_changes_action"
   end
 
   create_table "llm_usages", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3411,6 +3438,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "invitations", "users", column: "inviter_id"
   add_foreign_key "kraken_accounts", "kraken_items"
   add_foreign_key "kraken_items", "families"
+  add_foreign_key "ledger_changes", "accounts", on_delete: :cascade
+  add_foreign_key "ledger_changes", "families", on_delete: :cascade
+  add_foreign_key "ledger_changes", "users", column: "impersonator_id", on_delete: :nullify
+  add_foreign_key "ledger_changes", "users", on_delete: :nullify
   add_foreign_key "llm_usages", "families"
   add_foreign_key "lunchflow_accounts", "lunchflow_items"
   add_foreign_key "lunchflow_items", "families"

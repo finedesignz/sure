@@ -1,6 +1,8 @@
 # Applies a single rule ("Apply rule" in the UI). The active rules above it run
 # first, so the result is the same as in the full run (see Rule::Runner).
 class RuleJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :medium_priority
 
   retry_on Rule::Runner::LockBusy, wait: 30.seconds, attempts: 20
