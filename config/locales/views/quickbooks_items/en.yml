@@ -16,6 +16,7 @@ en:
       retried: Retried by you
       retry_scheduled: Will try again
       sent: Sent
+      settled: Marked as already in QuickBooks
       sync_failed: Sync failed
       unlinked: Marked as a different transaction
     index:
@@ -33,12 +34,14 @@ en:
       credit_card: credit card
       expense: expense
       income: income
+    parked: Sure can't tell whether QuickBooks got this one, and its account is switched off, so it isn't sent again.
     postings:
       action: Action
       amount: Amount
       date: Date
       reason: Reason
       retry: Try again
+      settle: It's in QuickBooks
       returned_as: In Sure now
       transaction: Transaction
       unlink: Send anyway
@@ -90,7 +93,7 @@ en:
       sending: Sending
     sync:
       success: Sync started.
-    unconfirmed: QuickBooks never confirmed this one, and Sure can't find it there. If it isn't in QuickBooks, try again.
+    unconfirmed: QuickBooks never confirmed this one, and Sure can't tell whether it is there. Look for it in QuickBooks, and try again only if it isn't.
     update:
       success: Settings saved.
     update_mappings:
@@ -102,6 +105,9 @@ en:
       foreign_currency:
         one: 1 is in another currency and won't be sent
         other: "%{count} are in another currency and won't be sent"
+      sent_elsewhere:
+        one: 1 looks like one that another connection already sent to this company, so it is held back. If it is missing in QuickBooks, enter it there.
+        other: "%{count} look like ones that another connection already sent to this company, so they are held back. If one is missing in QuickBooks, enter it there."
       settling:
         one: 1 was added in the last day and is still settling
         other: "%{count} were added in the last day and are still settling"
@@ -109,8 +115,8 @@ en:
         one: 1 was split differently after it was sent, so it is held back
         other: "%{count} were split differently after they were sent, so they are held back"
       transfer_changed:
-        one: 1 belongs to a transfer that was matched differently after it was sent, so it is held back
-        other: "%{count} belong to transfers that were matched differently after they were sent, so they are held back"
+        one: 1 belongs to a transfer that was edited or matched differently after it was sent, so it is held back
+        other: "%{count} belong to transfers that were edited or matched differently after they were sent, so they are held back"
       transfer_to_review:
         one: 1 is a suggested transfer you haven't confirmed
         other: "%{count} are suggested transfers you haven't confirmed"
@@ -118,6 +124,8 @@ en:
         one: 1 needs a category
         other: "%{count} need a category"
   quickbooks_postings:
+    settle:
+      success: Marked as already in QuickBooks.
     retry:
       success: Trying again.
     unlink:

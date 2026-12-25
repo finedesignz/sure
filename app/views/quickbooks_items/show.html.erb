@@ -4,6 +4,7 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex items-center gap-2">
       <%= render "quickbooks_items/status_pill", quickbooks_item: @quickbooks_item %>
+      <%= render DS::Pill.new(label: t("shared.preview"), size: :md) %>
       <span class="text-sm text-secondary"><%= t("quickbooks_items.editions.#{@quickbooks_item.edition}") %></span>
     </div>
     <% if @quickbooks_item.connected? %>

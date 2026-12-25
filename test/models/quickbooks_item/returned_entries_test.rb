@@ -36,25 +36,37 @@ class QuickbooksItem::ReturnedEntriesTest < ActiveSupport::TestCase
     assert_empty send_all
   end
 
-  test "so does one another connection sent to the same company" do
-    entry = create_settled_transaction(amount: 30, name: "Theirs")
-    send_all
-    earlier = @item
-    earlier.update!(family: Family.create!(name: "Moved", currency: "USD"))
+  test "holds back what another connection seems to have sent to the same company" do
+    entry = create_settled_transaction(amount: 30)
+    posting = @item.outbox.next_postings(limit: 1).sole
+    @item.update!(family: Family.create!(name: "Moved", currency: "USD"))
     @item = create_quickbooks_item
-    entry.reload.update!(date: 5.days.ago.to_date)
+    entry.reload.destroy!
+    create_settled_transaction(amount: 30)
+    assert_equal 1, @item.planner.ready_count, "the other connection never sent it"
+
+    posting.update!(request_body: "body")
+    assert_empty send_all
+    assert_equal({ sent_elsewhere: 1 }, @item.planner.waiting)
+    assert_empty @item.postings
+
+    create_settled_transaction(amount: 30, name: "A second one")
+    assert_equal 1, send_all.size
+    assert_empty send_all
+  end
+
+  test "keeps the wording of a member who left to themselves" do
+    entry = create_settled_transaction(amount: 30, name: "Private")
+    send_all
+    let_manage_quickbooks(users(:family_member))
     entry.destroy!
-    again = create_settled_transaction(amount: 30)
+    create_settled_transaction(amount: 30)
+    @item.adopt!(users(:family_member))
+    @item.update_settings({ start_date: 30.days.ago.to_date, sending_enabled: true }, account_ids: [ accounts(:depository).id ])
+    @item = QuickbooksItem.find(@item.id)
 
     assert_empty send_all
-    copy = @item.postings.relinked.sole
-    assert_nil copy.memo
-    assert_equal [ entry.id ], earlier.posting_entries.pluck(:entry_id)
-    assert_empty send_all
-    assert_equal 1, @item.postings.count
-
-    @item.outbox.unlink!(copy)
-    assert_equal [ [ again.id ] ], send_all.map { |posting| posting.posting_entries.pluck(:entry_id) }
+    assert_nil @item.postings.sole.memo
   end
 
   test "splits don't hide what was sent" do
