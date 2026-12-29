@@ -6,6 +6,8 @@ module QuickbooksItem::DesktopConnectable
   included do
     prepend SameFile
     validate :company_was_reviewed, on: :update, if: -> { desktop? && sending_enabled_changed?(to: true) }
+    validates :home_currency, inclusion: { in: ->(_) { Money::Currency.as_options.map(&:iso_code) } },
+      if: -> { desktop? && home_currency_changed? && !home_currency_from_company? && home_currency.present? }
     has_one :web_connector_session, class_name: "QuickbooksWebConnectorSession", dependent: :delete
   end
 
@@ -45,6 +47,12 @@ module QuickbooksItem::DesktopConnectable
     def normalize_company_file(path)
       path.to_s.strip.tr("/", "\\").downcase
     end
+  end
+
+  # QuickBooks names the home currency only for a company with several. For any
+  # other, Sure takes the family's, and the member can correct it.
+  def currency_correctable?
+    desktop? && company_key.present? && !home_currency_from_company?
   end
 
   def web_connector_password?(password)
@@ -162,7 +170,13 @@ module QuickbooksItem::DesktopConnectable
   # The Web Connector asks many times a day, so a lasting problem is logged once.
   def log_web_connector_problem(message)
     last = logs.recent.first
-    log!("sync_failed", level: "error", message: message) unless last&.event == "sync_failed" && last.message == message
+    return if last&.event == "sync_failed" && last.message == message
+
+    log!("sync_failed", level: "error", message: message)
+    DebugLogEntry.capture(
+      category: "provider_sync_error", level: "error", source: self.class.name, provider_key: "quickbooks",
+      family: family, message: message, metadata: { quickbooks_item_id: id }
+    )
   end
 
   private

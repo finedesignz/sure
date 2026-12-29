@@ -102,6 +102,8 @@ en:
       requires_update: QuickBooks no longer accepts this connection. Reconnect to carry on.
       settings:
         accounts: Accounts to send
+        home_currency: Company currency
+        home_currency_hint: The home currency of the company in QuickBooks. Sure sends only transactions in it.
         save: Save settings
         send_uncategorized: Send transactions without a category
         sending_enabled: Send to QuickBooks
@@ -117,6 +119,8 @@ en:
     sync:
       success: Sync started.
     unconfirmed: QuickBooks never confirmed this one, and Sure can't tell whether it is there. Look for it in QuickBooks, and try again only if it isn't.
+    private_transfer: Transfer
+    repeat_refused: 'QuickBooks refused it when Sure sent it again: %{message} The first sending may have arrived, so look in QuickBooks. If it is not there, enter it there yourself, then choose "It''s in QuickBooks".'
     update:
       success: Settings saved.
     update_mappings:
@@ -160,7 +164,7 @@ en:
       authorization_error: QuickBooks was not connected.
       company_mismatch: That is a different QuickBooks company, or one another member connected. Nothing was changed.
       currency_unknown: QuickBooks didn't say what this company's home currency is, so it wasn't connected. Please try again.
-      failed: "Connecting to QuickBooks failed: %{message}"
+      failed: Connecting to QuickBooks failed. Please try again.
       invalid_callback: That sign-in has expired. Please connect again.
       reconnected: QuickBooks reconnected. Sending carries on.
       success: QuickBooks connected. Nothing is sent until you switch on sending.

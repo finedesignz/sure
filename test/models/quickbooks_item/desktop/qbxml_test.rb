@@ -85,11 +85,13 @@ class QuickbooksItem::Desktop::QbxmlTest < ActiveSupport::TestCase
   test "looks for a posting of each type a month around its day" do
     { "expense" => "Check", "deposit" => "Deposit", "charge" => "CreditCardCharge", "card_credit" => "CreditCardCredit",
       "transfer" => "Transfer" }.each do |kind, type|
-      assert_equal %w[TxnDateRangeFilter], query_for(type, request_for(kind)).elements.map(&:name)
+      query = query_for(type, request_for(kind))
+      assert_equal %w[MaxReturned TxnDateRangeFilter], query.elements.map(&:name)
+      assert_equal "Start", query["iterator"]
     end
 
     query = query_for("JournalEntry", request_for("transfer", counter: "credit_card"))
-    assert_equal %w[TxnDateRangeFilter IncludeLineItems], query.elements.map(&:name)
+    assert_equal %w[MaxReturned TxnDateRangeFilter IncludeLineItems], query.elements.map(&:name)
     assert_equal %w[2026-10-31 2027-01-01], query.xpath("./TxnDateRangeFilter/*").map(&:text)
   end
 

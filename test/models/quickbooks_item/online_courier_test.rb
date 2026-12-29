@@ -7,7 +7,7 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
   # and honors request ids as Intuit documents them.
   class FakeCompany
     attr_reader :records, :requests
-    attr_accessor :preferences, :before_create, :after_create
+    attr_accessor :preferences, :before_create, :after_create, :before_query
 
     def initialize(accounts: [])
       @records = Hash.new { |hash, entity| hash[entity] = [] }
@@ -19,7 +19,9 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
 
     def query_all(_token, _realm, entity, where:)
       @requests << [ :query, entity, where ]
-      records[entity]
+      found = records[entity].dup
+      before_query&.call(entity)
+      found
     end
 
     def create(_token, _realm, entity, body, request_id: nil)
@@ -282,6 +284,61 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     20.times { |day| travel_to((day + 1).days.from_now) { deliver rescue nil } }
     assert_equal QuickbooksItem::Outbox::MAX_ATTEMPTS, @item.postings.sole.attempts
     assert_equal [ @item.postings.sole ], @item.postings.needs_attention
+  end
+
+  # The first sending was stored, then edited in QuickBooks, so it isn't found.
+  [ "6000", "610" ].each do |code|
+    test "a repeat refused with #{code} never frees what the first sending may have stored" do
+      create_settled_transaction
+      @company.after_create = ->(entity) { raise no_answer if entity == "Purchase" }
+      assert_raises(Provider::QuickbooksOnline::Error) { deliver }
+      @company.after_create = nil
+      @company.forget_request_ids
+      @company.records["Purchase"].sole.merge!("DocNumber" => "1234", "TotalAmt" => 11)
+      @company.records["Account"].each { |account| account["FullyQualifiedName"] = "Merged #{account["Id"]}" }
+      posting = @item.postings.sole
+      @item.outbox.retry!(posting)
+      @company.before_create = ->(entity) { raise refusal(code) if entity == "Purchase" }
+
+      deliver
+
+      assert posting.reload.sending?
+      assert_equal QuickbooksItem::Outbox::REPEAT_REFUSED, posting.error_code
+      @company.before_create = nil
+      travel(1.day + 1.minute) { deliver }
+      assert_equal 1, @company.money.size
+      assert_equal [ posting ], @item.postings.reload.to_a
+    end
+  end
+
+  test "keeps an account id found under an old name off a renamed mapping" do
+    create_settled_transaction
+    mapping = @item.chart.for_account(accounts(:depository))
+    @company.add("Account", { "Name" => mapping.remote_name, "AccountType" => "Bank" })
+    renamed = false
+    @company.before_query = lambda do |entity|
+      next if renamed || entity != "Account"
+
+      renamed = true
+      QuickbooksMapping.find(mapping.id).update!(remote_name: "Operating")
+    end
+
+    deliver
+    deliver
+
+    assert_equal account_id("Operating"), mapping.reload.remote_id
+    assert_equal account_id("Operating"), @company.records["Purchase"].sole.dig("AccountRef", "value")
+  end
+
+  test "posts no transfer against an income or expense account" do
+    clearing = @item.chart.for_key(QuickbooksMapping::TRANSFER_CLEARING)
+    @company.add("Account", { "Name" => clearing.remote_name, "AccountType" => "Income" })
+    create_settled_transaction(category: nil).entryable.update!(kind: "funds_movement")
+
+    deliver
+
+    assert_match "Income", clearing.reload.problem
+    assert_empty @company.money
   end
 
   test "an account gone since it was found holds what posts to it" do

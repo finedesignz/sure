@@ -4,6 +4,11 @@ module QuickbooksItem::Desktop::Qbxml
   VERSION = 13
   HEADER = %(<?xml version="1.0" encoding="utf-8"?><?qbxml version="#{VERSION}.0"?>).freeze
   MEMO_LIMIT = 4095
+  # A search is read this many transactions at a time, so that no answer is too
+  # big to take.
+  PAGE_SIZE = 500
+  # The clock of the QuickBooks computer may differ from Sure's.
+  CLOCK_MARGIN = 7.days
 
   # One per application, the same in every Sure installation.
   OWNER_ID = "{7B1D0C52-6E0F-4B0B-9C4E-2F5A8D3E61A7}".freeze
@@ -59,17 +64,26 @@ module QuickbooksItem::Desktop::Qbxml
       end
     end
 
-    # Every transaction of a posting's kind around its day, to look for its #tag.
-    # Someone may have corrected the date.
-    # Not narrowed to the account: a filter that leaves out too much would have the
-    # posting sent again.
-    def posting_query(posting)
+    # A page of the transactions of a posting's kind, to look for its #tag: those
+    # around its day, or, with `changed`, those entered or changed since the
+    # posting was made, which finds it whatever date it was moved to. Not narrowed
+    # to the account: a filter that leaves out too much would have the posting
+    # sent again.
+    #
+    # @param iterator_id [String, nil] given by the page before
+    def posting_query(posting, changed: false, iterator_id: nil)
       type = type_in(posting.request_body)
+      paging = iterator_id ? { iterator: "Continue", iteratorID: iterator_id } : { iterator: "Start" }
       message_set do |xml|
-        xml.public_send(:"#{type}QueryRq", requestID: posting.request_id) do
-          xml.TxnDateRangeFilter do
-            xml.FromTxnDate((posting.date - 31).iso8601)
-            xml.ToTxnDate((posting.date + 31).iso8601)
+        xml.public_send(:"#{type}QueryRq", requestID: posting.request_id, **paging) do
+          xml.MaxReturned PAGE_SIZE
+          if changed
+            xml.ModifiedDateRangeFilter { xml.FromModifiedDate((posting.created_at - CLOCK_MARGIN).to_date.iso8601) }
+          else
+            xml.TxnDateRangeFilter do
+              xml.FromTxnDate((posting.date - 31).iso8601)
+              xml.ToTxnDate((posting.date + 31).iso8601)
+            end
           end
           # A journal entry has its memos on its lines only.
           xml.IncludeLineItems true if type == "JournalEntry"

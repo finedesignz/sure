@@ -212,6 +212,39 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert_equal 20, outbox.next_postings(limit: 1).sole.amount
   end
 
+  test "hands nothing over that was matched as a transfer since it was claimed" do
+    posting = outbox.next_postings(limit: 1).sole
+    received = create_settled_transaction(account: accounts(:credit_card), amount: -12.34, category: nil)
+    transfer = Transfer.create!(outflow_transaction: @entry.entryable, inflow_transaction: received.entryable, status: "pending")
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+
+    transfer.confirm!
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+    assert_not posting.reload.handed_over?
+  end
+
+  test "hands nothing over that was given another currency since it was claimed" do
+    posting = outbox.next_postings(limit: 1).sole
+    @entry.update!(currency: "EUR")
+
+    assert_raises(ActiveRecord::RecordNotFound) { outbox.attempt!(posting, "body") }
+  end
+
+  test "keeps a posting whose repeat was refused, and repeats it only when asked" do
+    posting = unanswered_posting
+    outbox.refused_repeat!(posting, code: "6000", message: "Account deleted")
+
+    assert posting.reload.sending?
+    assert_includes @item.postings.needs_attention, posting
+    assert_match "Account deleted", posting.error_message
+    travel 1.day + 1.minute do
+      assert_not outbox.may_repeat?(posting, alike: false)
+    end
+
+    outbox.retry!(posting)
+    assert outbox.may_repeat?(posting, alike: false)
+  end
+
   test "discards a refused posting, but never one the member settled" do
     posting = unanswered_posting
     outbox.settle!(QuickbooksPosting.find(posting.id))

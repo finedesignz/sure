@@ -77,6 +77,7 @@ module QuickbooksDesktopTestHelper
   # A company file that keeps what it is told, and remembers message sets.
   class FakeQuickbooks
     attr_reader :accounts, :transactions, :requests
+    attr_accessor :page_size
 
     def initialize(accounts = {})
       @accounts = accounts
@@ -135,14 +136,20 @@ module QuickbooksDesktopTestHelper
       end
 
       def find_transactions(type, query)
-        from, to = %w[From To].map { |edge| query.at_xpath("./TxnDateRangeFilter/#{edge}TxnDate").text }
-        found = transactions.each_with_index.select { |element, _| element.name == "#{type}AddRq" && element.at_xpath(".//TxnDate").text.between?(from, to) }
+        # Nothing here says when a transaction was changed, so all count as recent.
+        from, to = %w[From To].map { |edge| query.at_xpath("./TxnDateRangeFilter/#{edge}TxnDate")&.text }
+        found = transactions.each_with_index.select { |element, _| element.name == "#{type}AddRq" && (!from || element.at_xpath(".//TxnDate").text.between?(from, to)) }
+        offset = query["iteratorID"].to_i
+        remaining = [ found.size - offset - (page_size || found.size), 0 ].max
+        found = found.drop(offset).first(page_size || found.size)
+        iterator = { id: (offset + found.size).to_s, remaining: remaining } if query["iterator"]
         records = found.map { |element, index| "<#{type}Ret><TxnID>T#{index + 1}</TxnID>#{element.at_xpath(".//Memo").to_xml}<TxnDate>#{element.at_xpath(".//TxnDate").text}</TxnDate><Amount>#{element.at_xpath(".//Amount").text}</Amount></#{type}Ret>" }
-        result("#{type}Query", records.join, code: records.any? ? 0 : 1, id: query["requestID"])
+        result("#{type}Query", records.join, code: records.any? ? 0 : 1, id: query["requestID"], iterator: iterator)
       end
 
-      def result(request, content, code: 0, severity: "Info", id: nil)
-        %(<#{request}Rs #{%(requestID="#{id}") if id} statusCode="#{code}" statusSeverity="#{severity}" statusMessage="Status">#{content}</#{request}Rs>)
+      def result(request, content, code: 0, severity: "Info", id: nil, iterator: nil)
+        paging = %( iteratorID="#{iterator[:id]}" iteratorRemainingCount="#{iterator[:remaining]}") if iterator
+        %(<#{request}Rs #{%(requestID="#{id}") if id}#{paging} statusCode="#{code}" statusSeverity="#{severity}" statusMessage="Status">#{content}</#{request}Rs>)
       end
   end
 

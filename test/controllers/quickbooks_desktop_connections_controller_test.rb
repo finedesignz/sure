@@ -144,6 +144,25 @@ class QuickbooksDesktopConnectionsControllerTest < ActionDispatch::IntegrationTe
     assert_equal 'D:\new.qbw', item.reload.company_file
   end
 
+  test "the member corrects the currency of a company with only one" do
+    item = create_desktop_item(company_key: "books", company_file: 'C:\books.qbw', name: "Books")
+
+    get quickbooks_item_url(item)
+    assert_select "select[name=?]", "quickbooks_item[home_currency]"
+
+    patch quickbooks_item_url(item), params: { quickbooks_item: { start_date: item.start_date, home_currency: "CAD" } }
+    assert_equal "CAD", item.reload.currency
+
+    patch quickbooks_item_url(item), params: { quickbooks_item: { start_date: item.start_date, home_currency: "nonsense" } }
+    assert_equal "CAD", item.reload.currency
+
+    item.update!(home_currency: "USD", home_currency_from_company: true)
+    get quickbooks_item_url(item)
+    assert_select "select[name=?]", "quickbooks_item[home_currency]", count: 0
+    patch quickbooks_item_url(item), params: { quickbooks_item: { start_date: item.start_date, home_currency: "CAD" } }
+    assert_equal "USD", item.reload.currency
+  end
+
   test "is only for the admin whose connection it is, with preview features on" do
     item = create_desktop_item
     other = users(:family_member)

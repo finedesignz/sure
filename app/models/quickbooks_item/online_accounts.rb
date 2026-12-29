@@ -13,6 +13,8 @@ class QuickbooksItem::OnlineAccounts
   REGISTER_TYPES = { "bank" => "Bank", "credit_card" => "Credit Card" }.freeze
   # A category may point at anything else, such as an owner's draw.
   NOT_FOR_CATEGORIES = [ "Bank", "Credit Card", "Accounts Receivable", "Accounts Payable" ].freeze
+  # A transfer leg posted there would count as money spent or earned.
+  NOT_FOR_CLEARING = (NOT_FOR_CATEGORIES + [ "Income", "Other Income", "Expense", "Other Expense", "Cost of Goods Sold" ]).freeze
   DUPLICATE_NAME = "6240".freeze
 
   # Nothing can post to the mapping until someone changes it, or its account in QuickBooks.
@@ -28,6 +30,9 @@ class QuickbooksItem::OnlineAccounts
   # The member stopped sending before an account was created.
   class SendingStopped < StandardError; end
 
+  # The mapping was renamed while its old name was being looked up.
+  class Renamed < StandardError; end
+
   # QuickBooks didn't say whether it created the mapping's account.
   class Unavailable < Unusable; end
 
@@ -41,9 +46,14 @@ class QuickbooksItem::OnlineAccounts
   def id_for(mapping)
     return mapping.remote_id if mapping.remote_id.present?
 
-    account = find(mapping.remote_name) || create_path(mapping)
+    name = mapping.remote_name
+    account = find(name) || create_path(mapping)
     check!(mapping, account)
-    mapping.update!(remote_id: account["Id"])
+    mapping.with_lock do
+      raise Renamed if mapping.remote_name != name
+
+      mapping.update!(remote_id: account["Id"])
+    end
     mapping.remote_id
   end
 
@@ -74,7 +84,8 @@ class QuickbooksItem::OnlineAccounts
       raise Unusable.new(mapping, I18n.t("quickbooks_items.online.account_wrong_currency", name: name, currency: currency)) if currency.present? && currency != item.currency
 
       expected = REGISTER_TYPES[mapping.kind]
-      usable = expected ? account["AccountType"] == expected : NOT_FOR_CATEGORIES.exclude?(account["AccountType"])
+      refused = mapping.clearing? ? NOT_FOR_CLEARING : NOT_FOR_CATEGORIES
+      usable = expected ? account["AccountType"] == expected : refused.exclude?(account["AccountType"])
       raise Unusable.new(mapping, I18n.t("quickbooks_items.online.account_wrong_type", name: name, type: account["AccountType"])) unless usable
     end
 

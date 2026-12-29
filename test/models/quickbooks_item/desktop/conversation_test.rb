@@ -145,8 +145,9 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
       _, repeated = reach_posting(@quickbooks)
 
       assert_equal request, repeated
-      query = @quickbooks.requests.last
+      query, changed = @quickbooks.requests.last(2)
       assert_match "<CheckQueryRq", query
+      assert_match "<ModifiedDateRangeFilter>", changed
       assert_includes query, "<FromTxnDate>#{(entry.date - 31).iso8601}</FromTxnDate><ToTxnDate>#{(entry.date + 31).iso8601}</ToTxnDate>"
       assert_equal 2, @item.postings.sole.attempts
     end
@@ -384,6 +385,63 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     assert_equal first, sent.first
     assert_no_match(/oldMessageSetID/, sent.second)
     assert_includes sent.third, %(oldMessageSetID="#{sent.second[/newMessageSetID="(\h+)"/, 1]}")
+  end
+
+  # The first sending was stored, then edited in QuickBooks, so it isn't found.
+  [ 3171, 3175 ].each do |code|
+    test "a repeat refused with #{code} never frees what the first sending may have stored" do
+      create_settled_transaction
+      ticket, request = reach_posting(@quickbooks)
+      @quickbooks.process(request)
+      close(ticket)
+      @quickbooks.transactions.sole.xpath(".//Memo").each { |memo| memo.content = "Tidied by the bookkeeper" }
+      @quickbooks.transactions.sole.at_xpath(".//Amount").content = "99.00"
+      posting = @item.postings.sole
+      @item.outbox.retry!(posting)
+
+      travel 10.minutes do
+        ticket, = reach_posting(@quickbooks)
+        answer(ticket, result_answer("CheckAdd", code: code, message: "Refused"))
+        close(ticket)
+      end
+
+      assert posting.reload.sending?
+      assert_equal QuickbooksItem::Outbox::REPEAT_REFUSED, posting.error_code
+      travel(2.days) { run_session(@quickbooks) }
+      assert_equal 1, @quickbooks.transactions.size
+      assert_equal [ posting ], @item.postings.reload.to_a
+    end
+  end
+
+  test "finds a lost transaction moved far from its date" do
+    entry = create_settled_transaction
+    ticket, request = reach_posting(@quickbooks)
+    @quickbooks.process(request)
+    @quickbooks.forget_message_sets
+    close(ticket)
+    @quickbooks.transactions.sole.at_xpath(".//TxnDate").content = (entry.date - 90).iso8601
+
+    travel(10.minutes) { assert_equal 100, run_session(@quickbooks) }
+
+    assert_equal 1, @quickbooks.transactions.size
+    assert @item.postings.sole.sent?
+    assert_match "<ModifiedDateRangeFilter>", @quickbooks.requests.last
+  end
+
+  test "reads a long search in pages" do
+    create_settled_transaction
+    ticket, request = reach_posting(@quickbooks)
+    close(ticket)
+    3.times { @quickbooks.process(request.sub(/ newMessageSetID="\h+"/, "").gsub(/\[Sure \h+\]/, "")) }
+    @quickbooks.process(request)
+    @quickbooks.forget_message_sets
+    @quickbooks.page_size = 2
+
+    travel(10.minutes) { assert_equal 100, run_session(@quickbooks) }
+
+    assert_equal 4, @quickbooks.transactions.size
+    assert @item.postings.sole.sent?
+    assert_match 'iterator="Continue"', @quickbooks.requests.last
   end
 
   test "a repeated answer without the transaction still confirms it" do
@@ -812,6 +870,7 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     end
 
     assert_equal 1, @item.logs.where(event: "sync_failed").count
+    assert_equal 1, DebugLogEntry.where(provider_key: "quickbooks", family: @item.family).count
   end
 
   private

@@ -119,8 +119,8 @@ class QuickbooksItem < ApplicationRecord
     ChartOfAccounts.new(self)
   end
 
-  def planner(only: nil)
-    Planner.new(self, only: only)
+  def planner(only: nil, replacing: nil)
+    Planner.new(self, only: only, replacing: replacing)
   end
 
   def outbox

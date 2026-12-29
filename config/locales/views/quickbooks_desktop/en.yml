@@ -60,7 +60,7 @@ en:
       confirm_company_hint: Choose this only if you moved or renamed the file. If it is a copy or another company, open the right file in QuickBooks instead.
       ago: "%{time} ago"
       company: Company
-      currency: Sure sends amounts in %{currency}. QuickBooks doesn't say which currency a company with only one uses, so check that it is this one before you switch on sending.
+      currency: Sure sends amounts in %{currency}. QuickBooks doesn't say which currency a company with only one uses, so check that it is this one before you switch on sending, and change it under Settings if it is not.
       download: Download setup file
       last_contact: Last contact with the Web Connector
       never: Not yet

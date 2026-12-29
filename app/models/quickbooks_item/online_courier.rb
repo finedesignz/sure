@@ -33,7 +33,9 @@ class QuickbooksItem::OnlineCourier
     # would meet it too.
     def send_posting(posting)
       @posting = posting
-      if posting.handed_over?
+      # Decided before #attempt! saves the request: was it sent before this run?
+      repeat = posting.handed_over?
+      if repeat
         # Looking counts as an attempt, so a lookup that keeps failing ends too.
         body = outbox.attempt!(posting, posting.request_body)
         record = find_record(posting)
@@ -46,11 +48,11 @@ class QuickbooksItem::OnlineCourier
         body = outbox.attempt!(posting, document_for(posting).to_json)
       end
 
-      create(posting, body)
+      create(posting, body, repeat: repeat)
     rescue ActiveRecord::RecordNotFound
       # Settled, or no longer sent, since this run reached it.
       outbox.release_unsent!
-    rescue QuickbooksItem::OnlineAccounts::SendingStopped
+    rescue QuickbooksItem::OnlineAccounts::SendingStopped, QuickbooksItem::OnlineAccounts::Renamed
       outbox.release_unsent!
     rescue QuickbooksItem::OnlineAccounts::Unusable => error
       outbox.hold!(posting, error.mapping, problem: error.message)
@@ -77,8 +79,9 @@ class QuickbooksItem::OnlineCourier
     end
 
     # Only a refused create proves that QuickBooks stored nothing. A refused
-    # read, such as a lookup, does not.
-    def create(posting, body)
+    # read, such as a lookup, does not, and nor does a refused repeat: the
+    # sending before it may have been stored.
+    def create(posting, body, repeat:)
       record = item.with_online_api { |api, token, realm| api.create(token, realm, entity(posting), body, request_id: posting.request_id) }
       confirm(posting, record)
     rescue Provider::QuickbooksOnline::Error => error
@@ -87,6 +90,8 @@ class QuickbooksItem::OnlineCourier
       if ALREADY_SENT_CODES.include?(error.code)
         record = find_record(posting) or raise
         confirm(posting, record)
+      elsif repeat
+        outbox.refused_repeat!(posting, code: error.code, message: error.message)
       elsif ACCOUNT_GONE_CODES.include?(error.code) && accounts_changed?(posting)
         # QuickBooks stored nothing, so it is planned afresh with the right account.
         outbox.discard!(posting)

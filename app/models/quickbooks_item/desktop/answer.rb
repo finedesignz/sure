@@ -36,6 +36,11 @@ class QuickbooksItem::Desktop::Answer
       ids.any? && ids.all?(posting.request_id)
     end
 
+    # The id to ask for the next page with, or nil after the last one.
+    def next_page
+      node["iteratorID"].presence if node["iteratorRemainingCount"].to_i.positive?
+    end
+
     def reference_missing?
       code.in?(%w[3120 3130 3140])
     end

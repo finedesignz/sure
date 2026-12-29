@@ -13,6 +13,9 @@ class AddWebConnectorToQuickbooks < ActiveRecord::Migration[8.1]
       t.string :pending_company_file
       # The last answered request, whose recovery record QuickBooks may now drop.
       t.string :answered_request_id
+      # Whether QuickBooks named the home currency, which it does only for a
+      # company with several. Otherwise the member can correct it.
+      t.boolean :home_currency_from_company, null: false, default: false
 
       t.index :web_connector_username, unique: true
     end

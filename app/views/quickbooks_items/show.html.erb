@@ -77,6 +77,13 @@
         <%= form.date_field :start_date, label: t(".settings.start_date"), required: true %>
         <p class="text-xs text-secondary"><%= t(".settings.start_date_hint") %></p>
 
+        <% if @quickbooks_item.currency_correctable? %>
+          <%= form.select :home_currency,
+                Money::Currency.as_options.map { |currency| [ "#{currency.name} (#{currency.iso_code})", currency.iso_code ] },
+                { label: t(".settings.home_currency"), selected: @quickbooks_item.currency } %>
+          <p class="text-xs text-secondary"><%= t(".settings.home_currency_hint") %></p>
+        <% end %>
+
         <label class="flex items-center justify-between gap-4 text-sm text-primary" for="quickbooks_item_send_uncategorized">
           <%= t(".settings.send_uncategorized") %>
           <%= form.toggle :send_uncategorized %>

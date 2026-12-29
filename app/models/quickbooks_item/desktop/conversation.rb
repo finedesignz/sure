@@ -56,7 +56,7 @@ class QuickbooksItem::Desktop::Conversation
     def awaiting_answer?(item)
       item.postings.unanswered.where(attempts: ...QuickbooksItem::Outbox::MAX_ATTEMPTS)
         .where("next_attempt_at > ?", Time.current)
-        .where("error_code IS DISTINCT FROM ?", QuickbooksItem::Outbox::PARKED)
+        .where("error_code IS NULL OR error_code NOT IN (?)", [ QuickbooksItem::Outbox::PARKED, QuickbooksItem::Outbox::REPEAT_REFUSED ])
         .any? { |posting| item.sends?(posting) }
     end
   end
@@ -171,7 +171,7 @@ class QuickbooksItem::Desktop::Conversation
       code = answer.result("CurrencyQuery")&.records("Currency")&.first&.at_xpath("./CurrencyCode")&.text
       stop(:unknown_currency, currency: home_currency_name) if code.blank?
 
-      item.update!(home_currency: code.upcase)
+      item.update!(home_currency: code.upcase, home_currency_from_company: true)
       state["currency_known"] = true
       session.save!
     end
@@ -233,8 +233,13 @@ class QuickbooksItem::Desktop::Conversation
         return
       end
 
-      outbox.attempt!(posting, posting.request_body)
-      ask("lookup", qbxml.posting_query(posting))
+      # A search spans several requests, and counts as one attempt.
+      search = state["search"]
+      unless search && search["posting"] == posting.id
+        outbox.attempt!(posting, posting.request_body)
+        search = state["search"] = { "posting" => posting.id }
+      end
+      ask("lookup", qbxml.posting_query(posting, changed: search["changed"].present?, iterator_id: search["page"]))
     rescue ActiveRecord::RecordNotFound
       # Settled by the member in the meantime.
       session.update!(posting: nil)
@@ -249,14 +254,31 @@ class QuickbooksItem::Desktop::Conversation
       if result.nil? || !result.about?(posting) || !(result.ok? || result.code == "1")
         postpone(posting, *(result ? [ result.code, result.message ] : answer.message_set_status))
       elsif (record = result.record_by_memo(type, qbxml.tag(posting)))
+        state.delete("search")
         session.update!(posting: nil)
         outbox.confirm!(posting, remote_type: type, remote_id: record.at_xpath("./TxnID")&.text)
       else
-        state["absent"] = posting.id
-        known_ids = item.postings.sent.where(remote_type: type, date: posting.date).pluck(:remote_id)
-        state["alike"] = result.alike?(posting, type, known_ids: known_ids)
-        session.save!
+        search_on(posting, type, result)
       end
+    end
+
+    # The next page, then everything changed since the posting was made, and only
+    # then is it taken to be absent.
+    def search_on(posting, type, result)
+      search = state.fetch("search")
+      known_ids = item.postings.sent.where(remote_type: type, date: posting.date).pluck(:remote_id)
+      search["alike"] ||= result.alike?(posting, type, known_ids: known_ids)
+
+      if result.next_page
+        search["page"] = result.next_page
+      elsif !search["changed"]
+        search.merge!("changed" => true, "page" => nil)
+      else
+        state.delete("search")
+        state["absent"] = posting.id
+        state["alike"] = search["alike"]
+      end
+      session.save!
     end
 
     # Goes on with whatever does not need this account.
@@ -290,6 +312,9 @@ class QuickbooksItem::Desktop::Conversation
       if remote_id || result.ok?
         outbox.confirm!(posting, remote_type: type, remote_id: remote_id)
         answered(posting)
+      elsif result.refused? && !state["first_time"]
+        # The first sending may have been stored all the same.
+        outbox.refused_repeat!(posting, code: result.code, message: result.message)
       elsif result.refused_for_now?
         answered(posting)
         outbox.release!(posting, busy_mapping(posting), problem: result.message,

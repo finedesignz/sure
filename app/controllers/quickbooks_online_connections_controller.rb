@@ -39,7 +39,13 @@ class QuickbooksOnlineConnectionsController < ApplicationController
   rescue QuickbooksItem::Online::CurrencyUnknown
     finish(alert: t(".currency_unknown"))
   rescue Provider::QuickbooksOnline::Error => error
-    finish(alert: t(".failed", message: error.message))
+    # Intuit's own message is English, so it goes to the support log.
+    DebugLogEntry.capture(
+      category: "provider_sync_error", level: "error", source: self.class.name, provider_key: "quickbooks",
+      family: Current.family, message: "Connecting to QuickBooks Online failed: #{error.message}",
+      metadata: { quickbooks_item_id: item.id, type: error.type, code: error.code }
+    )
+    finish(alert: t(".failed"))
   end
 
   private

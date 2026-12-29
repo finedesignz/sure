@@ -20,6 +20,8 @@ on preview features.
   legs cancel out. A leg matched after the other was sent, say as an expense, is
   posted to that same place, so it cancels out there.
 - The parts of a split transaction, not the whole.
+- Each transaction's name as the memo. Sure names a transfer after its other
+  account; if the sender can't open that account, the memo says "Transfer".
 
 [`QuickbooksItem::Planner`](../../app/models/quickbooks_item/planner.rb) holds
 back what is likely to change, because a sent transaction can't be taken back:
@@ -68,6 +70,9 @@ way to send. An edition must keep to this order:
    - `reject!` **only** when QuickBooks says it stored nothing;
    - `release!` likewise, when the reason passes on its own, such as a record
      someone has open. What posts to the same account waits for the next run;
+   - `refused_repeat!` when QuickBooks refuses a request that was sent before.
+     The first sending may be stored all the same, so the posting keeps its
+     claims, is not repeated on its own again and waits for the member;
    - `postpone!` for anything else, including no answer. The same request is
      repeated under the same `request_id`, with growing delays, up to
      `MAX_ATTEMPTS`.
@@ -75,8 +80,12 @@ way to send. An edition must keep to this order:
 Before a repeat, call `attempt!`, so looking counts as one, then look for the record in QuickBooks. Not finding it is no proof: its
 mark can be edited. So ask `may_repeat?` right before sending again. It says no, and
 leaves the posting to the member, when QuickBooks holds a record that looks like it,
-when three days have passed, or when the account was switched off. The member then
-says that it is there (`settle!`), or has it sent once more (`retry!`).
+when three days have passed, or when a repeat was refused. The member then says
+that it is there (`settle!`), or has it sent once more (`retry!`).
+
+While an account is switched off, its unanswered postings are parked. A parked
+posting whose account is switched on again within the three days is repeated
+without asking; after that the member decides.
 
 Whether QuickBooks may hold a posting is `handed_over?`, never the attempt count,
 which a manual retry resets. Only a posting that wasn't handed over may be refused
@@ -186,16 +195,20 @@ The page offers "Check accounts again" instead when an account has a problem.
   `requestID`. An answer that names another posting, or none, settles nothing.
 - **Look first, then repeat.** QuickBooks answers a repeated message set from
   memory, but remembers only so many. So every memo ends in `[Sure <request_id>]`,
-  and before a repeat Sure asks for the transactions of that type a month around its day. Tag
-  found: confirmed. Not found: the same bytes go again, if `may_repeat?` says so. An
-  unmarked transaction of that type, day and amount might be it, edited, so then the
-  member decides. A parked posting lets later ones go on. Any other answer: nothing is
-  sent. The next new posting names the last one that was settled at the
-  first sending as `oldMessageSetID`, which lets QuickBooks forget it.
+  and before a repeat Sure asks for the transactions of that type a month around
+  its day, then for those entered or changed since the posting was made, whatever
+  their date, 500 to a page. Tag found: confirmed. Not found: the same bytes go
+  again, if `may_repeat?` says so. An unmarked transaction of that type, day and
+  amount might be it, edited, so then the member decides. A parked posting lets
+  later ones go on. Any other answer: nothing is sent. The next new posting names
+  the last one that was settled at the first sending as `oldMessageSetID`, which
+  lets QuickBooks forget it.
 - **Nothing overtakes an unanswered posting.** Until it is due again, a run has
   nothing to do. Once it is out of attempts, it no longer holds up the rest.
 - **What an answer means.** Status 0 confirms. A status in the 3000s, or HRESULT
   `0x80040400` (unreadable request) at the first sending, means nothing was stored.
+  A 3000s status for a repeat says nothing about the first sending, so the member
+  decides.
   Records in use (3175, 3176) hold back one of the two accounts for an hour, and
   missing permissions (3260, 3261, 3263) for a day, taking turns. Everything else,
   including 3231 and message set errors such as 9001, is open.

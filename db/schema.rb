@@ -2159,6 +2159,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_190000) do
     t.uuid "family_id", null: false
     t.datetime "follow_up_at", precision: 0
     t.string "home_currency"
+    t.boolean "home_currency_from_company", default: false, null: false
     t.string "name", null: false
     t.string "pending_company_file"
     t.string "pending_company_name"
