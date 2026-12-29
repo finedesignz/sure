@@ -47,6 +47,18 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
     assert_equal [ "Transfer", "Transfer", "Transfer" ], plan.documents.map(&:memo)
   end
 
+  test "keeps the description of a transaction that only reads like a transfer" do
+    paid = create_settled_transaction(account: @checking, amount: 60, name: "Payment to Dr. Smith")
+    paid.update!(source: "plaid", external_id: "p-1")
+    other = create_settled_transaction(account: accounts(:connected), amount: -60)
+    RejectedTransfer.create!(outflow_transaction_id: paid.entryable_id, inflow_transaction_id: other.entryable_id)
+    accounts(:connected).update!(owner: users(:family_member))
+    transfer = create_settled_transfer
+    transfer.outflow_transaction.entry.update!(name: "Payment to Visa ending 1234")
+
+    assert_equal [ "Payment to Dr. Smith", "Payment to Visa ending 1234" ], plan.documents.map(&:memo).grep(/to /).sort
+  end
+
   test "books a document against its account and category" do
     create_settled_transaction(merchant: merchants(:netflix))
 
