@@ -231,7 +231,5 @@ The page offers "Check accounts again" instead when an account has a problem.
   memo, because QuickBooks only takes payees already on its lists.
 - **Home currency** is read from a company with several currencies. QuickBooks doesn't
   tell it for one with a single currency, so Sure takes the family's and the page asks
-  the member to check it. It is stored then, so a later change in Sure doesn't move it.
-
-A company with several currencies says which is its home currency. Any other
-doesn't, so Sure takes the family's and the member can correct it under Settings.
+  the member to check it, and they can correct it under Settings. It is stored then,
+  so a later change in Sure doesn't move it.

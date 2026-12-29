@@ -32,7 +32,8 @@ class QuickbooksWebConnectorController < ApplicationController
   private
     def too_large
       # An answer this long stops a run from ever finishing.
-      capture("QuickBooks Web Connector request was too large", bytes: request.content_length)
+      # Only for a run under way, so that strangers can't fill the log.
+      capture("QuickBooks Web Connector request was too large", bytes: request.content_length) if @run_under_way
       render_fault("Client", "Request too large", status: :content_too_large)
     end
 
@@ -45,7 +46,8 @@ class QuickbooksWebConnectorController < ApplicationController
     def read_body
       body = request.body.read(MAX_BODY_SIZE_WITHOUT_TICKET + 1).to_s
       return body if body.bytesize <= MAX_BODY_SIZE_WITHOUT_TICKET
-      return unless QuickbooksWebConnectorSession.find_by_ticket(QuickbooksItem::Desktop::Soap.ticket_in(body))
+      @run_under_way = QuickbooksWebConnectorSession.find_by_ticket(QuickbooksItem::Desktop::Soap.ticket_in(body)).present?
+      return unless @run_under_way
 
       body << request.body.read(MAX_BODY_SIZE + 1 - body.bytesize).to_s
       body if body.bytesize <= MAX_BODY_SIZE
