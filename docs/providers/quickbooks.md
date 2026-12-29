@@ -130,11 +130,14 @@ publish how long it remembers one, so before repeating a request the courier als
 looks for the record: by `DocNumber`, or for a deposit or transfer, a month around its date, by the
 `[Sure <id>]` tag in its note. An unmarked record of the same kind, day
 and amount might be it, edited, so then the member decides. Only a `ValidationFault` answer to a
-create, or closed books before one, rejects a posting. Timeouts, 5xx, 401, 403 and 429 leave it unanswered.
+create, or closed books before one, rejects a posting, and only at the first
+sending: refusing a repeat leaves it to the member. Timeouts, 5xx, 401, 403 and
+429 leave it unanswered.
 
 **Accounts.** A mapping's account is matched by full name, inactive ones included,
 and created when missing. A category may point at any account that isn't a bank,
-credit card, receivable or payable account. An account that is inactive, of the
+credit card, receivable or payable account; the Transfers account also can't be
+an income or expense one. An account that is inactive, of the
 wrong type or currency, or can't be created holds what posts to it, not the rest. When a create is
 refused because an account is gone, both of its accounts are looked up again.
 

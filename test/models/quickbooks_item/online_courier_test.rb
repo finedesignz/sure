@@ -330,6 +330,15 @@ class QuickbooksItem::OnlineCourierTest < ActiveSupport::TestCase
     assert_equal account_id("Operating"), @company.records["Purchase"].sole.dig("AccountRef", "value")
   end
 
+  test "logs a lost sign-in in the member's words, not Intuit's" do
+    create_settled_transaction
+    @company.before_query = ->(_entity) { raise Provider::QuickbooksOnline::Error.new("QuickBooks refused the sign-in (invalid_grant)", :invalid_grant) }
+
+    assert_raises(Provider::QuickbooksOnline::Error) { QuickbooksItem::Syncer.new(QuickbooksItem.find(@item.id)).perform_sync(nil) }
+
+    assert_equal I18n.t("quickbooks_items.sign_in_lost"), @item.logs.where(event: "sync_failed").sole.message
+  end
+
   test "posts no transfer against an income or expense account" do
     clearing = @item.chart.for_key(QuickbooksMapping::TRANSFER_CLEARING)
     @company.add("Account", { "Name" => clearing.remote_name, "AccountType" => "Income" })
