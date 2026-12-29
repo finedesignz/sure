@@ -3,6 +3,7 @@ en:
   breadcrumbs:
     account_sharings: Account sharing
     account_statements: Statement vault
+    ai_accounts: AI accounts
     accounts: Accounts
     ai_prompts: AI Prompts
     api_key: API Key

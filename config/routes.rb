@@ -438,6 +438,12 @@ Rails.application.routes.draw do
       delete "tokens/:token_id", to: "mcp#revoke", as: :revoke_token
     end
     resource :ai_prompts, only: %i[show update]
+    resource :ai_accounts, only: :show do
+      post ":provider/connect", action: :connect, as: :connect
+      post ":provider/code", action: :code, as: :code
+      post ":provider/prefer", action: :prefer, as: :prefer
+      delete ":provider", action: :destroy, as: :account
+    end
     resource :classifier, only: %i[show update] do
       patch :rule
       post :add_rule

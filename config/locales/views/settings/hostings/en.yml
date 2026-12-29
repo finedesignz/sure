@@ -26,6 +26,7 @@ en:
       show:
         demo_refresh: Demo data refresh
         general: General Settings
+        ai_accounts: AI accounts
         ai_assistant: AI Assistant
         financial_data_providers: Financial Data Providers
         property_valuation_providers: Property Valuation Providers

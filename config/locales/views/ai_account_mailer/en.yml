@@ -1,0 +1,9 @@
+---
+en:
+  ai_account_mailer:
+    needs_sign_in:
+      greeting: Hi %{name},
+      link: Open AI accounts
+      member: "%{name}'s %{provider} sign-in in %{product} has stopped working. AI work that ran on it is skipped until they sign in again."
+      subject: Sign in to %{provider} again for %{product_name}
+      yours: Your %{provider} sign-in in %{product} has stopped working. AI work that ran on it is skipped until you sign in again.

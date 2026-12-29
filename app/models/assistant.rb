@@ -70,6 +70,12 @@ module Assistant
     # The first LLM provider chat can use, or nil: what "Dig in with AI" and the bills
     # AI review check before offering a chat. Every other feature asks the router.
     def builtin_provider
+      if Ai::Subscription.enabled?
+        return Provider::Subscription.new(Current.user) if Current.user&.ai_account_providers&.any?
+
+        return
+      end
+
       Provider::Registry.llm_provider_order.each do |name|
         provider = Provider::Registry.get_provider(name)
         return provider if provider

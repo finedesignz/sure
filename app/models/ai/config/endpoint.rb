@@ -9,10 +9,12 @@
 #   API and Anthropic always send the schema.
 # - parallel_requests: how many requests one call may have in flight. Only the Jev transport
 #   fans out; nil uses its preset's default.
+# - owner: for a `subscription` endpoint, the id of the person whose AI plan a call runs on.
+#   Ai::Router fills it in; `base_url` and `api_key` are the ai-cli service's.
 class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :api_key, :extra_headers, :location,
                                          :timeout_seconds, :max_retries, :responses_api, :probe_check, :vector_store,
-                                         :agent, :agent_settings, :json_mode, :parallel_requests, :exact_base_url)
-  PROTOCOLS = %i[compatible anthropic jev].freeze
+                                         :agent, :agent_settings, :json_mode, :parallel_requests, :exact_base_url, :owner)
+  PROTOCOLS = %i[compatible anthropic jev subscription].freeze
   LOCATIONS = %i[local cloud].freeze
   # What a health probe checks:
   # :models lists the server's models and makes no chat call; :chat sends a tiny chat request,
@@ -26,7 +28,7 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   def initialize(name:, protocol:, preset: nil, base_url: nil, api_key: nil, extra_headers: {}, location: :cloud,
                  timeout_seconds: 60, max_retries: 0, responses_api: false, probe_check: :models, vector_store: false,
                  agent: false, agent_settings: {}, json_mode: :auto, parallel_requests: nil,
-                 exact_base_url: false)
+                 exact_base_url: false, owner: nil)
     protocol = protocol.to_sym
     location = location.to_sym
     probe_check = probe_check.to_sym
@@ -43,7 +45,7 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
           max_retries: Integer(max_retries), responses_api: responses_api ? true : false, probe_check:,
           vector_store: vector_store ? true : false, agent: agent ? true : false,
           agent_settings: agent_settings.to_h.transform_keys(&:to_sym).freeze, json_mode:,
-          parallel_requests:, exact_base_url: exact_base_url ? true : false)
+          parallel_requests:, exact_base_url: exact_base_url ? true : false, owner: owner.presence&.to_s)
   end
 
   # What a provider takes inline as a PDF, by preset. A bigger file is read through its text
@@ -66,6 +68,7 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   def local? = location == :local
   def agent? = agent
   def vector_store? = vector_store
+  def subscription? = protocol == :subscription
 
   # What scrubbing removes from any text about this endpoint: the key, and every static header
   # value long enough to be a credential, since a gateway can take one in a header.
@@ -78,5 +81,5 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   alias_method :to_s, :inspect
 
   # What instrumentation may record about the endpoint.
-  def to_event = { name:, protocol:, preset:, location: }.compact
+  def to_event = { name:, protocol:, preset:, location:, owner: }.compact
 end

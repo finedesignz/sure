@@ -259,6 +259,7 @@ en:
           run_checks_help: "Run the checks to verify service liveness. A worker runs them, the same way it runs AI work."
           loading_results: "Loading the latest check results…"
           checked_ago: "checked %{time_ago} ago"
+          subscriptions: "AI runs on each person's own AI account, so there's no API key to check here."
           worker_unhealthy_warning: "AI checks may not run right now — the background worker appears to be down or backed up. Check that your Sidekiq worker is running."
           alerts:
             custom_openai:

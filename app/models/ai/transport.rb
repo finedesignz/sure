@@ -6,6 +6,7 @@ module Ai::Transport
     when :compatible then Ai::Transport::Compatible.new(endpoint)
     when :anthropic then Ai::Transport::Anthropic.new(endpoint)
     when :jev then Ai::Transport::Jev.new(endpoint)
+    when :subscription then Ai::Transport::Subscription.new(endpoint)
     else raise ArgumentError, "no transport for the #{endpoint.protocol} protocol"
     end
   end

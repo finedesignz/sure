@@ -23,6 +23,9 @@
 
 <div class="space-y-4" data-testid="ai-status">
   <%= render "shared/ai_worker_health_warning", message: t("admin.system_health.show.ai.worker_unhealthy_warning") %>
+  <% if Ai::Subscription.enabled? %>
+    <%= render DS::Alert.new(message: t("admin.system_health.show.ai.subscriptions"), variant: :info) %>
+  <% end %>
 
   <div class="flex flex-wrap items-center justify-between gap-3">
     <p class="text-sm text-secondary">

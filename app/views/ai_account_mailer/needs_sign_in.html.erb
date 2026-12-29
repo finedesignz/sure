@@ -1,0 +1,5 @@
+<h1><%= t(".greeting", name: @user.display_name) %></h1>
+
+<p><%= t(".#{@user == @account_owner ? "yours" : "member"}", provider: @provider_name, name: @account_owner.display_name, product: product_name) %></p>
+
+<p><%= link_to t(".link"), @accounts_url %></p>

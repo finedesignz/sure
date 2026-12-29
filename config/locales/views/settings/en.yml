@@ -4,6 +4,7 @@ en:
     encryption_migration_guide: Encryption setup and migration guide
     settings_nav:
       accounts_label: Accounts
+      ai_accounts_label: AI accounts
       advanced_section_title: Advanced
       ai_prompts_label: AI Prompts
       auto_matches_label: Auto Matches

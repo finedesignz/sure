@@ -1,0 +1,30 @@
+---
+en:
+  settings:
+    ai_accounts:
+      connect_prompt: Connect an AI account
+      destroy:
+        success: "%{provider} disconnected."
+      failed: "%{provider} sign-in failed: %{reason}"
+      impersonating: You can't change someone else's AI accounts.
+      needs_sign_in: "Sign in again under Settings, AI accounts: %{accounts}."
+      show:
+        check: Check the %{provider} sign-in
+        code: Code
+        connect: Connect %{provider}
+        copied: Copied
+        copy_code: Copy code
+        disconnect: Disconnect %{provider}
+        disconnect_confirm: Disconnect %{provider}?
+        open_sign_in: Open %{provider} sign-in
+        page_title: AI accounts
+        paste_code: Paste the code from the sign-in page
+        prefer: Use %{provider} first
+        preferred: "%{provider} is used first"
+        reconnect: Sign in to %{provider} again
+        sign_in: Sign in
+        states:
+          connected: Connected
+          needs_sign_in: Needs sign-in
+          not_connected: Not connected
+        unreachable: The AI sign-in service isn't reachable right now.

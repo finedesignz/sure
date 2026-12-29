@@ -141,7 +141,8 @@ class AiHealth
       @selected_llm_provider = selected_provider_name(@selected_llm_protocol)
       @openai_credentials_configured = safely(false) { Provider::Openai.configured? }
       @anthropic_credentials_configured = safely(false) { Provider::Anthropic.configured? }
-      @llm_provider = safely(nil) { Assistant.builtin_provider }
+      # On members' own AI plans (Ai::Subscription) there's no key or endpoint to check.
+      @llm_provider = safely(nil) { Assistant.builtin_provider unless Ai::Subscription.enabled? }
       @effective_llm_protocol = protocol_name(@llm_provider)
       @effective_llm_provider = effective_provider_name(@effective_llm_protocol)
 

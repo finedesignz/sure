@@ -11,7 +11,10 @@
     <div class="space-y-6"
          data-controller="provider-settings"
          data-provider-settings-active-value="<%= Setting.llm_provider %>">
-      <% if manages_instance_settings %>
+      <% if Ai::Subscription.enabled? %>
+        <%# Each person's own AI plan replaces the provider API keys. %>
+        <%= render DS::Link.new(variant: :outline, icon: "sparkles", text: t(".ai_accounts"), href: settings_ai_accounts_path) %>
+      <% elsif manages_instance_settings %>
         <%= render "settings/hostings/llm_provider_selector" %>
         <%= tag.div data: { "provider-settings-target": "panel", provider: "openai" },
                     hidden: Setting.llm_provider != "openai" do %>

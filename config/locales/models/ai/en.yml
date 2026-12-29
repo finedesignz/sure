@@ -5,6 +5,8 @@ en:
       capability_missing:
         admin: "%{feature} is unavailable: none of the configured AI models can do it. Check the models in Settings → Self-Hosting."
         member: "%{feature} is unavailable: none of the configured AI models can do it."
+      not_connected:
+        member: "%{feature} needs a connected AI account. Connect yours under Settings, AI accounts, or ask a family admin."
       no_family_consent:
         member: "%{feature} needs a family admin to turn AI on. They can turn it on from the AI assistant."
       not_configured:

@@ -33,9 +33,10 @@ class Ai::LegacyEnvConfig
   ANTHROPIC_MAX_TOKENS = 4096
   EMBEDDING_TIMEOUT = 120
   EXTERNAL_ASSISTANT_TIMEOUT = 120 # Assistant::External::Client::TIMEOUT_READ
+  SUBSCRIPTION_TIMEOUT = 300 # a command-line tool starts up before it answers
 
   # The inputs a snapshot depends on, so Ai::Config rebuilds when one changes.
-  ENV_PREFIXES = %w[OPENAI_ ANTHROPIC_ LLM_ JEV_ EMBEDDING_ VECTOR_STORE_ EXTERNAL_ASSISTANT_ CATEGORIZATION_PROVIDER].freeze
+  ENV_PREFIXES = %w[OPENAI_ ANTHROPIC_ LLM_ JEV_ EMBEDDING_ VECTOR_STORE_ EXTERNAL_ASSISTANT_ CATEGORIZATION_PROVIDER AI_CLI_].freeze
   SETTING_FIELDS = %i[
     openai_access_token openai_uri_base openai_model openai_request_timeout anthropic_access_token anthropic_model
     anthropic_base_url llm_provider jev_api_key jev_endpoint jev_model external_assistant_url external_assistant_token
@@ -99,12 +100,16 @@ class Ai::LegacyEnvConfig
     # Both walk the LLM order and stop at a provider that can't be built. Generations list only the provider it picks, so failover never
     # sends a family's data to a provider the install doesn't use; chat lists every provider the
     # walk reaches, as it resolves its own provider.
-    reached = reachable_llm_models(llm)
-    preferred = [ reached.first ].compact
+    # With the ai-cli service set, AI runs on each person's own plan, and no API key is used for
+    # a generation or chat. Every provider is listed; the router keeps the ones a person connected.
+    subscribed = subscription_models
+    reached = subscribed.presence || reachable_llm_models(llm)
+    preferred = subscribed.presence || [ reached.first ].compact
     routes = LLM_FEATURES.index_with { |feature| route_list(feature, preferred) }
     # PDF import uses only a model with `vision`, so OPENAI_SUPPORTS_PDF_PROCESSING=false, which
     # takes `vision` away, keeps it off.
-    routes[:extract_pdf] = route_list(:extract_pdf, preferred.select { _1.capable?(:vision) }.map { pdf_model(_1) })
+    # A subscription model has no `vision`, and reads a PDF's text layer.
+    routes[:extract_pdf] = route_list(:extract_pdf, subscribed.presence || preferred.select { _1.capable?(:vision) }.map { pdf_model(_1) })
     routes[:chat] = route_list(:chat, reached + [ agent_model ].compact)
     # Jev or the LLM, never both, so a Jev outage doesn't send a batch to the LLM; the shadow
     # route runs the other one.
@@ -113,7 +118,7 @@ class Ai::LegacyEnvConfig
     routes[:shadow_categorize] = route_list(:shadow_categorize, jev_first ? preferred : [ jev_model ].compact)
     routes[:embed] = route_list(:embed, [ embed_route_model ].compact)
 
-    endpoints = (llm.values.map(&:first) + [ jev_model, agent_model, embed_model ].compact.map(&:endpoint)).uniq
+    endpoints = (llm.values.map(&:first) + [ *subscribed, jev_model, agent_model, embed_model ].compact.map(&:endpoint)).uniq
     models = (reached + [ jev_model, agent_model, embed_model, embed_route_model ]).compact.uniq
 
     Ai::Config.new(endpoints:, models:, routes: routes.reject { |_, list| list.empty? }, vector_store_backend: backend)
@@ -225,6 +230,20 @@ class Ai::LegacyEnvConfig
       endpoint = Jev.endpoint(url, api_key: Jev.api_key, timeout_seconds: ENV.fetch("JEV_REQUEST_TIMEOUT", 30).to_i,
                                    parallel_requests: positive(env("JEV_CONCURRENCY")))
       Ai::Config::Model.new(endpoint:, name: Jev.effective_model, capabilities: Jev.capabilities(endpoint, model: Jev.effective_model))
+    end
+
+    def subscription_models
+      url = env("AI_CLI_URL")
+      return [] unless url
+
+      Ai::Subscription::PROVIDERS.keys.map do |provider|
+        endpoint = Ai::Config::Endpoint.new(
+          name: provider, protocol: :subscription, preset: provider, base_url: url, api_key: env("AI_CLI_TOKEN"),
+          timeout_seconds: positive(env("AI_CLI_TIMEOUT")) || SUBSCRIPTION_TIMEOUT
+        )
+        Ai::Config::Model.new(endpoint:, name: env("AI_CLI_#{provider.upcase}_MODEL") || Ai::Subscription::DEFAULT_MODEL,
+                              capabilities: %i[structured_output tools streaming], batch_size:)
+      end
     end
 
     def external_assistant

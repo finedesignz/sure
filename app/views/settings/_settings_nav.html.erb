@@ -4,6 +4,7 @@ nav_sections = [
     header: t(".general_section_title"),
     items: [
       { label: t(".accounts_label"), path: accounts_path, icon: "layers" },
+      { label: t(".ai_accounts_label"), path: settings_ai_accounts_path, icon: "sparkles", searchable: true, if: Ai::Subscription.enabled? },
       { label: t(".bank_sync_label"), path: settings_providers_path, icon: "banknote", if: Current.user&.admin? },
       { label: t(".preferences_label"), path: settings_preferences_path, icon: "bolt", searchable: true },
       { label: t(".appearance_label"), path: settings_appearance_path, icon: "palette", searchable: true },

@@ -101,6 +101,10 @@ x-rails-env: &rails_env
   # is what happens with a local model. See compose.example.ai.yml.
   AI_RESPONSE_TIMEOUT: ${AI_RESPONSE_TIMEOUT:-90}
   ASSISTANT_MAX_TOOL_CALL_ITERATIONS: ${ASSISTANT_MAX_TOOL_CALL_ITERATIONS:-}
+  # AI on each person's own plan, through the ai-cli service below. Leave empty to use API keys.
+  # See docs/hosting/ai-subscriptions.md.
+  AI_CLI_URL: ${AI_CLI_URL:-}
+  AI_CLI_TOKEN: ${AI_CLI_TOKEN:-}
 
 services:
   web:
@@ -144,6 +148,25 @@ services:
       - 1.1.1.1
     environment:
       <<: *rails_env
+    networks:
+      - sure_net
+
+  ai-cli:
+    # Holds each person's AI sign-in and runs the vendors' command-line tools.
+    #   docker compose --profile ai-subscriptions up -d
+    # Publish no port: only web and worker talk to it.
+    profiles:
+      - ai-subscriptions
+    build:
+      context: https://github.com/finedesignz/sure.git#main:ai-cli
+    restart: unless-stopped
+    environment:
+      AI_CLI_TOKEN: ${AI_CLI_TOKEN:-}
+    volumes:
+      - ai-cli-data:/data
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     networks:
       - sure_net
 
@@ -299,6 +322,7 @@ services:
       - sure_net
 
 volumes:
+  ai-cli-data:
   app-storage:
   postgres-data:
   redis-data:

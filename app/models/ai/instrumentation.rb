@@ -31,6 +31,7 @@ module Ai::Instrumentation
       ActiveSupport::Notifications.subscribe("request.ruby_llm", usage),
       ActiveSupport::Notifications.subscribe(/\.ai\z/, usage),
       ActiveSupport::Notifications.subscribe(/\.ai\z/, DebugLogSubscriber.new),
+      ActiveSupport::Notifications.subscribe("generate.ai", SubscriptionSubscriber.new),
       ActiveSupport::Notifications.subscribe(Ai::Shadow::EVENT, ComparisonSubscriber.new)
     ]
     subscriptions << ActiveSupport::Notifications.subscribe(/\.ai\z/, LangfuseSubscriber.new) if mode(env:) == :content

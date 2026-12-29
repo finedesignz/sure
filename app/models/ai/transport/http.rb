@@ -130,6 +130,12 @@ module Ai::Transport::Http
       Faraday.new(request: { timeout:, open_timeout: timeout }, &faraday_options(url))
     end
 
+    # A connection to a service of Sure's own on the private network (ai-cli). It never goes
+    # through a proxy: it carries a bearer token and a family's data.
+    def internal_faraday(url, timeout:)
+      Faraday.new(url:, request: { timeout:, open_timeout: 10 }) { |faraday| faraday.proxy = nil }
+    end
+
     # A Faraday block for a client built elsewhere (ruby-openai): the resolved proxy, which
     # also stops Faraday's own ENV lookup when the resolver says direct, and TLS options.
     def faraday_options(url)

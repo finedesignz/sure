@@ -1,0 +1,65 @@
+<%= content_for :page_title, t(".page_title") %>
+
+<ul class="divide-y divide-subdued">
+  <% Ai::Subscription::PROVIDERS.sort_by { |key, _| Current.user.ai_account_order.index(key) }.each do |provider, name| %>
+    <% account = Current.user.ai_account_states[provider] %>
+    <% status = @statuses[provider] %>
+    <% login = status&.login %>
+    <% state = account.nil? ? :not_connected : (account["needs_sign_in"] ? :needs_sign_in : :connected) %>
+    <li id="ai_account_<%= provider %>" class="py-3 space-y-3">
+      <div class="flex items-center gap-3">
+        <span class="w-2 h-2 rounded-full shrink-0 <%= { connected: "bg-success", needs_sign_in: "bg-warning", not_connected: "bg-surface-inset border border-secondary" }[state] %>"
+              role="img" aria-label="<%= t(".states.#{state}") %>" title="<%= t(".states.#{state}") %>"></span>
+        <h2 class="text-sm font-medium text-primary min-w-0 grow"><%= name %></h2>
+
+        <% if state == :connected && Current.user.ai_account_providers.size > 1 %>
+          <% if Current.user.ai_account_providers.first == provider %>
+            <span class="inline-flex items-center justify-center w-9 h-9 text-warning" role="img" aria-label="<%= t(".preferred", provider: name) %>" title="<%= t(".preferred", provider: name) %>"><%= icon "star", color: "current" %></span>
+          <% else %>
+            <%= render DS::Button.new(variant: :icon, icon: "star", href: prefer_settings_ai_accounts_path(provider: provider), method: :post,
+                                      aria: { label: t(".prefer", provider: name) }, title: t(".prefer", provider: name)) %>
+          <% end %>
+        <% end %>
+
+        <% if login&.waiting? || login&.state == "starting" %>
+          <%= render DS::Link.new(variant: :icon, icon: "refresh-cw", href: settings_ai_accounts_path,
+                                  aria: { label: t(".check", provider: name) }, title: t(".check", provider: name)) %>
+        <% end %>
+        <% label = t(state == :not_connected ? ".connect" : ".reconnect", provider: name) %>
+        <%= render DS::Button.new(variant: :icon, icon: "log-in", href: connect_settings_ai_accounts_path(provider: provider), method: :post,
+                                  aria: { label: label }, title: label) %>
+        <% if account %>
+          <%= render DS::Button.new(variant: :icon, icon: "log-out", href: account_settings_ai_accounts_path(provider: provider), method: :delete,
+                                    aria: { label: t(".disconnect", provider: name) }, title: t(".disconnect", provider: name),
+                                    confirm: t(".disconnect_confirm", provider: name)) %>
+        <% end %>
+      </div>
+
+      <% if login&.waiting? && login.url.to_s.start_with?("https://") %>
+        <div class="pl-5 space-y-3">
+          <%= render DS::Link.new(variant: :outline, icon: "external-link", text: t(".open_sign_in", provider: name), href: login.url,
+                                  target: "_blank", rel: "noopener noreferrer") %>
+
+          <% if login.user_code %>
+            <div class="flex items-center gap-2" data-controller="clipboard" data-clipboard-copied-text-value="<%= t(".copied") %>">
+              <span class="text-sm text-secondary"><%= t(".code") %></span>
+              <code class="font-mono text-sm text-primary" data-clipboard-target="source"><%= login.user_code %></code>
+              <%= render DS::Button.new(variant: :icon, icon: "copy", aria: { label: t(".copy_code") }, title: t(".copy_code"), data: { action: "clipboard#copy" }) %>
+            </div>
+          <% end %>
+
+          <% if login.needs_code %>
+            <%= form_with url: code_settings_ai_accounts_path(provider: provider), method: :post, class: "flex items-center gap-2" do %>
+              <%= text_field_tag :code, nil, id: "code_#{provider}", required: true, autocomplete: "off", autocapitalize: "off", spellcheck: false,
+                                 placeholder: t(".paste_code"), "aria-label": t(".paste_code"),
+                                 class: "grow min-w-0 rounded-lg border border-secondary bg-container text-primary text-sm px-3 py-2" %>
+              <%= render DS::Button.new(text: t(".sign_in"), type: :submit) %>
+            <% end %>
+          <% end %>
+        </div>
+      <% elsif login&.failed? %>
+        <%= render DS::Alert.new(message: login.error, variant: :error) %>
+      <% end %>
+    </li>
+  <% end %>
+</ul>

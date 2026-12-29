@@ -33,6 +33,7 @@ Ai::Route = Data.define(:feature, :model, :prompt, :json_mode, :reasoning_effort
   def to_event = model.to_event.merge({ prompt:, json_mode:, reasoning_effort: }.compact)
 
   def agent? = endpoint.agent?
+  def subscription? = endpoint.subscription?
 
   # A hash of needs (categorize) means a generation and a judgement: either set qualifies.
   def model_capable?(needs)

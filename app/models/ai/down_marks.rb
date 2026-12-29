@@ -68,7 +68,8 @@ module Ai::DownMarks
   def model_key(route) = "ai/down/model/#{credential(route.endpoint)}/#{route.model.name}"
 
   def credential(endpoint)
-    digest = Digest::SHA256.hexdigest([ endpoint.base_url.to_s.chomp("/"), endpoint.api_key.to_s, endpoint.extra_headers.sort ].to_json).first(12)
+    parts = [ endpoint.base_url.to_s.chomp("/"), endpoint.api_key.to_s, endpoint.extra_headers.sort, endpoint.owner ].compact
+    digest = Digest::SHA256.hexdigest(parts.to_json).first(12)
     "#{endpoint.name}/#{digest}"
   end
 end

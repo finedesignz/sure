@@ -5,6 +5,10 @@
      data-chat-reservation-url-value="<%= chat_reservation_path %>">
   <div class="chat-reservation" role="status" aria-live="polite"></div>
 
+  <% if Ai::Subscription.enabled? && Current.user.ai_account_providers.empty? %>
+    <%= render DS::Link.new(variant: :outline, icon: "log-in", text: t("settings.ai_accounts.connect_prompt"), href: settings_ai_accounts_path, data: { turbo_frame: "_top" }) %>
+  <% end %>
+
   <% model = chat && chat.persisted? ? [chat, Message.new] : Chat.new %>
 
   <%= form_with model: model,

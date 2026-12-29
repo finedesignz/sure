@@ -3,6 +3,7 @@ class User < ApplicationRecord
   has_one :retirement_plan, dependent: :destroy
 
   include Encryptable
+  include User::AiAccounts
 
   # Allow nil password for SSO-only users (JIT provisioning).
   # Custom validation ensures password is present for non-SSO registration.
@@ -272,7 +273,7 @@ class User < ApplicationRecord
     when "external"
       Assistant::External.available_for?(self)
     else
-      openai_configured? || anthropic_configured?
+      Ai::Subscription.enabled? || openai_configured? || anthropic_configured?
     end
   end
 

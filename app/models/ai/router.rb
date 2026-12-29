@@ -27,6 +27,11 @@ class Ai::Router
       return Ai::Availability.unavailable(feature, :capability_missing)
     end
 
+    if capable.any?(&:subscription?)
+      capable = Ai::Subscription.routes_for(capable, Ai::Subscription.account_for(feature, family: @family, user: @user))
+      return Ai::Availability.unavailable(feature, :not_connected) if capable.empty?
+    end
+
     Ai::Plan.new(feature:, lane: spec[:lane], routes: capable)
   end
 

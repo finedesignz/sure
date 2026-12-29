@@ -58,6 +58,8 @@ class Chat < ApplicationRecord
     # provider's classes would later raise "no LLM provider supports model …"
     # even when the other provider is configured.
     def default_model
+      return Ai::Subscription::DEFAULT_MODEL if Ai::Subscription.enabled?
+
       prefers_anthropic = Setting.llm_provider == "anthropic"
 
       if prefers_anthropic && Provider::Anthropic.configured?
@@ -175,6 +177,7 @@ class Chat < ApplicationRecord
   # comes from `MessagesController#report_timeout` answering non-OK when it
   # declines, which leaves the watchdog free to try again on its next tick.
   SERVER_TIMEOUT_GRACE = 10.seconds
+  SUBSCRIPTION_RESPONSE_TIMEOUT = 5.minutes
 
   class << self
     # Client-side watchdog timeout. Precedence: ENV > Setting > default, with
@@ -182,7 +185,10 @@ class Chat < ApplicationRecord
     def response_timeout
       configured = ENV["AI_RESPONSE_TIMEOUT"].to_s.strip.to_i
       configured = Setting.ai_response_timeout.to_i unless configured.positive?
-      return DEFAULT_RESPONSE_TIMEOUT unless configured.positive?
+      unless configured.positive?
+        # A vendor's command-line tool starts up before it answers, once per tool round.
+        return Ai::Subscription.enabled? ? SUBSCRIPTION_RESPONSE_TIMEOUT : DEFAULT_RESPONSE_TIMEOUT
+      end
 
       [ configured.seconds, MIN_RESPONSE_TIMEOUT ].max
     end

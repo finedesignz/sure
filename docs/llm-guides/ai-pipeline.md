@@ -66,6 +66,24 @@ flowchart LR
   status maps onto `Ai::Error`, retries follow the endpoint, usage counts cached tokens, and the
   proxy is resolved by `Http`.
 
+## People's own AI plans
+
+With `AI_CLI_URL` set, generations and chat run on each person's Claude, ChatGPT, Grok or
+Antigravity plan instead of an API key (`docs/hosting/ai-subscriptions.md`).
+
+- `Ai::LegacyEnvConfig` builds one `subscription` endpoint per provider. `Ai::Router` keeps the
+  ones the account has connected, in its order, and writes the account into `endpoint.owner`.
+  `Ai::Subscription.account_for` decides the account: a `:user` feature uses the acting person's
+  and never another's; a `:family` feature, or a job with no user, uses a connected admin's.
+- `Ai::Transport::Subscription` sends one question to the `ai-cli` service (`ai-cli/`), which
+  runs the vendor's own command-line tool with its tools off. Sure never sees a sign-in token.
+- A tool can't return tool calls, so `Provider::Subscription` asks for them in the answer's JSON
+  and Sure runs them itself.
+- RubyLLM makes none of these calls, so `SubscriptionSubscriber` writes their `llm_usages` rows
+  (no cost) and marks a lapsed sign-in.
+- No vision and no embeddings: PDF import reads a text layer, and document search still needs
+  its own embedding server or key.
+
 ## Routing and consent
 
 ```mermaid
