@@ -242,15 +242,15 @@ class Import < ApplicationRecord
       )
     end
 
-    # Ruby's CSV auto-detects the row separator from the first newline it sees
-    # (ignoring quotes), so files mixing LF and CRLF (e.g. a quoted multi-line
-    # header followed by CRLF rows) fail to parse. Normalize to LF first.
     # Drops a leading UTF-8 byte order mark, whatever encoding the bytes are
     # tagged with. It would otherwise become part of the first header.
     def without_bom(str)
       str.delete_prefix("\uFEFF".b.force_encoding(str.encoding))
     end
 
+    # Ruby's CSV auto-detects the row separator from the first newline it sees
+    # (ignoring quotes), so files mixing LF and CRLF (e.g. a quoted multi-line
+    # header followed by CRLF rows) fail to parse. Normalize to LF first.
     def normalize_line_endings(csv_str)
       (csv_str || "").gsub(/\r\n?/, "\n")
     end
@@ -877,7 +877,9 @@ class Import < ApplicationRecord
       # drop. With a type column the direction comes from that column instead.
       # Replaced byte for byte: the cell can be tagged as binary.
       unless amount_type_strategy == "custom_column"
-        sanitized = sanitized.b.gsub("\u2212".b, "-").force_encoding(sanitized.encoding)
+        # Only ahead of the digits: a trailing mark is left for the cleanup below,
+        # as turning it into "-" would make the whole value unreadable.
+        sanitized = sanitized.b.gsub(/\xE2\x88\x92(?=[^0-9]*[0-9])/n, "-").force_encoding(sanitized.encoding)
       end
 
       # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount

@@ -108,7 +108,7 @@ module QifParser
     binary = content.b  # Force ASCII-8BIT; never raises on invalid bytes
 
     utf8_attempt = binary.dup.force_encoding("UTF-8")
-    return utf8_attempt if utf8_attempt.valid_encoding?
+    return utf8_attempt.delete_prefix("\uFEFF") if utf8_attempt.valid_encoding?
 
     FALLBACK_ENCODINGS.each do |encoding|
       begin
@@ -649,7 +649,7 @@ module QifParser
   # "1,234.56", "12.50" or "0.125" a decimal point. A value such as "12,345" or
   # "1.234" could be either, so the rest of the file decides.
   DECIMAL_COMMA_AMOUNT = /\A-?(\d{1,3}(\.\d{3})+,\d*|\d{1,3}(\.\d{3}){2,}|\d*,(\d{1,2}|\d{4,})|(0|\d{4,})?,\d+)\z/
-  DECIMAL_POINT_AMOUNT = /\A-?(\d{1,3}(,\d{2,3})+\.\d*|\d{1,3}(,\d{3}){2,}|\d*\.(\d{1,2}|\d{4,})|(0|\d{4,})?\.\d+)\z/
+  DECIMAL_POINT_AMOUNT = /\A-?(\d{1,3}(,\d{2,3})+\.\d*|\d{1,2}(,\d{2})+,\d{3}|\d{1,3}(,\d{3}){2,}|\d*\.(\d{1,2}|\d{4,})|(0|\d{4,})?\.\d+)\z/
   # With a decimal comma, points may only group thousands, so "1.2.3" is not a number.
   WELL_FORMED_COMMA_AMOUNT = /\A-?(\d{1,3}(\.\d{3})*|\d+)?(,\d*)?\z/
   private_constant :DECIMAL_COMMA_AMOUNT, :DECIMAL_POINT_AMOUNT, :WELL_FORMED_COMMA_AMOUNT

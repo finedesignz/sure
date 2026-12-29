@@ -69,6 +69,31 @@ class QifAmountParsingTest < ActiveSupport::TestCase
     end
   end
 
+  test "Indian grouping without a decimal point is not mistaken for a decimal comma" do
+    assert_equal [ "123456", "5.00" ], amounts("1,23,456", "5,00")
+  end
+
+  test "a trailing U+2212 does not turn a CSV amount into zero" do
+    import = families(:dylan_family).imports.create!(type: "YnabImport", number_format: "1,234.56")
+
+    assert_equal "5.00", import.send(:sanitize_number, "5.00\u2212")
+  end
+
+  test "a QIF file that starts with a byte order mark keeps its transactions" do
+    content = "\uFEFF!Type:Bank\nD01/15/2024\nT-5.00\nPShop\n^\n"
+
+    assert_equal [ "-5.00" ], QifParser.parse(content).map(&:amount)
+    assert_equal [ "-5.00" ], QifParser.parse(content.b).map(&:amount)
+  end
+
+  test "a byte order mark does not lose the account of an Actual Budget import" do
+    import = families(:dylan_family).imports.create!(type: "ActualImport")
+    import.update!(raw_file_str: "\uFEFFAccount,Date,Payee,Notes,Category,Amount\nCash,2024-01-15,Shop,,,-5.00\n".b)
+    import.generate_rows_from_csv
+
+    assert_equal "Cash", import.rows.first.account
+  end
+
   test "keeps a binary tagged value and its minus sign readable" do
     import = families(:dylan_family).imports.create!(type: "TransactionImport", number_format: "1.234,56")
 
