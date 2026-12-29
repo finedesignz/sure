@@ -63,7 +63,7 @@ class ChartAmountAxisTest < ApplicationSystemTestCase
     JS
 
     assert widths["isStretched"], "the chart redrew before it could be measured: #{widths.inspect}"
-    assert_operator widths["drawn"], :>, 65, "expected a column wider than a quarter of the chart: #{widths.inspect}"
+    assert_operator widths["drawn"], :>, 68, "expected a column wider than a quarter of the chart: #{widths.inspect}"
     assert_in_delta widths["drawn"], widths["stretched"], 1
   end
 
