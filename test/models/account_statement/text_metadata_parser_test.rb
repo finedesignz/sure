@@ -47,6 +47,16 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     Neuer Kontostand vom 30.04.2026          2.000,00 EUR
   TEXT
 
+  test "does not take a side column's total for the closing balance" do
+    result = AccountStatement::TextMetadataParser.parse(<<~TEXT)
+      Opening balance 808.24 EUR        Money in 793.02 EUR
+      Closing balance 1,200.00 EUR      Money out 401.26 EUR
+    TEXT
+
+    assert_nil result.balance_readings["summary_table"]
+    assert_equal BigDecimal("1200.00"), balances(result).to_h[:closing_balance]
+  end
+
   test "reads a French first of the month" do
     result = AccountStatement::TextMetadataParser.parse("Période : 1er avril 2026 au 30 avril 2026")
 

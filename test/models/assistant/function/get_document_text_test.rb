@@ -139,7 +139,7 @@ class Assistant::Function::GetDocumentTextTest < ActiveSupport::TestCase
   test "a scan too large to send as a PDF is pointed at Images instead" do
     use_ai_routes
     statement = create_statement
-    PDF::Reader.stubs(:new).returns(stub(pages: [ stub(text: "") ]))
+    PDF::Reader.stubs(:new).returns(stub(pages: [ stub(runs: [], text: "") ]))
     Ai::PdfReading.any_instance.stubs(:ways).returns({ pdf: :too_large, text: :no_text_layer, images: nil, ocr: :needs_ocr_route })
     DocumentFile::PageImages.stubs(:executable).returns("/usr/bin/pdftoppm")
 
@@ -151,7 +151,7 @@ class Assistant::Function::GetDocumentTextTest < ActiveSupport::TestCase
   test "without the page renderer, a scan too large for PDF says so instead of suggesting Images" do
     use_ai_routes
     statement = create_statement
-    PDF::Reader.stubs(:new).returns(stub(pages: [ stub(text: "") ]))
+    PDF::Reader.stubs(:new).returns(stub(pages: [ stub(runs: [], text: "") ]))
     Ai::PdfReading.any_instance.stubs(:ways).returns({ pdf: :too_large, text: :no_text_layer, images: nil, ocr: :needs_ocr_route })
     DocumentFile::PageImages.stubs(:executable).returns(nil)
 

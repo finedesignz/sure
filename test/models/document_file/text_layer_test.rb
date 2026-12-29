@@ -13,13 +13,14 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
   end
 
   test "stops after max_pages" do
-    PDF::Reader.any_instance.stubs(:pages).returns(%w[one two three].map { |text| stub(text: text) })
+    PDF::Reader.any_instance.stubs(:pages).returns(%w[one two three].map { |text| stub(runs: [], text: text) })
 
     assert_equal %w[one two], DocumentFile::TextLayer.pages(@content, max_pages: 2)
   end
 
   test "reads only the last page, when there are more than after pages" do
     first, second, third = mock("page 1"), mock("page 2"), mock("page 3")
+    third.stubs(:runs).returns([])
     first.expects(:text).never
     second.expects(:text).never
     third.expects(:text).once.returns("three")
@@ -71,6 +72,18 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
       assert_equal expected, DocumentFile::TextLayer.pages(content).first.squish
       assert_equal expected, DocumentFile::TextLayer.last_page(content).squish
     end
+  end
+
+  test "keeps a footnote number set apart from an amount out of that amount" do
+    operations = [
+      [ 40, 670.5, "Opening balance", 9, 0 ], [ 108.04, 670.5, "1", 6.3, 3.6 ], [ 111.53, 670.5, "4,192.44", 9, 0 ],
+      [ 40, 652.5, "Closing balance", 9, 0 ], [ 106.03, 652.5, "2", 6.3, 3.6 ], [ 111.53, 652.5, "3,119.01", 9, 0 ]
+    ].map { |x, y, text, size, rise| "BT /F1 #{size} Tf #{rise} Ts #{x} #{y} Td (#{text}) Tj ET" }.join(" ")
+
+    text = DocumentFile::TextLayer.pages(pdf(Zlib::Deflate.deflate(operations))).first
+    result = AccountStatement::TextMetadataParser.parse(text)
+
+    assert_equal [ "4192.44", "3119.01" ], result.balance_readings["labels"].values_at("opening_balance", "closing_balance").pluck("amount"), text
   end
 
   private

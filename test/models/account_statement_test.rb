@@ -634,11 +634,12 @@ class AccountStatementTest < ActiveSupport::TestCase
 
   test "reads a closing balance printed after the second page from the last page" do
     last_page = mock("page 3")
+    last_page.stubs(:runs).returns([])
     last_page.expects(:text).once.returns("03 JUL 25 CLOSING BALANCE $3,776.45")
 
     statement = upload_paged_statement([
-      stub(text: "Statement period 04 Jun 2025 - 03 Jul 2025\n04 JUN 25 OPENING BALANCE $1,000.00"),
-      stub(text: "10 JUN 25 SALARY $2,776.45 $3,776.45"),
+      stub(runs: [], text: "Statement period 04 Jun 2025 - 03 Jul 2025\n04 JUN 25 OPENING BALANCE $1,000.00"),
+      stub(runs: [], text: "10 JUN 25 SALARY $2,776.45 $3,776.45"),
       last_page
     ])
 
@@ -648,11 +649,12 @@ class AccountStatementTest < ActiveSupport::TestCase
 
   test "reads the last page when the only closing label before it is a transaction" do
     last_page = mock("page 3")
+    last_page.stubs(:runs).returns([])
     last_page.expects(:text).once.returns("03 JUN 26 CLOSING BALANCE $2,000.00")
 
     statement = upload_paged_statement([
-      stub(text: "04 MAY 26 OPENING BALANCE $2,400.00\n19 MAY 26 CLOSING BALANCE TFR FROM 999-000000-0 $0.20 $1,009.45"),
-      stub(text: "20 MAY 26 SALARY $990.55 $2,000.00"),
+      stub(runs: [], text: "04 MAY 26 OPENING BALANCE $2,400.00\n19 MAY 26 CLOSING BALANCE TFR FROM 999-000000-0 $0.20 $1,009.45"),
+      stub(runs: [], text: "20 MAY 26 SALARY $990.55 $2,000.00"),
       last_page
     ])
 
@@ -662,9 +664,9 @@ class AccountStatementTest < ActiveSupport::TestCase
 
   test "keeps the period from the first pages when the last page is read for its balances" do
     statement = upload_paged_statement([
-      stub(text: "Opening balance $1,000.00"),
-      stub(text: "10 May 26 SALARY $1,000.00 $2,000.00"),
-      stub(text: "Bonus offer 01 Jun 2026 to 30 Jun 2026\nClosing balance $2,000.00")
+      stub(runs: [], text: "Opening balance $1,000.00"),
+      stub(runs: [], text: "10 May 26 SALARY $1,000.00 $2,000.00"),
+      stub(runs: [], text: "Bonus offer 01 Jun 2026 to 30 Jun 2026\nClosing balance $2,000.00")
     ], filename: "statement_2026-05.pdf")
 
     assert_equal Date.new(2026, 5, 1), statement.period_start_on
@@ -675,11 +677,12 @@ class AccountStatementTest < ActiveSupport::TestCase
 
   test "does not read past the second page when both balances are on the first" do
     last_page = mock("page 3")
+    last_page.stubs(:runs).returns([])
     last_page.expects(:text).never
 
     statement = upload_paged_statement([
-      stub(text: "04 JUN 25 OPENING BALANCE $1,000.00\n03 JUL 25 CLOSING BALANCE $3,776.45"),
-      stub(text: "10 JUN 25 SALARY $2,776.45 $3,776.45"),
+      stub(runs: [], text: "04 JUN 25 OPENING BALANCE $1,000.00\n03 JUL 25 CLOSING BALANCE $3,776.45"),
+      stub(runs: [], text: "10 JUN 25 SALARY $2,776.45 $3,776.45"),
       last_page
     ])
 

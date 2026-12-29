@@ -324,6 +324,7 @@ class AccountStatement::TextMetadataParser
 
       amounts = amounts_in(@text[header_index..]).first(4)
       return nil if amounts.size < 4
+      return nil if contradicts_labels?(amounts.first, amounts.last)
 
       adds_up_as = CLASSIFICATIONS.select { |classification| adds_up?(amounts, classification) }
       [ [ amounts.first, amounts.last ], adds_up_as ] if adds_up_as.any?
@@ -336,6 +337,16 @@ class AccountStatement::TextMetadataParser
       opening = self.class.signed_amount(opening.value, opening.side, classification)
       closing = self.class.signed_amount(closing.value, closing.side, classification)
       (opening + money_in.value - money_out.value - closing).abs <= TOLERANCE
+    end
+
+    # Two columns side by side ("Closing balance 1,200.00   Money out 401.26")
+    # can add up in reading order while the table's ends are not the balances.
+    # A balance printed on its label's own line settles which is which.
+    def contradicts_labels?(opening, closing)
+      [ [ OPENING_PATTERN, opening ], [ CLOSING_PATTERN, closing ] ].any? do |pattern, amount|
+        stated = amount_after_label(pattern, same_line: true)
+        stated && stated.value != amount.value
+      end
     end
 
     def parse_labelled_balances
@@ -352,7 +363,7 @@ class AccountStatement::TextMetadataParser
     # line holds every column, so it never falls through. A label followed by
     # other words ("CLOSING BALANCE TFR FROM ...") is a transaction, not the
     # balance.
-    def amount_after_label(pattern)
+    def amount_after_label(pattern, same_line: false)
       lines = @text.lines
       lines.each_with_index do |line, index|
         match = line.match(pattern)
@@ -364,7 +375,7 @@ class AccountStatement::TextMetadataParser
 
         amount = amounts_in(rest).first
         return with_label_details(amount, details) if amount
-        next if line.scan(BALANCE_LABEL_PATTERN).size > 1
+        next if same_line || line.scan(BALANCE_LABEL_PATTERN).size > 1
 
         following = lines[(index + 1)..].find { |candidate| candidate.strip.present? }
         amount = following && amounts_in(following).first
