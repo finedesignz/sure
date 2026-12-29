@@ -16,7 +16,7 @@ class QuickbooksItem::Syncer
     quickbooks_item.courier.deliver
     follow_up_at(quickbooks_item.outbox.next_send_at)
   rescue => error
-    quickbooks_item.log!("sync_failed", level: "error", code: error.class.name.demodulize, message: error.message)
+    quickbooks_item.log!("sync_failed", level: "error", code: error.class.name.demodulize, message: said_to_member(error))
     follow_up_at(RETRY_FAILED_SYNC_AFTER.from_now) unless keeps_failing?
     raise
   end
@@ -27,6 +27,13 @@ class QuickbooksItem::Syncer
 
   private
     attr_reader :quickbooks_item
+
+    # Intuit's own sign-in messages are English.
+    def said_to_member(error)
+      return error.message unless error.is_a?(Provider::QuickbooksOnline::Error) && error.reauthorize?
+
+      I18n.t("quickbooks_items.sign_in_lost")
+    end
 
     def keeps_failing?
       quickbooks_item.logs.where(event: "sync_failed", created_at: 1.day.ago..).count >= MAX_FAILED_SYNCS

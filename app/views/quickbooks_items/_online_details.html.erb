@@ -1,0 +1,12 @@
+<%# locals: (quickbooks_item:) %>
+<div class="flex flex-wrap items-center gap-3">
+  <%= render DS::Pill.new(label: t("quickbooks_items.online_details.#{quickbooks_item.environment}"),
+        tone: quickbooks_item.environment == "sandbox" ? :amber : :gray, marker: false) %>
+  <% unless quickbooks_item.connected? && quickbooks_item.good? %>
+    <% unless quickbooks_item.connected? %>
+      <p class="text-sm text-secondary"><%= t("quickbooks_items.online_details.disconnected") %></p>
+    <% end %>
+    <%= render DS::Button.new(text: t("quickbooks_items.online_details.reconnect"), method: :post, data: { turbo: false },
+          href: reauthorize_quickbooks_online_connection_path(quickbooks_item)) %>
+  <% end %>
+</div>

@@ -1,0 +1,17 @@
+<%= settings_section title: t("quickbooks_items.connect_online.title") do %>
+  <%= render "settings/providers/setup_steps",
+        steps: [
+          t("quickbooks_items.connect_online.step_1_html", link: link_to("developer.intuit.com", "https://developer.intuit.com/", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")),
+          t("quickbooks_items.connect_online.step_2_html", callback_url: tag.code(callback_quickbooks_online_connections_url, class: "break-all")),
+          t("quickbooks_items.connect_online.step_3")
+        ] %>
+
+  <%= styled_form_with url: quickbooks_online_connections_path, scope: :quickbooks_item, data: { turbo: false }, class: "space-y-3" do |form| %>
+    <%= form.select :environment,
+          Provider::QuickbooksOnline::ENVIRONMENTS.keys.map { |key| [ t("quickbooks_items.connect_online.environments.#{key}"), key ] },
+          { label: t("quickbooks_items.connect_online.environment"), selected: "sandbox" } %>
+    <%= form.text_field :client_id, label: t("quickbooks_items.connect_online.client_id"), required: true, autocomplete: "off" %>
+    <%= form.password_field :client_secret, label: t("quickbooks_items.connect_online.client_secret"), required: true, autocomplete: "off" %>
+    <%= form.submit t("quickbooks_items.connect_online.connect") %>
+  <% end %>
+<% end %>
