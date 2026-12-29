@@ -5,6 +5,7 @@ en:
       bank_type: '"%{name}" is an account of type %{type} in QuickBooks. A bank account can only go to a Bank account, so pick another name under "Where things go".'
       blank_name: '"%{name}" has no characters QuickBooks Desktop can store. Give it another name under "Where things go".'
       category_type: '"%{name}" is an account of type %{type} in QuickBooks, which can''t hold a category. Pick another name under "Where things go".'
+      clearing_type: '"%{name}" is an account of type %{type} in QuickBooks, where a transfer would count as money spent or earned. Pick another name under "Where things go".'
       credit_card_type: '"%{name}" is an account of type %{type} in QuickBooks. A credit card can only go to a Credit Card account, so pick another name under "Where things go".'
       currency: '"%{name}" is kept in %{currency} in QuickBooks. Sure sends only your home currency, so pick another name under "Where things go".'
       inactive: '"%{name}" is inactive in QuickBooks. Make it active there, or pick another name under "Where things go".'

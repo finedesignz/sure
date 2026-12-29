@@ -266,8 +266,11 @@ class QuickbooksItem::Desktop::Conversation
     # then is it taken to be absent.
     def search_on(posting, type, result)
       search = state.fetch("search")
-      known_ids = item.postings.sent.where(remote_type: type, date: posting.date).pluck(:remote_id)
-      search["alike"] ||= result.alike?(posting, type, known_ids: known_ids)
+      # Among what changed since, one of the same amount may be it, moved.
+      moved = search["changed"].present?
+      known = item.postings.sent.where(remote_type: type)
+      known = known.where(date: posting.date) unless moved
+      search["alike"] ||= result.alike?(posting, type, known_ids: known.pluck(:remote_id), any_date: moved)
 
       if result.next_page
         search["page"] = result.next_page
@@ -349,6 +352,7 @@ class QuickbooksItem::Desktop::Conversation
       message = message.presence || problem(:unclear_answer)
       session.update!(posting: nil)
       outbox.postpone!(posting, code: code.presence || "unclear_answer", message: message)
+      item.report_web_connector_problem(message)
       raise Stop.new(message, logged: true)
     end
 
@@ -424,6 +428,7 @@ class QuickbooksItem::Desktop::Conversation
       mapping = item.mappings.find_by(id: state["mapping_id"])
       return unless posting && mapping
 
+      item.report_web_connector_problem(message.presence || problem(:unclear_answer))
       hold_back(posting, mapping, problem(reason, name: mapping.remote_name, reason: message.presence || problem(:unclear_answer)), **recheck)
     end
 

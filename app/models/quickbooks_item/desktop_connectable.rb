@@ -173,6 +173,10 @@ module QuickbooksItem::DesktopConnectable
     return if last&.event == "sync_failed" && last.message == message
 
     log!("sync_failed", level: "error", message: message)
+    report_web_connector_problem(message)
+  end
+
+  def report_web_connector_problem(message)
     DebugLogEntry.capture(
       category: "provider_sync_error", level: "error", source: self.class.name, provider_key: "quickbooks",
       family: family, message: message, metadata: { quickbooks_item_id: id }

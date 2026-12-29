@@ -17,6 +17,8 @@ class QuickbooksItem::Desktop::Accounts
   # Types that need more than an amount to post to, or take no postings at all.
   # Any other will do for a category: some belong under, say, Equity.
   RESERVED_TYPES = %w[Bank CreditCard AccountsReceivable AccountsPayable NonPosting].freeze
+  # A transfer leg posted there would count as money spent or earned.
+  NOT_FOR_CLEARING = (RESERVED_TYPES + %w[Income OtherIncome Expense OtherExpense CostOfGoodsSold]).freeze
 
   # @param known [Hash] what an earlier call of the session left in #known
   def initialize(known, home_currency_name: nil)
@@ -88,8 +90,13 @@ class QuickbooksItem::Desktop::Accounts
     end
 
     def check_type(mapping, path, type)
-      fits = mapping.bank? || mapping.credit_card? ? type == NEW_TYPES.fetch(mapping.kind) : RESERVED_TYPES.exclude?(type)
-      unusable(mapping, :"#{mapping.kind.in?(%w[bank credit_card]) ? mapping.kind : "category"}_type", name: path, type: type_name(type)) unless fits
+      register = mapping.bank? || mapping.credit_card?
+      refused = mapping.clearing? ? NOT_FOR_CLEARING : RESERVED_TYPES
+      fits = register ? type == NEW_TYPES.fetch(mapping.kind) : refused.exclude?(type)
+      return if fits
+
+      reason = register || mapping.clearing? ? :"#{mapping.kind}_type" : :category_type
+      unusable(mapping, reason, name: path, type: type_name(type))
     end
 
     # An amount sent to an account in another currency is read as that currency.

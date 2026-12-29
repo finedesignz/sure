@@ -7,6 +7,8 @@ module QuickbooksItem::Desktop::Qbxml
   # A search is read this many transactions at a time, so that no answer is too
   # big to take.
   PAGE_SIZE = 500
+  # Journal entries come with their lines.
+  JOURNAL_PAGE_SIZE = 100
   # The clock of the QuickBooks computer may differ from Sure's.
   CLOCK_MARGIN = 7.days
 
@@ -76,7 +78,7 @@ module QuickbooksItem::Desktop::Qbxml
       paging = iterator_id ? { iterator: "Continue", iteratorID: iterator_id } : { iterator: "Start" }
       message_set do |xml|
         xml.public_send(:"#{type}QueryRq", requestID: posting.request_id, **paging) do
-          xml.MaxReturned PAGE_SIZE
+          xml.MaxReturned(type == "JournalEntry" ? JOURNAL_PAGE_SIZE : PAGE_SIZE)
           if changed
             xml.ModifiedDateRangeFilter { xml.FromModifiedDate((posting.created_at - CLOCK_MARGIN).to_date.iso8601) }
           else

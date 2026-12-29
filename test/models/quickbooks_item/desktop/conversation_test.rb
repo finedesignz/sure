@@ -428,6 +428,43 @@ class QuickbooksItem::Desktop::ConversationTest < ActiveSupport::TestCase
     assert_match "<ModifiedDateRangeFilter>", @quickbooks.requests.last
   end
 
+  test "leaves a lost transaction to the member when it may have been moved and retagged" do
+    entry = create_settled_transaction
+    ticket, request = reach_posting(@quickbooks)
+    @quickbooks.process(request)
+    @quickbooks.forget_message_sets
+    close(ticket)
+    stored = @quickbooks.transactions.sole
+    stored.xpath(".//Memo").each { |memo| memo.content = "Tidied by the bookkeeper" }
+    stored.at_xpath(".//TxnDate").content = (entry.date - 90).iso8601
+
+    travel(10.minutes) { run_session(@quickbooks) }
+
+    assert_equal 1, @quickbooks.transactions.size
+    assert_equal [ @item.postings.sole ], @item.postings.needs_attention
+  end
+
+  [ "Expense", "Income", "CostOfGoodsSold" ].each do |type|
+    test "posts no transfer against an account of type #{type}" do
+      quickbooks = FakeQuickbooks.new("Transfers" => type)
+      create_settled_transaction(category: nil).entryable.update!(kind: "funds_movement")
+
+      run_session(quickbooks)
+
+      assert_empty quickbooks.transactions
+      assert_match "Transfers", @item.mappings.where.not(problem: nil).sole.problem
+    end
+  end
+
+  test "reports an unanswered posting to the support log" do
+    create_settled_transaction
+    ticket, = reach_posting(@quickbooks)
+
+    answer(ticket, "", hresult: "0x80040408", message: "Could not start QuickBooks.")
+
+    assert_equal 1, DebugLogEntry.where(provider_key: "quickbooks", family: @item.family).count
+  end
+
   test "reads a long search in pages" do
     create_settled_transaction
     ticket, request = reach_posting(@quickbooks)

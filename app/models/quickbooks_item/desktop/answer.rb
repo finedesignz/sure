@@ -54,11 +54,12 @@ class QuickbooksItem::Desktop::Answer
     end
 
     # Whether one of the transactions could be the posting with its memo edited:
-    # the same day and amount, and neither marked nor known as another posting.
-    def alike?(posting, type, known_ids: [])
+    # the same amount and, unless `any_date`, the same day, and neither marked nor
+    # known as another posting.
+    def alike?(posting, type, known_ids: [], any_date: false)
       records(type).any? do |record|
         next if known_ids.include?(record.at_xpath("./TxnID")&.text)
-        next if record.at_xpath("./TxnDate")&.text.to_s != posting.date.iso8601
+        next if !any_date && record.at_xpath("./TxnDate")&.text.to_s != posting.date.iso8601
 
         amount = record.at_xpath("./Amount | ./DepositTotal | ./JournalDebitLine/Amount")&.text
         amount.to_d == posting.amount.round(2) && !QuickbooksPosting.marked?(record.xpath(".//Memo").map(&:text))

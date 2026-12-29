@@ -95,6 +95,11 @@ class QuickbooksItem::Desktop::QbxmlTest < ActiveSupport::TestCase
     assert_equal %w[2026-10-31 2027-01-01], query.xpath("./TxnDateRangeFilter/*").map(&:text)
   end
 
+  test "asks for fewer journal entries at a time, which carry their lines" do
+    assert_equal "500", query_for("Check", request_for("expense")).at_xpath("./MaxReturned").text
+    assert_equal "100", query_for("JournalEntry", request_for("transfer", counter: "credit_card")).at_xpath("./MaxReturned").text
+  end
+
   test "adds an account under its parent" do
     request = QuickbooksItem::Desktop::Qbxml.account_add(name: "Hotels", type: "Expense", parent_id: "80000001-1")
 

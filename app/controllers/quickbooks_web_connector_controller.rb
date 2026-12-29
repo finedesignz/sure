@@ -16,7 +16,7 @@ class QuickbooksWebConnectorController < ApplicationController
 
   def create
     body = read_body
-    return render_fault("Client", "Request too large", status: :content_too_large) unless body
+    return too_large unless body
 
     call = QuickbooksItem::Desktop::Soap.parse(body, action: request.headers["SOAPAction"])
     result = QuickbooksItem::Desktop::WebService.new.call(call.operation, call.arguments)
@@ -25,10 +25,22 @@ class QuickbooksWebConnectorController < ApplicationController
     render_fault("Client", error.message)
   rescue => error
     Rails.error.report(error, handled: true, context: { operation: call&.operation })
+    capture("QuickBooks Web Connector request failed", operation: call&.operation, error: error.class.name)
     render_fault("Server", "Something went wrong")
   end
 
   private
+    def too_large
+      # An answer this long stops a run from ever finishing.
+      capture("QuickBooks Web Connector request was too large", bytes: request.content_length)
+      render_fault("Client", "Request too large", status: :content_too_large)
+    end
+
+    def capture(message, **metadata)
+      DebugLogEntry.capture(category: "provider_sync_error", level: "error", source: self.class.name,
+                            provider_key: "quickbooks", message: message, metadata: metadata)
+    end
+
     # @return [String, nil] nil when it is too large
     def read_body
       body = request.body.read(MAX_BODY_SIZE_WITHOUT_TICKET + 1).to_s

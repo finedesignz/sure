@@ -201,9 +201,10 @@ The page offers "Check accounts again" instead when an account has a problem.
   memory, but remembers only so many. So every memo ends in `[Sure <request_id>]`,
   and before a repeat Sure asks for the transactions of that type a month around
   its day, then for those entered or changed since the posting was made, whatever
-  their date, 500 to a page. Tag found: confirmed. Not found: the same bytes go
+  their date, 500 to a page (100 for journal entries). Tag found: confirmed. Not found: the same bytes go
   again, if `may_repeat?` says so. An unmarked transaction of that type, day and
-  amount might be it, edited, so then the member decides. A parked posting lets
+  amount, or of that type and amount among those changed since, might be it,
+  edited, so then the member decides. A parked posting lets
   later ones go on. Any other answer: nothing is sent. The next new posting names
   the last one that was settled at the first sending as `oldMessageSetID`, which
   lets QuickBooks forget it.
@@ -218,7 +219,8 @@ The page offers "Check accounts again" instead when an account has a problem.
   including 3231 and message set errors such as 9001, is open.
 - **Accounts** are looked up by name before anything is added. A bank or card must
   be that type; a category may be any type except bank, card, receivable, payable
-  and non-posting. An account that is inactive, unfit or can't be added holds
+  and non-posting; the Transfers account also can't be an income, expense or cost
+  of goods sold one. An account that is inactive, unfit or can't be added holds
   back what posts to it, and the rest goes on. So does a transfer whose two sides
   are one account in QuickBooks. Names are kept without emoji, as QuickBooks would.
 - **Closing date.** A posting on or before it is rejected unsent. If the date can't
@@ -230,3 +232,6 @@ The page offers "Check accounts again" instead when an account has a problem.
 - **Home currency** is read from a company with several currencies. QuickBooks doesn't
   tell it for one with a single currency, so Sure takes the family's and the page asks
   the member to check it. It is stored then, so a later change in Sure doesn't move it.
+
+A company with several currencies says which is its home currency. Any other
+doesn't, so Sure takes the family's and the member can correct it under Settings.
