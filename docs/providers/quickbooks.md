@@ -20,6 +20,8 @@ on preview features.
   legs cancel out. A leg matched after the other was sent, say as an expense, is
   posted to that same place, so it cancels out there.
 - The parts of a split transaction, not the whole.
+- Each transaction's name as the memo. Sure names a transfer after its other
+  account; if the sender can't open that account, the memo says "Transfer".
 
 [`QuickbooksItem::Planner`](../../app/models/quickbooks_item/planner.rb) holds
 back what is likely to change, because a sent transaction can't be taken back:
@@ -66,6 +68,9 @@ way to send. An edition must keep to this order:
 3. Then exactly one of:
    - `confirm!` when QuickBooks says it stored it;
    - `reject!` **only** when QuickBooks says it stored nothing;
+   - `refused_repeat!` when QuickBooks refuses a request that was sent before.
+     The first sending may be stored all the same, so the posting keeps its
+     claims, is not repeated on its own again and waits for the member;
    - `postpone!` for anything else, including no answer. The same request is
      repeated under the same `request_id`, with growing delays, up to
      `MAX_ATTEMPTS`.
@@ -73,8 +78,12 @@ way to send. An edition must keep to this order:
 Before a repeat, call `attempt!`, so looking counts as one, then look for the record in QuickBooks. Not finding it is no proof: its
 mark can be edited. So ask `may_repeat?` right before sending again. It says no, and
 leaves the posting to the member, when QuickBooks holds a record that looks like it,
-when three days have passed, or when the account was switched off. The member then
-says that it is there (`settle!`), or has it sent once more (`retry!`).
+when three days have passed, or when a repeat was refused. The member then says
+that it is there (`settle!`), or has it sent once more (`retry!`).
+
+While an account is switched off, its unanswered postings are parked. A parked
+posting whose account is switched on again within the three days is repeated
+without asking; after that the member decides.
 
 Whether QuickBooks may hold a posting is `handed_over?`, never the attempt count,
 which a manual retry resets. Only a posting that wasn't handed over may be refused

@@ -6,7 +6,8 @@
 # 2. #attempt! saves the exact request first. Until QuickBooks answers, only
 #    that request is repeated, under the same request_id.
 # 3. #reject! is only for an answer that says QuickBooks stored nothing. No
-#    answer, or an unclear one, is #postpone!.
+#    answer, or an unclear one, is #postpone!. A refusal of a repeat says nothing
+#    about the first sending, so it is #refused_repeat!.
 class QuickbooksItem::Outbox
   MAX_ATTEMPTS = 10
   # 20 characters: Desktop accepts at most 23.
@@ -15,6 +16,7 @@ class QuickbooksItem::Outbox
   LONGEST_RETRY_AFTER = 6.hours
   RECHECK_ACCOUNT_AFTER = 1.day
   PARKED = "parked".freeze
+  REPEAT_REFUSED = "repeat_refused".freeze
   LONGEST_PARKING = 1.day
   REPEAT_FOR = 3.days
 
@@ -140,6 +142,19 @@ class QuickbooksItem::Outbox
     end
   end
 
+  # QuickBooks refused a request that was sent before. An earlier sending may be
+  # stored all the same, so the posting keeps its claims and is left to the
+  # member. It is not repeated on its own again.
+  def refused_repeat!(posting, code:, message:)
+    posting.with_lock do
+      next unless posting.sending?
+
+      posting.update!(error_code: REPEAT_REFUSED, error_message: I18n.t("quickbooks_items.repeat_refused", message: message),
+                      repeat_until: Time.current, cleared_to_repeat: false, next_attempt_at: LONGEST_PARKING.from_now)
+      item.log!("needs_attention", posting: posting, level: "error", code: code, message: message)
+    end
+  end
+
   def postpone!(posting, code:, message:, retry_at: nil)
     posting.update!(error_code: code, error_message: message, next_attempt_at: retry_at || posting.next_attempt_at)
 
@@ -174,6 +189,9 @@ class QuickbooksItem::Outbox
         false
       elsif !current.sends?(posting)
         park!(posting, message: I18n.t("quickbooks_items.parked"))
+        false
+      elsif posting.error_code == REPEAT_REFUSED
+        posting.update!(next_attempt_at: LONGEST_PARKING.from_now)
         false
       elsif posting.cleared_to_repeat?
         posting.update!(cleared_to_repeat: false, repeat_until: REPEAT_FOR.from_now)
@@ -240,10 +258,18 @@ class QuickbooksItem::Outbox
   private
     attr_reader :item
 
+    # Whether planning the claimed entries again, with today's settings, gives
+    # the same posting. Anything that changed them since the claim shows there.
     def still_sent?(posting)
       current = QuickbooksItem.find(item.id)
-      wanted = posting.posting_entries.minimum(:date) >= current.start_date && (current.send_uncategorized? || !posting.uncategorized?)
-      wanted && current.sending? && current.sends?(posting) && QuickbooksPosting.outdated.where(id: posting.id).none?
+      return false unless current.sending?
+
+      entry_ids = posting.posting_entries.pluck(:entry_id).sort
+      current.planner(only: entry_ids, replacing: posting).documents.any? do |document|
+        document.entries.map(&:id).sort == entry_ids &&
+          [ document.kind, document.date, document.amount, document.currency ] == [ posting.kind, posting.date, posting.amount, posting.currency ] &&
+          document.to_h_for_posting.stringify_keys == posting.document
+      end
     end
 
     def relink!(claims, root)
