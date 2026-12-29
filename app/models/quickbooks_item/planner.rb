@@ -256,16 +256,39 @@ class QuickbooksItem::Planner
     end
 
     # A transfer is named after its other account, which may be one the sender
-    # can't open. Such a name stays out of QuickBooks.
+    # can't open. Such a name stays out of QuickBooks. The account may have been
+    # renamed since, so where the other side is known, the name has to be one the
+    # sender can read today.
     def memo_for(entry)
       named = entry.name[TRANSFER_NAME, :account]
       return entry.name unless named
 
-      transfer = entry.entryable.transfer
-      other = transfer && [ transfer.inflow_transaction, transfer.outflow_transaction ]
-        .find { |side| side && side.id != entry.entryable_id }&.entry&.account
-      hidden = other ? !readable_account_ids.include?(other.id) : hidden_account_names.include?(named)
+      other = other_account_of(entry.entryable)
+      hidden = if other
+        !readable_account_ids.include?(other.id) || !readable_account_names.include?(named)
+      else
+        hidden_account_names.include?(named)
+      end
       hidden ? I18n.t("quickbooks_items.private_transfer") : entry.name
+    end
+
+    # Also for a fee, and for a side of a match the member rejected.
+    def other_account_of(transaction)
+      transfer = transaction.transfer || (transaction.transfer_id && Transfer.find_by(id: transaction.transfer_id))
+      sides = transfer || RejectedTransfer.where(inflow_transaction_id: transaction.id)
+        .or(RejectedTransfer.where(outflow_transaction_id: transaction.id)).order(:created_at).last
+      return unless sides
+
+      ids = [ sides.inflow_transaction_id, sides.outflow_transaction_id ]
+      # A fee hangs off the transfer without being a side: it names the account
+      # the money went to, or came from.
+      entries = Entry.where(entryable_type: "Transaction", entryable_id: ids - [ transaction.id ]).includes(:account).to_a
+      other = entries.one? ? entries.first : entries.find { |entry| entry.account_id != transaction.entry.account_id }
+      other&.account
+    end
+
+    def readable_account_names
+      @readable_account_names ||= item.family.accounts.where(id: readable_account_ids.to_a).pluck(:name).to_set
     end
 
     def readable_account_ids
