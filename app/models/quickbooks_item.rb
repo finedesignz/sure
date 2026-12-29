@@ -10,7 +10,7 @@
 # reconnect.
 class QuickbooksItem < ApplicationRecord
   include Syncable, Encryptable
-  include Online
+  include Online, DesktopConnectable
 
   if encryption_ready?
     encrypts :client_secret
@@ -29,7 +29,7 @@ class QuickbooksItem < ApplicationRecord
   COURIERS = { "online" => "QuickbooksItem::OnlineCourier" }.freeze
 
   # Editions a member can connect today.
-  CONNECTABLE_EDITIONS = %w[online].freeze
+  CONNECTABLE_EDITIONS = %w[online desktop].freeze
 
   enum :edition, { online: "online", desktop: "desktop" }, validate: true
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
@@ -87,6 +87,13 @@ class QuickbooksItem < ApplicationRecord
 
   def name_limit
     EDITION_NAME_LIMITS.fetch(edition)
+  end
+
+  # An account name as QuickBooks will hold it. Two names that differ only in what
+  # an edition drops are one account there.
+  def clean_account_name(name)
+    name = QuickbooksItem::Desktop::Qbxml.text(name) if desktop?
+    QuickbooksMapping.clean_path(name)
   end
 
   # Accounts that may be sent: the sender can open them, reports include them,
@@ -156,7 +163,7 @@ class QuickbooksItem < ApplicationRecord
 
     # What QuickBooks refused elsewhere, it doesn't hold.
     elsewhere = QuickbooksPosting.where.not(status: "rejected")
-      .where(quickbooks_item_id: QuickbooksItem.where(edition: edition, company_key: company_key).select(:id))
+      .where(quickbooks_item_id: same_company_items.select(:id))
       .where("quickbooks_postings.status = 'sent' OR quickbooks_postings.request_body IS NOT NULL OR quickbooks_postings.created_at > ?", ABANDONED_CLAIM_AFTER.ago)
     posting_entries.or(QuickbooksPostingEntry.where(quickbooks_posting_id: elsewhere.select(:id)))
   end
@@ -217,6 +224,7 @@ class QuickbooksItem < ApplicationRecord
   def disconnect!
     update!(connected_at: nil, sending_enabled: false, status: :good)
     revoke_online_authorization if online?
+    web_connector_session&.finish!
     log!("disconnected")
   end
 
@@ -225,6 +233,10 @@ class QuickbooksItem < ApplicationRecord
   end
 
   private
+    def same_company_items
+      QuickbooksItem.where(edition: edition, company_key: company_key)
+    end
+
     def selectable_account_ids
       @selectable_account_ids ||= selectable_accounts.pluck(:id).to_set
     end

@@ -82,7 +82,9 @@ class QuickbooksItemsController < ApplicationController
     end
 
     def settings_params
-      params.require(:quickbooks_item).permit(:start_date, :send_uncategorized, :sending_enabled)
+      permitted = %i[start_date send_uncategorized sending_enabled]
+      permitted << :home_currency if @quickbooks_item.currency_correctable?
+      params.require(:quickbooks_item).permit(permitted)
     end
 
     def mapping_params

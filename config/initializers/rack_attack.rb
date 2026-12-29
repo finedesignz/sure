@@ -208,6 +208,22 @@ class Rack::Attack
     financekit_publisher_id.call(request)
   end
 
+  # The QuickBooks Web Connector signs in with a login of its own. Recognized by
+  # the SOAPAction header alone: the controller refuses a sign-in without it, and
+  # no spelling of the path gets around it. The passwords are random and Sure's
+  # own, so there is no second throttle by user name, which sits in the XML body.
+  throttle("quickbooks_web_connector/ip", limit: 10, period: 1.minute) do |request|
+    request.ip if request.post? && request.get_header("HTTP_SOAPACTION").to_s.match?(%r{/authenticate"*\s*\z})
+  end
+
+  # Everything else on that address, answered or not, still parses XML. A run of 100
+  # postings makes some 250 calls within minutes, and an office may run several
+  # companies from one address. Rails takes doubled and trailing slashes for the
+  # same path, so they count too.
+  throttle("quickbooks_web_connector/calls", limit: 1500, period: 5.minutes) do |request|
+    request.ip if ActionDispatch::Journey::Router::Utils.normalize_path(request.path) == "/quickbooks/web_connector"
+  end
+
   # The background jobs console lives under /settings (so its polling GET
   # isn't throttled), but its mutation is destructive and super-admin only —
   # rate limit it independently.

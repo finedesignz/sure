@@ -1,0 +1,6 @@
+<?xml version="1.0" ?>
+<QBXML>
+<QBXMLMsgsRs newMessageSetID="REQUEST" messageSetStatusCode="0">
+<CheckAddRs statusCode="0" statusSeverity="Info" statusMessage="Status OK" />
+</QBXMLMsgsRs>
+</QBXML>

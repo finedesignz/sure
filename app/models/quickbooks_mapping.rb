@@ -21,6 +21,8 @@ class QuickbooksMapping < ApplicationRecord
 
   normalizes :remote_name, with: ->(name) { clean_path(name) }
 
+  before_validation -> { self.remote_name = quickbooks_item.clean_account_name(remote_name) }, if: -> { remote_name_changed? && quickbooks_item }
+
   validates :key, presence: true, uniqueness: { scope: :quickbooks_item_id }
   validates :remote_name, presence: true
   validate :segments_fit_quickbooks, if: :remote_name_changed?

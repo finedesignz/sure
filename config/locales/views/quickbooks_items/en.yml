@@ -102,6 +102,8 @@ en:
       requires_update: QuickBooks no longer accepts this connection. Reconnect to carry on.
       settings:
         accounts: Accounts to send
+        home_currency: Company currency
+        home_currency_hint: The home currency of the company in QuickBooks. Sure sends only transactions in it.
         save: Save settings
         send_uncategorized: Send transactions without a category
         sending_enabled: Send to QuickBooks

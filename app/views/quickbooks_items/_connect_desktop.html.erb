@@ -1,0 +1,10 @@
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <div class="space-y-4">
+    <p class="text-sm text-secondary"><%= t(".requirements") %></p>
+    <% if @quickbooks_items.any? { |item| item.desktop? && !item.connected? } %>
+      <%= render DS::Alert.new(variant: :info, message: t(".reconnect_instead")) %>
+    <% end %>
+    <%= render DS::Button.new(text: t(".connect"), icon: "plug", method: :post, href: quickbooks_desktop_connections_path,
+          form: { data: { turbo: false } }) %>
+  </div>
+<% end %>

@@ -1,0 +1,4 @@
+<?xml version="1.0" ?>
+<QBXML>
+<QBXMLMsgsRs newMessageSetID="REQUEST" messageSetStatusCode="9001" statusMessage="The request checksum is not the same as the one recorded." />
+</QBXML>
