@@ -80,7 +80,7 @@ class QuickbooksOnlineConnectionsControllerTest < ActionDispatch::IntegrationTes
 
     get callback_quickbooks_online_connections_url(code: "c", realmId: "77", state: start_connecting)
 
-    assert_match "No answer", flash[:alert]
+    assert_equal I18n.t("quickbooks_online_connections.callback.failed"), flash[:alert]
   end
 
   test "only the connection's member can reconnect it" do

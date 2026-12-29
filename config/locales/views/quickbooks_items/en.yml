@@ -162,7 +162,7 @@ en:
       authorization_error: QuickBooks was not connected.
       company_mismatch: That is a different QuickBooks company, or one another member connected. Nothing was changed.
       currency_unknown: QuickBooks didn't say what this company's home currency is, so it wasn't connected. Please try again.
-      failed: "Connecting to QuickBooks failed: %{message}"
+      failed: Connecting to QuickBooks failed. Please try again.
       invalid_callback: That sign-in has expired. Please connect again.
       reconnected: QuickBooks reconnected. Sending carries on.
       success: QuickBooks connected. Nothing is sent until you switch on sending.
