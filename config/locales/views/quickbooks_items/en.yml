@@ -119,8 +119,10 @@ en:
     sync:
       success: Sync started.
     unconfirmed: QuickBooks never confirmed this one, and Sure can't tell whether it is there. Look for it in QuickBooks, and try again only if it isn't.
+    changed_unconfirmed: QuickBooks never confirmed this one, and it was removed or excluded in Sure since. Look for it in QuickBooks, and try again only if it isn't there and should be.
     private_transfer: Transfer
-    repeat_refused: 'QuickBooks refused it when Sure sent it again: %{message} The first sending may have arrived, so look in QuickBooks. If it is not there, enter it there yourself, then choose "It''s in QuickBooks".'
+    sign_in_lost: QuickBooks no longer accepts the sign-in. Reconnect the company.
+    repeat_refused: 'QuickBooks refused it when Sure sent it again: %{message} The first sending may have arrived, so look in QuickBooks. If it is not there, enter it there yourself, then choose "It''s in QuickBooks", not "Try again".'
     update:
       success: Settings saved.
     update_mappings:

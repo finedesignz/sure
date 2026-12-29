@@ -27,7 +27,7 @@ class QuickbooksMapping < ApplicationRecord
   validates :remote_name, presence: true
   validate :segments_fit_quickbooks, if: :remote_name_changed?
 
-  before_update -> { self.remote_id = self.problem = self.recheck_at = nil }, if: -> { remote_name_changed? && !remote_id_changed? }
+  before_update :forget_account, if: -> { remote_name_changed? && !remote_id_changed? }
 
   class << self
     def key_for(record)
@@ -50,6 +50,13 @@ class QuickbooksMapping < ApplicationRecord
   end
 
   private
+    # Written even where this copy holds nothing: a sync may have saved an id
+    # for the old name since it was read.
+    def forget_account
+      remote_id_will_change!
+      self.remote_id = self.problem = self.recheck_at = nil
+    end
+
     def segments_fit_quickbooks
       return if remote_name.blank? || quickbooks_item.nil?
 

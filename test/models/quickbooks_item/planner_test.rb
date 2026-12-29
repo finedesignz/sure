@@ -33,6 +33,20 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
     assert_equal [ "Payment to John Smith", "Transfer", "Transfer" ], plan.documents.map(&:memo).sort
   end
 
+  test "keeps a renamed private account's old name out of the memo" do
+    private_account = accounts(:connected)
+    transfer = create_settled_transfer(from: @checking, to: private_account)
+    transfer.outflow_transaction.entry.update!(name: "Transfer to Secret Savings")
+    fee = create_settled_transaction(account: @checking, amount: 2, name: "Transfer fee — Transfer to Secret Savings")
+    fee.entryable.update!(transfer_id: transfer.id)
+    rejected = create_settled_transaction(account: @checking, amount: 7, name: "Transfer to Secret Savings")
+    other = create_settled_transaction(account: private_account, amount: -7)
+    RejectedTransfer.create!(outflow_transaction_id: rejected.entryable_id, inflow_transaction_id: other.entryable_id)
+    private_account.update!(owner: users(:family_member), name: "Renamed Since")
+
+    assert_equal [ "Transfer", "Transfer", "Transfer" ], plan.documents.map(&:memo)
+  end
+
   test "books a document against its account and category" do
     create_settled_transaction(merchant: merchants(:netflix))
 

@@ -245,6 +245,27 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert outbox.may_repeat?(posting, alike: false)
   end
 
+  test "a failed lookup keeps the word that a repeat was refused" do
+    posting = unanswered_posting
+    outbox.refused_repeat!(posting, code: "6000", message: "Account deleted")
+    outbox.postpone!(posting.reload, code: "no_answer", message: "No answer")
+
+    assert_equal QuickbooksItem::Outbox::REPEAT_REFUSED, posting.reload.error_code
+    assert_match "Account deleted", posting.error_message
+    assert_includes @item.postings.needs_attention, posting
+  end
+
+  test "asks the member before repeating a transaction changed since it was sent" do
+    posting = unanswered_posting
+    @entry.destroy!
+
+    assert_not outbox.may_repeat?(posting.reload, alike: false)
+    assert_equal QuickbooksItem::Outbox::PARKED, posting.reload.error_code
+
+    outbox.retry!(posting)
+    assert outbox.may_repeat?(posting, alike: false)
+  end
+
   test "discards a refused posting, but never one the member settled" do
     posting = unanswered_posting
     outbox.settle!(QuickbooksPosting.find(posting.id))

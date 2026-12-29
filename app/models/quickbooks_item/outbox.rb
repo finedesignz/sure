@@ -152,11 +152,19 @@ class QuickbooksItem::Outbox
       posting.update!(error_code: REPEAT_REFUSED, error_message: I18n.t("quickbooks_items.repeat_refused", message: message),
                       repeat_until: Time.current, cleared_to_repeat: false, next_attempt_at: LONGEST_PARKING.from_now)
       item.log!("needs_attention", posting: posting, level: "error", code: code, message: message)
+      DebugLogEntry.capture(
+        category: "provider_sync_error", level: "error", source: self.class.name, provider_key: "quickbooks",
+        family: item.family, message: "QuickBooks refused a repeated posting",
+        metadata: { quickbooks_item_id: item.id, quickbooks_posting_id: posting.id, code: code }
+      )
     end
   end
 
   def postpone!(posting, code:, message:, retry_at: nil)
-    posting.update!(error_code: code, error_message: message, next_attempt_at: retry_at || posting.next_attempt_at)
+    # The member keeps reading why a repeat was refused, whatever a later
+    # lookup runs into.
+    said = posting.error_code == REPEAT_REFUSED ? {} : { error_code: code, error_message: message }
+    posting.update!(**said, next_attempt_at: retry_at || posting.next_attempt_at)
 
     if posting.attempts >= MAX_ATTEMPTS
       item.log!("needs_attention", posting: posting, level: "error", code: code, message: message)
@@ -196,6 +204,9 @@ class QuickbooksItem::Outbox
       elsif posting.cleared_to_repeat?
         posting.update!(cleared_to_repeat: false, repeat_until: REPEAT_FOR.from_now)
         true
+      elsif removed?(posting)
+        park!(posting, message: I18n.t("quickbooks_items.changed_unconfirmed"))
+        false
       elsif alike || !posting.repeatable?
         park!(posting, message: I18n.t("quickbooks_items.unconfirmed"))
         false
@@ -279,6 +290,13 @@ class QuickbooksItem::Outbox
           [ document.kind, document.date, document.amount, document.currency ] == [ posting.kind, posting.date, posting.amount, posting.currency ] &&
           document.to_h_for_posting.stringify_keys == posting.document
       end
+    end
+
+    # Whether the member has taken one of its transactions out of Sure. An edited
+    # one is still repeated, and then listed as changed.
+    def removed?(posting)
+      claimed = posting.posting_entries.pluck(:entry_id)
+      Entry.where(id: claimed, excluded: false).count < claimed.size
     end
 
     def relink!(claims, root)
