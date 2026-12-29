@@ -286,8 +286,10 @@ class QuickbooksItem::Outbox
     # Whether the member has taken one of its transactions out of Sure. An edited
     # one is still repeated, and then listed as changed.
     def removed?(posting)
-      claimed = posting.posting_entries.pluck(:entry_id)
-      Entry.where(id: claimed, excluded: false).count < claimed.size
+      posting.posting_entries.any? do |claim|
+        # A part of a split that came back keeps its old id; its whole stands for it.
+        claim.relinked_at ? !Entry.exists?(claim.root_entry_id) : !Entry.exists?(id: claim.entry_id, excluded: false)
+      end
     end
 
     def relink!(claims, root)
