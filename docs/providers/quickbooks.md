@@ -78,8 +78,8 @@ way to send. An edition must keep to this order:
 Before a repeat, call `attempt!`, so looking counts as one, then look for the record in QuickBooks. Not finding it is no proof: its
 mark can be edited. So ask `may_repeat?` right before sending again. It says no, and
 leaves the posting to the member, when QuickBooks holds a record that looks like it,
-when the transaction changed in Sure since it was first sent, when three days
-have passed, or when a repeat was refused. The member then says
+when the transaction was since deleted, excluded or split in Sure, when three
+days have passed, or when a repeat was refused. The member then says
 that it is there (`settle!`), or has it sent once more (`retry!`).
 
 While an account is switched off, its unanswered postings are parked. A parked
