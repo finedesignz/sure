@@ -266,6 +266,13 @@ class QuickbooksItem::OutboxTest < ActiveSupport::TestCase
     assert outbox.may_repeat?(posting, alike: false)
   end
 
+  test "repeats a split part that came back under a new id" do
+    posting = unanswered_posting
+    posting.posting_entries.sole.update!(entry_id: SecureRandom.uuid, relinked_at: Time.current)
+
+    assert outbox.may_repeat?(posting.reload, alike: false)
+  end
+
   test "discards a refused posting, but never one the member settled" do
     posting = unanswered_posting
     outbox.settle!(QuickbooksPosting.find(posting.id))
