@@ -115,16 +115,65 @@ Deferred. Tracked but not in the current roadmap.
 
 ## Traceability
 
-Filled in during roadmap creation.
+Phase details are in `.planning/ROADMAP.md`.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| GATE-01 | Phase 1 | Pending |
+| GATE-02 | Phase 1 | Pending |
+| GATE-03 | Phase 2 | Pending |
+| GATE-04 | Phase 2 | Pending |
+| GATE-05 | Phase 1 | Pending |
+| GATE-06 | Phase 2 | Pending |
+| DATA-01 | Phase 3 | Pending |
+| DATA-02 | Phase 4 | Pending |
+| DATA-03 | Phase 4 | Pending |
+| DATA-04 | Phase 4 | Pending |
+| TAX-01 | Phase 3 | Pending |
+| TAX-02 | Phase 3 | Pending |
+| TAX-03 | Phase 3 | Pending |
+| TAX-04 | Phase 3 | Pending |
+| TAX-05 | Phase 3 | Pending |
+| AUDIT-01 | Phase 5 | Pending |
+| AUDIT-02 | Phase 5 | Pending |
+| AUDIT-03 | Phase 5 | Pending |
+| AUDIT-04 | Phase 5 | Pending |
+| AUDIT-05 | Phase 5 | Pending |
+| AUDIT-06 | Phase 6 | Pending |
+| AUDIT-07 | Phase 6 | Pending |
+| AUDIT-08 | Phase 6 | Pending |
+| SYNC-01 | Phase 9 | Pending |
+| SYNC-02 | Phase 9 | Pending |
+| SYNC-03 | Phase 9 | Pending |
+| SYNC-04 | Phase 9 | Pending |
+| SYNC-05 | Phase 9 | Pending |
+| SYNC-06 | Phase 9 | Pending |
+| SYNC-07 | Phase 9 | Pending |
+| SYNC-08 | Phase 9 | Pending |
+| SYNC-09 | Phase 11 | Pending |
+| QBO-01 | Phase 11 | Pending |
+| QBO-02 | Phase 11 | Pending |
+| QBO-03 | Phase 11 | Pending |
+| QBO-04 | Phase 11 | Pending |
+| QBO-05 | Phase 11 | Pending |
+| QBO-06 | Phase 12 | Pending |
+| QBO-07 | Phase 12 | Pending |
+| REVIEW-01 | Phase 7 | Pending |
+| REVIEW-02 | Phase 7 | Pending |
+| REVIEW-03 | Phase 10 | Pending |
+| REVIEW-04 | Phase 10 | Pending |
+| REVIEW-05 | Phase 12 | Pending |
+| REVIEW-06 | Phase 8 | Pending |
+| REVIEW-07 | Phase 8 | Pending |
+| QBD-01 | Phase 13 | Pending |
+| QBD-02 | Phase 13 | Pending |
+| QBD-03 | Phase 13 | Pending |
 
 **Coverage:**
 - v1 requirements: 49 total
-- Mapped to phases: 0
-- Unmapped: 49
+- Mapped to phases: 49
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-28*
-*Last updated: 2026-12-28 after initial definition*
+*Last updated: 2026-12-28 after roadmap creation*

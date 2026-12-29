@@ -75,7 +75,7 @@ Security, tooling and upkeep
 
 - Brownfield: a large, mature Rails app (544 migrations, 170 tables on 2026-12-14). Codebase map in `.planning/codebase/`. Repo conventions in `AGENTS.md` and `docs/llm-guides/` are binding (Minitest, DS components, `Current.family` tenancy, rswag for API docs).
 - The fork is public on GitHub. Planning files must not hold private business detail or credentials.
-- Fork position on 2026-12-28: `main` is 287 commits behind `upstream/main` and 2 ahead (planning/config commits only). No feature PR has been merged yet.
+- Fork position on 2026-12-28: `main` is 287 commits behind `upstream/main` and ahead only by planning/config commits. No feature PR has been merged yet.
 - 17 PRs (#1-#17) were opened 2026-12-23 to 2026-12-25 by parallel cloud sessions. All are open; #7 -> #9 -> #11 are stacked; #10 conflicts with `main`; several bodies say "do not merge before #8".
 - Many PRs touch the same files (`config/routes.rb` in ten of them, `db/schema.rb` in five, `entry.rb`/`transaction.rb` in #13 and #14), so merge order matters and each merge can conflict the rest. Five PRs add migrations (#7, #9, #11, #13, #14).
 - Test results in the PR bodies were self-reported by the sessions that wrote them. GitHub shows only the `coord-integrity` check.
@@ -111,11 +111,11 @@ Security, tooling and upkeep
 This document evolves at phase transitions and milestone boundaries.
 
 **After each phase transition** (via `/gsd-transition`):
-1. Requirements invalidated? → Move to Out of Scope with reason
-2. Requirements validated? → Move to Validated with phase reference
-3. New requirements emerged? → Add to Active
-4. Decisions to log? → Add to Key Decisions
-5. "What This Is" still accurate? → Update if drifted
+1. Requirements invalidated? -> Move to Out of Scope with reason
+2. Requirements validated? -> Move to Validated with phase reference
+3. New requirements emerged? -> Add to Active
+4. Decisions to log? -> Add to Key Decisions
+5. "What This Is" still accurate? -> Update if drifted
 
 **After each milestone** (via `/gsd-complete-milestone`):
 1. Full review of all sections
