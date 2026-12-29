@@ -14,6 +14,12 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     assert_equal [ 2027, 2028 ], Contribution::Tracker.tax_years_for(entry)
   end
 
+  test "no year without listed limits is offered" do
+    entry = create_transaction(account: @account, amount: -100, date: Date.new(2025, 2, 1))
+
+    assert_equal [ 2025 ], Contribution::Tracker.tax_years_for(entry)
+  end
+
   test "an employer match is not counted as the person's own money" do
     entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "Employer Match")
     entry.entryable.update!(investment_activity_label: "Contribution")

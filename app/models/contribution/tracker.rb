@@ -71,7 +71,11 @@ class Contribution::Tracker
   def self.tax_years_for(entry)
     group = Contribution::Limits.group_for(entry.account.accountable.subtype)
     years = [ entry.date.year ]
-    years.unshift(entry.date.year - 1) if Contribution::Limits.prior_year_window?(group) && entry.date <= Contribution::Limits.prior_year_deadline(entry.date.year - 1)
+    previous = entry.date.year - 1
+    # Only a year with limits listed has a page to show the money on.
+    years.unshift(previous) if Contribution::Limits.years.include?(previous) &&
+                               Contribution::Limits.prior_year_window?(group) &&
+                               entry.date <= Contribution::Limits.prior_year_deadline(previous)
     years
   end
 
