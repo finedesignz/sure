@@ -174,4 +174,18 @@ class QuickbooksItemTest < ActiveSupport::TestCase
 
     assert_equal [ 0, 0, 0 ], [ QuickbooksItem.count, QuickbooksPosting.count, QuickbooksPostingEntry.count ]
   end
+
+  test "renaming a mapping drops an account id written since it was read" do
+    item = create_quickbooks_item(company_key: "rename-race")
+    mapping = item.chart.for_account(accounts(:depository))
+    item.mappings.load.each(&:reload)
+    loaded = item.mappings.method(:find)
+    item.mappings.define_singleton_method(:find) do |*ids|
+      loaded.call(*ids).tap { QuickbooksMapping.where(id: mapping.id).update_all(remote_id: "OLD") }
+    end
+
+    assert item.rename_mappings(mapping.id => "Operating")
+
+    assert_nil mapping.reload.remote_id
+  end
 end
