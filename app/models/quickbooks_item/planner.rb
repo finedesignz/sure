@@ -6,11 +6,16 @@
 # member says otherwise, transactions without a category.
 class QuickbooksItem::Planner
   SETTLE_PERIOD = 1.day
+  # The names Sure gives the sides of a transfer it makes, and their fees.
+  TRANSFER_NAME = /\A(?:Transfer fee — )?(?:Transfer|Payment) (?:to|from) (?<account>.+)\z/
 
   # @param only [Array<String>, nil] look at these entries alone
-  def initialize(item, only: nil)
+  # @param replacing [QuickbooksPosting, nil] plan as if it had not claimed
+  #   its entries
+  def initialize(item, only: nil, replacing: nil)
     @item = item
     @only = only
+    @replacing = replacing
   end
 
   # @return [Array<QuickbooksItem::Document>] oldest first
@@ -42,7 +47,7 @@ class QuickbooksItem::Planner
     Entry
       .where(account_id: enabled_account_ids, entryable_type: "Transaction", excluded: false)
       .where(date: item.start_date..Date.current)
-      .where.not(id: item.company_posting_entries.select(:entry_id))
+      .where.not(id: company_claims.select(:entry_id))
       .excluding_pending
       .excluding_split_parents
       .order(:date, :created_at, :id)
@@ -55,7 +60,11 @@ class QuickbooksItem::Planner
     Claim = Data.define(:status, :kind, :counter_key, :amount, :account_id)
     private_constant :Draft, :Claim
 
-    attr_reader :item, :only
+    attr_reader :item, :only, :replacing
+
+    def company_claims
+      replacing ? item.company_posting_entries.where.not(quickbooks_posting_id: replacing.id) : item.company_posting_entries
+    end
 
     def plan
       @plan ||= begin
@@ -179,7 +188,7 @@ class QuickbooksItem::Planner
     end
 
     def claimed_by_root
-      @claimed_by_root ||= item.company_posting_entries.joins(:quickbooks_posting)
+      @claimed_by_root ||= company_claims.joins(:quickbooks_posting)
         .where.not(quickbooks_postings: { status: "rejected" })
         .where(root_entry_id: roots)
         .pluck(:root_entry_id, :entry_id)
@@ -202,7 +211,7 @@ class QuickbooksItem::Planner
 
     # What the legs that were already sent were posted as, by entry id.
     def claims
-      @claims ||= item.company_posting_entries.joins(:quickbooks_posting).where(entry_id: transfer_legs.map(&:id))
+      @claims ||= company_claims.joins(:quickbooks_posting).where(entry_id: transfer_legs.map(&:id))
         .pluck(:entry_id, "quickbooks_postings.status", "quickbooks_postings.kind", Arel.sql("quickbooks_postings.document ->> 'counter_key'"), :amount, :account_id)
         .to_h { |entry_id, *claim| [ entry_id, Claim.new(*claim) ] }
     end
@@ -221,7 +230,7 @@ class QuickbooksItem::Planner
         account: chart.for_account(entry.account),
         counter: counter_for(draft),
         payee: entry.entryable.merchant&.name,
-        memo: entry.name,
+        memo: memo_for(entry),
         entries: [ entry, draft.other_entry ].compact,
         transfer_leg: draft.transfer_leg
       )
@@ -244,6 +253,27 @@ class QuickbooksItem::Planner
       when Category then chart.for_category(draft.record)
       else chart.for_key(draft.counter_key)
       end
+    end
+
+    # A transfer is named after its other account, which may be one the sender
+    # can't open. Such a name stays out of QuickBooks.
+    def memo_for(entry)
+      named = entry.name[TRANSFER_NAME, :account]
+      return entry.name unless named
+
+      transfer = entry.entryable.transfer
+      other = transfer && [ transfer.inflow_transaction, transfer.outflow_transaction ]
+        .find { |side| side && side.id != entry.entryable_id }&.entry&.account
+      hidden = other ? !readable_account_ids.include?(other.id) : hidden_account_names.include?(named)
+      hidden ? I18n.t("quickbooks_items.private_transfer") : entry.name
+    end
+
+    def readable_account_ids
+      @readable_account_ids ||= item.family.accounts.accessible_by(item.sender).pluck(:id).to_set
+    end
+
+    def hidden_account_names
+      @hidden_account_names ||= item.family.accounts.where.not(id: readable_account_ids).pluck(:name).to_set
     end
 
     def chart

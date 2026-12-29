@@ -23,7 +23,7 @@ class QuickbooksPosting < ApplicationRecord
   # Postings only a person can move on: refused, repeated to no avail, or parked.
   scope :needs_attention, -> {
     rejected.or(sending.where(attempts: QuickbooksItem::Outbox::MAX_ATTEMPTS..))
-      .or(sending.where(error_code: QuickbooksItem::Outbox::PARKED))
+      .or(sending.where(error_code: [ QuickbooksItem::Outbox::PARKED, QuickbooksItem::Outbox::REPEAT_REFUSED ]))
   }
   scope :recent, -> { order(created_at: :desc, id: :desc) }
 

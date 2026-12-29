@@ -21,6 +21,18 @@ class QuickbooksItem::PlannerTest < ActiveSupport::TestCase
                    "Dinner" => [ "charge", "40.0" ], "Refund" => [ "card_credit", "8.0" ] }, kinds)
   end
 
+  test "keeps the name of an account the sender can't open out of the memo" do
+    private_account = accounts(:connected)
+    private_account.update!(owner: users(:family_member), name: "Secret Savings")
+    create_settled_transfer(from: @checking, to: private_account).tap do |transfer|
+      transfer.outflow_transaction.entry.update!(name: "Transfer to Secret Savings")
+    end
+    create_settled_transaction(account: @checking, amount: 3, name: "Transfer fee — Transfer to Secret Savings")
+    create_settled_transaction(account: @checking, amount: 4, name: "Payment to John Smith")
+
+    assert_equal [ "Payment to John Smith", "Transfer", "Transfer" ], plan.documents.map(&:memo).sort
+  end
+
   test "books a document against its account and category" do
     create_settled_transaction(merchant: merchants(:netflix))
 

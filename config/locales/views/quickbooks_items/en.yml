@@ -94,6 +94,8 @@ en:
     sync:
       success: Sync started.
     unconfirmed: QuickBooks never confirmed this one, and Sure can't tell whether it is there. Look for it in QuickBooks, and try again only if it isn't.
+    private_transfer: Transfer
+    repeat_refused: 'QuickBooks refused it when Sure sent it again: %{message} The first sending may have arrived, so look in QuickBooks. If it is not there, enter it there yourself, then choose "It''s in QuickBooks".'
     update:
       success: Settings saved.
     update_mappings:
