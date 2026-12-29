@@ -5,9 +5,20 @@ class CdsControllerTest < ActionDispatch::IntegrationTest
     travel_to Date.new(2026, 3, 1)
     sign_in @admin = users(:family_admin)
     @member = users(:family_member)
+    [ @admin, @member ].each { _1.update!(preferences: (_1.preferences || {}).merge("preview_features_enabled" => true)) }
     @account = accounts(:depository)
     @account.accountable.update!(subtype: "cd", maturity_date: Date.new(2027, 3, 1), apy: 5)
     @share = @account.account_shares.find_by!(user: @member)
+  end
+
+  test "stays behind the preview gate" do
+    @admin.update!(preferences: @admin.preferences.merge("preview_features_enabled" => false))
+
+    get cds_url
+    assert_redirected_to root_url
+
+    get contributions_url
+    assert_redirected_to root_url
   end
 
   test "lists the CDs the user can open, and no other depository" do
@@ -91,7 +102,9 @@ class CdsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "another family neither sees nor changes the CD" do
-    sign_in users(:empty)
+    outsider = users(:empty)
+    outsider.update!(preferences: (outsider.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in outsider
 
     get cds_url
     assert_response :success

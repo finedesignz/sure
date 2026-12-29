@@ -1,6 +1,7 @@
 # The register of certificates of deposit: every CD the user can open, with
 # its term. Changing a term takes write access to the account.
 class CdsController < ApplicationController
+  before_action :require_preview_features!
   before_action :set_account, only: %i[edit update]
 
   def index

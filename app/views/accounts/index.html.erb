@@ -1,7 +1,7 @@
 <%= content_for :page_title, t(".accounts") %>
 <%= content_for :page_actions do %>
   <%= render "accounts/sync_controls", family: Current.family %>
-  <% if @has_certificates_of_deposit %>
+  <% if preview_features_enabled? && @has_certificates_of_deposit %>
     <%= render DS::Link.new(
       text: t(".cd_register"),
       href: cds_path,
@@ -9,7 +9,7 @@
       icon: "calendar-clock"
     ) %>
   <% end %>
-  <% if @has_contribution_accounts %>
+  <% if preview_features_enabled? && @has_contribution_accounts %>
     <%= render DS::Link.new(
       text: t(".contribution_limits"),
       href: contributions_path,

@@ -71,7 +71,7 @@ class Contribution::Tracker
   def self.tax_years_for(entry)
     group = Contribution::Limits.group_for(entry.account.accountable.subtype)
     years = [ entry.date.year ]
-    years.unshift(entry.date.year - 1) if Contribution::Limits.prior_year_window?(group) && entry.date <= Date.new(entry.date.year, 4, 15)
+    years.unshift(entry.date.year - 1) if Contribution::Limits.prior_year_window?(group) && entry.date <= Contribution::Limits.prior_year_deadline(entry.date.year - 1)
     years
   end
 
@@ -130,7 +130,7 @@ class Contribution::Tracker
     end
 
     def rows_for(group, group_accounts)
-      last_date = Contribution::Limits.prior_year_window?(group) ? Date.new(year + 1, 4, 15) : Date.new(year, 12, 31)
+      last_date = Contribution::Limits.prior_year_window?(group) ? Contribution::Limits.prior_year_deadline(year) : Date.new(year, 12, 31)
 
       entries = Entry.where(account_id: group_accounts.map(&:id), entryable_type: "Transaction", excluded: false, currency: "USD")
                      .where("entries.amount < 0")
@@ -154,8 +154,14 @@ class Contribution::Tracker
         counted: designation.fetch("counted") { contributed?(transaction) },
         tax_year: tax_years.include?(tax_year) ? tax_year : entry.date.year,
         tax_years: tax_years,
-        source: designation["source"] || "employee"
+        source: designation["source"] || default_source(entry)
       )
+    end
+
+    # Providers label an employer match a contribution too, so go by the name
+    # until the user says otherwise.
+    def default_source(entry)
+      entry.name.to_s.match?(/\b(employer|match)\b/i) ? "employer" : "employee"
     end
 
     # A transfer from another retirement account or HSA is a rollover.

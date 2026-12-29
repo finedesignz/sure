@@ -6,6 +6,7 @@ class ContributionsControllerTest < ActionDispatch::IntegrationTest
   setup do
     sign_in @admin = users(:family_admin)
     @member = users(:family_member)
+    [ @admin, @member ].each { _1.update!(preferences: (_1.preferences || {}).merge("preview_features_enabled" => true)) }
     @account = @admin.family.accounts.create!(name: "My IRA", balance: 0, currency: "USD", owner: @admin, accountable: Investment.new(subtype: "ira"))
     @entry = create_transaction(account: @account, amount: -900, date: Date.new(2026, 2, 1), name: "IRA deposit")
   end

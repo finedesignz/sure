@@ -1,5 +1,7 @@
 # Contributions against the yearly limits, for the accounts the user can see.
 class ContributionsController < ApplicationController
+  before_action :require_preview_features!
+
   def show
     @year = selected_year
     @summaries = Contribution::Tracker.new(user: Current.user, year: @year).summaries

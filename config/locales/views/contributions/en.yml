@@ -8,6 +8,8 @@ en:
       empty_title: No accounts to track
       empty_description: Add a 401(k), 403(b), 457(b), TSP, SIMPLE IRA, IRA or HSA account in US dollars to see room left against the limits.
       birth_year: Birth year
+      shared_accounts_only: Counts only the accounts shared with you, so the real room left may be smaller.
+      not_tracked_note: Investment purchases that a bank reports as contributions are not counted, and neither are excluded transactions. Check the totals against your plan statements.
       hsa_coverage: "HSA coverage in %{year}"
       coverages:
         self_only: Self only

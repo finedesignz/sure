@@ -22,9 +22,17 @@ module Contribution::Limits
       data.fetch("groups").find { |_, group| group["subtypes"].include?(subtype) }&.first
     end
 
-    # IRA and HSA contributions made by April 15 can count for the year before.
+    # IRA and HSA contributions made by the tax deadline can count for the year before.
     def prior_year_window?(group)
       data.dig("groups", group, "prior_year_window") == true
+    end
+
+    # The last day a contribution can count for +year+: April 15 of the next
+    # year, or the next business day, as listed with the year's limits.
+    def prior_year_deadline(year)
+      date = data.dig("years", year, "prior_year_deadline")
+
+      date ? Date.iso8601(date) : Date.new(year + 1, 4, 15)
     end
 
     def sources(year)

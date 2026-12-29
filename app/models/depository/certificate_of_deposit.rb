@@ -15,7 +15,7 @@ module Depository::CertificateOfDeposit
     # A decision belongs to one maturity date. A new date (a renewed term)
     # starts undecided, or the old answer would silence its alert.
     before_update :reset_maturity_decision,
-                  if: -> { will_save_change_to_maturity_date? && !will_save_change_to_maturity_decision? }
+                  if: -> { maturity_date_in_database && will_save_change_to_maturity_date? && !will_save_change_to_maturity_decision? }
 
     scope :certificates_of_deposit, -> { where(subtype: SUBTYPE) }
   end

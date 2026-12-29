@@ -15,18 +15,18 @@
 
   <% @editable_owners.each do |owner| %>
     <% profile = owner.contribution_profile(@year) %>
-    <div class="bg-container rounded-xl shadow-border-xs p-4">
+    <%= render DS::Card.new do %>
       <%= styled_form_with scope: :profile, url: contribution_profile_path(owner, year: @year), method: :patch, class: "flex flex-col md:flex-row md:items-end gap-2" do |f| %>
         <p class="text-sm font-medium text-primary md:mr-auto"><%= owner.display_name %></p>
         <%= f.number_field :birth_year, label: t(".birth_year"), value: profile[:birth_year], min: 1900, max: Date.current.year, id: dom_id(owner, :birth_year) %>
         <%= f.select :hsa_coverage, Contribution::Limits::HSA_COVERAGES.map { [ t(".coverages.#{_1}"), _1 ] }, { label: t(".hsa_coverage", year: @year), selected: profile[:hsa_coverage] || "self_only" }, { id: dom_id(owner, :hsa_coverage) } %>
         <%= render DS::Button.new(text: t(".save"), type: "submit", variant: "outline") %>
       <% end %>
-    </div>
+    <% end %>
   <% end %>
 
   <% @summaries.each do |summary| %>
-    <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <%= render DS::Card.new(class: "gap-3") do %>
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 class="text-sm font-medium text-primary">
           <%= t(".heading", group: t(".groups.#{summary.group}"), owner: summary.owner&.display_name || Current.family.name) %>
@@ -49,6 +49,10 @@
           <%= t(".employer_outside", amount: Money.new(summary.employer, "USD").format) %>
         <% end %>
       </p>
+
+      <% if summary.owner && summary.owner != Current.user %>
+        <p class="text-xs text-secondary"><%= t(".shared_accounts_only") %></p>
+      <% end %>
 
       <% if summary.group == "hsa" %>
         <p class="text-xs text-secondary"><%= t(".hsa_family_note") %></p>
@@ -83,8 +87,10 @@
       <% else %>
         <p class="text-sm text-secondary"><%= t(".no_entries") %></p>
       <% end %>
-    </section>
+    <% end %>
   <% end %>
+
+  <p class="text-xs text-secondary"><%= t(".not_tracked_note") %></p>
 
   <p class="text-xs text-secondary">
     <%= t(".sources_note") %>
