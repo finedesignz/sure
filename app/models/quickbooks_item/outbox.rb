@@ -204,7 +204,7 @@ class QuickbooksItem::Outbox
       elsif posting.cleared_to_repeat?
         posting.update!(cleared_to_repeat: false, repeat_until: REPEAT_FOR.from_now)
         true
-      elsif QuickbooksPosting.outdated.exists?(posting.id)
+      elsif removed?(posting)
         park!(posting, message: I18n.t("quickbooks_items.changed_unconfirmed"))
         false
       elsif alike || !posting.repeatable?
@@ -281,6 +281,13 @@ class QuickbooksItem::Outbox
           [ document.kind, document.date, document.amount, document.currency ] == [ posting.kind, posting.date, posting.amount, posting.currency ] &&
           document.to_h_for_posting.stringify_keys == posting.document
       end
+    end
+
+    # Whether the member has taken one of its transactions out of Sure. An edited
+    # one is still repeated, and then listed as changed.
+    def removed?(posting)
+      claimed = posting.posting_entries.pluck(:entry_id)
+      Entry.where(id: claimed, excluded: false).count < claimed.size
     end
 
     def relink!(claims, root)
