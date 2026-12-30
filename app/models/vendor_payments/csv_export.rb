@@ -9,8 +9,8 @@ class VendorPayments::CsvExport
 
   # One row per vendor, then the payments that name none.
   def summary(threshold:)
-    header = [ "Year", "Vendor", "Payments", "Paid by card", "Paid other ways", "Total paid",
-               "Money received back", "Currency", "Threshold", "Meets threshold", "Amounts missing a rate" ]
+    header = headers(:year, :vendor, :payments, :paid_by_card, :paid_other, :total,
+                     :money_back, :currency, :threshold, :meets_threshold, :unconverted)
 
     rows = [ *report.vendors, report.unassigned ].compact.map do |vendor|
       [
@@ -23,7 +23,7 @@ class VendorPayments::CsvExport
         number(vendor.refunds_total),
         report.currency,
         (number(threshold) if threshold),
-        (vendor.meets?(threshold) ? "yes" : "no" if threshold),
+        (yes_no(vendor.meets?(threshold)) if threshold),
         vendor.unconverted_count
       ]
     end
@@ -32,8 +32,8 @@ class VendorPayments::CsvExport
   end
 
   def payments(entries)
-    header = [ "Date", "Description", "Vendor", "Account", "Category", "Paid by card",
-               "Amount", "Currency", "Amount in #{report.currency}", "Missing rate" ]
+    header = headers(:date, :description, :vendor, :account, :category, :paid_by_card,
+                     :amount, :currency, :converted_amount, :missing_rate)
 
     rows = entries.map do |entry|
       [
@@ -42,11 +42,11 @@ class VendorPayments::CsvExport
         entry.entryable.merchant&.name,
         entry.account.name,
         entry.entryable.category&.name,
-        entry.account.accountable_type == "CreditCard" ? "yes" : "no",
+        yes_no(entry.account.accountable_type == "CreditCard"),
         number(entry.amount, entry.currency),
         entry.currency,
         (number(entry["converted_amount"]) if entry["converted_amount"]),
-        (entry["converted_amount"] ? "no" : "yes")
+        yes_no(!entry["converted_amount"])
       ]
     end
 
@@ -55,6 +55,14 @@ class VendorPayments::CsvExport
 
   private
     attr_reader :report
+
+    def headers(*keys)
+      keys.map { |key| I18n.t("vendor_payments.csv.#{key}", currency: report.currency) }
+    end
+
+    def yes_no(value)
+      I18n.t("vendor_payments.csv.#{value ? "affirmative" : "negative"}")
+    end
 
     def number(amount, currency = report.currency)
       precision = Money::Currency.new(currency).default_precision

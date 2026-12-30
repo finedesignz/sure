@@ -3,6 +3,27 @@ en:
   vendor_payments:
     reports_link: Vendor payments
     no_vendor: No merchant
+    csv:
+      year: Year
+      vendor: Vendor
+      payments: Payments
+      paid_by_card: Paid by card
+      paid_other: Paid other ways
+      total: Total paid
+      money_back: Money received back
+      currency: Currency
+      threshold: Threshold
+      meets_threshold: Meets threshold
+      unconverted: Amounts missing a rate
+      date: Date
+      description: Description
+      account: Account
+      category: Category
+      amount: Amount
+      converted_amount: "Amount in %{currency}"
+      missing_rate: Missing rate
+      affirmative: "yes"
+      negative: "no"
     index:
       title: Vendor payments
       export: Export CSV
@@ -12,11 +33,13 @@ en:
       threshold_in_use: "Marking payees paid %{amount} or more."
       explanation: >-
         What you paid each merchant in the calendar year, from the accounts
-        counted in Reports. Transfers, card payments and loan payments are left
-        out. The threshold is compared with what was not paid by credit card,
-        because card processors report card payments on Form 1099-K. Debit
+        counted in Reports. Disabled accounts are not counted. Transfers, card
+        payments and loan payments are left out. The threshold is compared with
+        what was not paid by credit card, because card processors report card
+        payments on Form 1099-K. Money paid back is not subtracted from it. Debit
         cards and payment apps can't be told apart from bank payments, and not
         every payee needs a 1099, so check each one.
+      no_default_threshold: "There is no default threshold in %{currency}. Enter one to mark payees."
       threshold_may_change: The IRS may adjust this threshold for inflation. Check the figure for this year.
       unassigned:
         one: "%{count} payment names no merchant, totaling"

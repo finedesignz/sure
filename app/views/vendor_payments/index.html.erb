@@ -26,6 +26,8 @@
 
   <% if @threshold %>
     <p class="text-sm font-medium text-primary"><%= t(".threshold_in_use", amount: format_money(Money.new(@threshold, @report.currency))) %></p>
+  <% elsif @report.default_threshold.nil? %>
+    <p class="text-sm text-secondary"><%= t(".no_default_threshold", currency: @report.currency) %></p>
   <% end %>
   <p class="text-sm text-secondary"><%= t(".explanation") %></p>
   <% if @report.year >= 2027 && !@threshold_param && @threshold %>
@@ -53,9 +55,12 @@
   <% if @report.vendors.any? %>
     <%= render DS::Table.new(rows: @report.vendors, label: t(".title")) do |table| %>
       <% table.with_column(t(".vendor"), row_header: true) do |vendor| %>
-        <%= link_to vendor.name,
-              vendor_payment_path(vendor.id, year: @report.year, threshold: @threshold_param),
-              class: "font-medium text-primary hover:underline" %>
+        <%= render DS::Link.new(
+          variant: :subtle,
+          wrap: true,
+          text: vendor.name,
+          href: vendor_payment_path(vendor.id, year: @report.year, threshold: @threshold_param)
+        ) %>
         <% if vendor.meets?(@threshold) %>
           <div class="mt-1"><%= render DS::Pill.new(label: t(".meets_threshold"), tone: :warning, marker: false) %></div>
         <% end %>

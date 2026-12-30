@@ -167,6 +167,22 @@ class VendorPaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "yes", CSV.parse(response.body, headers: true).first["Missing rate"]
   end
 
+  test "the drill-down uses the family's date format" do
+    @family.update!(date_format: "%d/%m/%Y")
+
+    get vendor_payment_path(@acme.id, year: @year)
+
+    assert_select "td", text: "15/03/#{@year}"
+  end
+
+  test "the Reports navigation item stays active on the report's pages" do
+    [ vendor_payments_path, vendor_payment_path(@acme.id, year: @year) ].each do |path|
+      get path
+
+      assert_select "a[aria-current=page][href=?]", reports_path, minimum: 1
+    end
+  end
+
   test "Reports links to the report" do
     get reports_path
 

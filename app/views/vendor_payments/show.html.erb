@@ -23,9 +23,16 @@
 
   <% if @payments.any? %>
     <%= render DS::Table.new(rows: @payments, label: t(".title", vendor: @vendor_name, year: @report.year)) do |table| %>
-      <% table.with_column(t(".date"), class: "whitespace-nowrap") { |entry| l(entry.date, format: :short_with_year) } %>
+      <% table.with_column(t(".date"), class: "whitespace-nowrap") { |entry| format_date(entry.date) } %>
       <% table.with_column(t(".description"), row_header: true) do |entry| %>
-        <%= link_to entry.name, entry_path(entry), data: { turbo_frame: "drawer" }, class: "text-primary hover:underline" %>
+        <%= render DS::Link.new(
+          variant: :subtle,
+          wrap: true,
+          text: entry.name,
+          href: entry_path(entry),
+          frame: :drawer,
+          data: { turbo_prefetch: false }
+        ) %>
       <% end %>
       <% table.with_column(t(".amount"), numeric: true, class: "privacy-sensitive") do |entry| %>
         <% if entry.amount.negative? %>
