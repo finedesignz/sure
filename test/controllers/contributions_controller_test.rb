@@ -28,7 +28,7 @@ class ContributionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "refuses a tax year the entry cannot count for" do
-    patch contribution_entry_url(@entry), params: { contribution: { counted: "1", tax_year: "2024", source: "employee" } }
+    patch contribution_entry_url(@entry, year: 2026), params: { contribution: { counted: "1", tax_year: "2024", source: "employee" } }
 
     assert_equal I18n.t("contributions.update.invalid"), flash[:alert]
     assert_empty @entry.entryable.reload.contribution
@@ -37,7 +37,7 @@ class ContributionsControllerTest < ActionDispatch::IntegrationTest
   test "a member without access cannot change an entry" do
     sign_in @member
 
-    patch contribution_entry_url(@entry), params: { contribution: { counted: "0", tax_year: "2026", source: "employee" } }
+    patch contribution_entry_url(@entry, year: 2026), params: { contribution: { counted: "0", tax_year: "2026", source: "employee" } }
 
     assert_response :not_found
     assert_empty @entry.entryable.reload.contribution
@@ -47,7 +47,7 @@ class ContributionsControllerTest < ActionDispatch::IntegrationTest
     @account.share_with!(@member, permission: "read_only")
     sign_in @member
 
-    patch contribution_entry_url(@entry), params: { contribution: { counted: "0", tax_year: "2026", source: "employee" } }
+    patch contribution_entry_url(@entry, year: 2026), params: { contribution: { counted: "0", tax_year: "2026", source: "employee" } }
 
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert_empty @entry.entryable.reload.contribution

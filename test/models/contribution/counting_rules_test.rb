@@ -82,6 +82,13 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordNotFound) { tracker.candidate(dividend.id) }
   end
 
+  test "an entry can be designated only from a year's page that lists it" do
+    entry = create_transaction(account: @account, amount: -100, date: Date.new(2025, 12, 31))
+
+    assert_raises(ActiveRecord::RecordNotFound) { Contribution::Tracker.new(user: @user, year: 2026).candidate(entry.id) }
+    assert_equal entry, Contribution::Tracker.new(user: @user, year: 2025).candidate(entry.id)
+  end
+
   test "a decision picked along with the first maturity date is kept" do
     depository = Depository.create!(subtype: "cd", maturity_decision: "withdraw")
     depository.update!(maturity_date: Date.new(2027, 1, 1))

@@ -60,10 +60,10 @@ class Contribution::Tracker
     tracked_accounts.exists?
   end
 
-  # Entries the user may designate: the ones the page lists.
+  # Entries the user may designate: the ones this year's page lists.
   def candidate(entry_id)
     entry = inflows(accounts).find(entry_id)
-    raise ActiveRecord::RecordNotFound unless row_for(entry)
+    raise ActiveRecord::RecordNotFound unless window(group_of(entry.account)).cover?(entry.date) && row_for(entry)
 
     entry
   end
@@ -118,6 +118,13 @@ class Contribution::Tracker
            .excluding_scheduled
     end
 
+    # The dates this year's page lists money from.
+    def window(group)
+      last = Contribution::Limits.prior_year_window?(group) ? Contribution::Limits.prior_year_deadline(year) : Date.new(year, 12, 31)
+
+      Date.new(year, 1, 1)..last
+    end
+
     def group_of(account)
       Contribution::Limits.group_for(account.accountable.subtype)
     end
@@ -142,10 +149,8 @@ class Contribution::Tracker
     end
 
     def rows_for(group, group_accounts)
-      last_date = Contribution::Limits.prior_year_window?(group) ? Contribution::Limits.prior_year_deadline(year) : Date.new(year, 12, 31)
-
       entries = inflows(group_accounts)
-                  .where(date: Date.new(year, 1, 1)..last_date)
+                  .where(date: window(group))
                   .includes(account: :accountable, entryable: { transfer_as_inflow: { outflow_transaction: { entry: { account: :accountable } } } })
                   .order(date: :desc, id: :desc)
 
