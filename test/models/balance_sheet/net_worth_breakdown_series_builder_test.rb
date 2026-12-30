@@ -211,6 +211,17 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilderTest < ActiveSupport::TestCase
     assert_not_equal closed_key, key.()
   end
 
+  test "a member's cache key follows an account's type" do
+    member = users(:family_member)
+    period = Period.last_30_days
+    key = -> { BalanceSheet::NetWorthBreakdownSeriesBuilder.new(@family, user: member).send(:cache_key, period) }
+
+    asset_key = key.()
+    @asset_account.update_columns(accountable_type: "CreditCard")
+
+    assert_not_equal asset_key, key.()
+  end
+
   private
     def builder
       BalanceSheet::NetWorthBreakdownSeriesBuilder.new(@family)
