@@ -53,8 +53,37 @@ module QifParser
   TRADE_ACTIONS     = (BUY_LIKE_ACTIONS + SELL_LIKE_ACTIONS).freeze
 
   # Investment action types that create Transaction records.
-  INFLOW_TRANSACTION_ACTIONS  = %w[Div IntInc XIn CGLong CGShort MiscInc].freeze
-  OUTFLOW_TRANSACTION_ACTIONS = %w[XOut MiscExp].freeze
+  INFLOW_TRANSACTION_ACTIONS  = %w[Div IntInc XIn CGLong CGMid CGShort MiscInc RtrnCap].freeze
+  OUTFLOW_TRANSACTION_ACTIONS = %w[XOut MiscExp MargInt].freeze
+
+  # Quicken actions read as other actions. A reinvestment is income plus a
+  # purchase, and an "X" action also moves the cash to or from another account,
+  # so one record can stand for two entries; anything else would leave the
+  # investment account's cash or share count wrong.
+  EXPANDED_INVESTMENT_ACTIONS = {
+    "ReinvDiv" => %w[Div ReinvDiv],
+    "ReinvInt" => %w[IntInc ReinvDiv],
+    "ReinvLg"  => %w[CGLong ReinvDiv],
+    "ReinvMd"  => %w[CGMid ReinvDiv],
+    "ReinvSh"  => %w[CGShort ReinvDiv],
+    "BuyX"     => %w[XIn Buy],
+    "SellX"    => %w[Sell XOut],
+    "CvrShrt"  => %w[Cover],
+    "CvrShrtX" => %w[XIn Cover],
+    "ShtSellX" => %w[ShtSell XOut],
+    "DivX"     => %w[Div XOut],
+    "IntIncX"  => %w[IntInc XOut],
+    "CGLongX"  => %w[CGLong XOut],
+    "CGMidX"   => %w[CGMid XOut],
+    "CGShortX" => %w[CGShort XOut],
+    "MiscIncX" => %w[MiscInc XOut],
+    "RtrnCapX" => %w[RtrnCap XOut],
+    "MiscExpX" => %w[XIn MiscExp],
+    "MargIntX" => %w[XIn MargInt],
+    "ContribX" => %w[XIn],
+    "WithdrwX" => %w[XOut]
+  }.freeze
+  CASH_TRANSFER_ACTIONS = %w[XIn XOut].freeze
 
   # Sections that hold lists rather than an account's transactions.
   NON_ACCOUNT_TYPES = %w[Tag Cat Class Security Prices Memorized].freeze
@@ -307,14 +336,16 @@ module QifParser
     ticker_by_name = parse_securities(content).each_with_object({}) { |s, h| h[s.name] = s.ticker }
 
     transaction_sections(content).select { |section| section[:type] == "Invst" }.flat_map do |section|
-      parse_records(section[:content]).filter_map do |record|
-        build_investment_transaction(
+      parse_records(section[:content]).flat_map do |record|
+        transaction = build_investment_transaction(
           record,
           ticker_by_name,
           date_format: date_format,
           account: section[:account],
           account_type: section[:type]
         )
+
+        transaction ? expand_investment_transaction(transaction, transfer_amount: parse_qif_amount(record["$"])) : []
       end
     end
   end
@@ -638,6 +669,35 @@ module QifParser
     cleaned =~ /\A-?\d+\.?\d*\z/ ? cleaned : nil
   end
   private_class_method :parse_qif_amount
+
+  # transfer_amount is the record's "$" field: the cash an "X" action moved,
+  # which can differ from the record's total.
+  def self.expand_investment_transaction(transaction, transfer_amount: nil)
+    actions = EXPANDED_INVESTMENT_ACTIONS[transaction.action]
+    return [ transaction ] unless actions
+
+    actions.map do |action|
+      entry = transaction.dup
+      entry.action = action
+      transfer = CASH_TRANSFER_ACTIONS.include?(action)
+      stand_in = transaction.security_name.blank? && TRADE_ACTIONS.include?(action)
+
+      # A trade can't be published without a security, so without one it stands
+      # as the cash it moves, which keeps the account's cash right.
+      entry.action = BUY_LIKE_ACTIONS.include?(action) ? "MiscExp" : "MiscInc" if stand_in
+      entry.amount = transfer_amount || transaction.amount if transfer
+
+      # The record's category belongs to the income or expense, not to the
+      # transfer or to a purchase.
+      if stand_in || (transfer && actions.many?)
+        entry.category = ""
+        entry.tags = []
+      end
+
+      entry
+    end
+  end
+  private_class_method :expand_investment_transaction
 
   # Builds a ParsedInvestmentTransaction from a raw record hash.
   # ticker_by_name maps security names (N field in !Type:Security) to tickers (S field).
