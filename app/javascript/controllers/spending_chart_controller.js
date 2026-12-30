@@ -1,8 +1,8 @@
 import { Controller } from "@hotwired/stimulus";
 import * as d3 from "d3";
+import axisColumnWidth from "utils/axis_column";
 import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import SettledResize from "utils/settled_resize";
-import axisColumnWidth from "utils/axis_column";
 
 // Cumulative spending chart for the dashboard "spending" widget: the selected
 // month's running total (green, ending today while the month is in progress)

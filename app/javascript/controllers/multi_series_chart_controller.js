@@ -1,11 +1,11 @@
 import { Controller } from "@hotwired/stimulus";
 import * as d3 from "d3";
+import axisColumnWidth from "utils/axis_column";
 import {
   CHART_TOOLTIP_CLASSES,
   CHART_TOOLTIP_CONTEXT_CLASSES,
   CHART_TOOLTIP_VALUE_CLASSES,
 } from "utils/chart_tooltip";
-import axisColumnWidth from "utils/axis_column";
 
 // One line per selected category for the Reports activity breakdown. The
 // dashboard charts are single-series or fixed two-series, so this controller
