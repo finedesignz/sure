@@ -55,11 +55,15 @@ class ChartAmountAxisTest < ApplicationSystemTestCase
       // Let the new size be seen as the drawn one before changing it.
       setTimeout(() => {
         const drawn = column();
-        element.style.width = "390px";
-        requestAnimationFrame(() => requestAnimationFrame(() => {
+        // Runs after the chart's own observer in the same frame, so the
+        // stretch is measured before the settle timer can redraw it.
+        new ResizeObserver((_, observer) => {
+          if (element.clientWidth !== 390) return;
+          observer.disconnect();
           const svg = element.querySelector("svg");
           done({ drawn, stretched: column(), isStretched: svg.hasAttribute("preserveAspectRatio") });
-        }));
+        }).observe(element);
+        element.style.width = "390px";
       }, 300);
     JS
 
