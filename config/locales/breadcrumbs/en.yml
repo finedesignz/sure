@@ -29,6 +29,7 @@ en:
     depositories: Cash accounts
     enable_banking_items: Enable Banking
     exports: Exports
+    quickbooks: QuickBooks
     family_exports: Exports
     family_merchants: Merchants
     feedback: Feedback

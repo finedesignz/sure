@@ -23,6 +23,7 @@ module SettingsHelper
     { name: -> { t("settings.settings_nav.self_hosting_label") }, path: :settings_hosting_path, condition: :self_hosted_and_admin? },
     { name: -> { t("settings.settings_nav.imports_label") }, path: :imports_path, condition: :admin_user? },
     { name: -> { t("settings.settings_nav.exports_label") }, path: :family_exports_path, condition: :admin_user? },
+    { name: -> { t("settings.settings_nav.quickbooks_label") }, path: :quickbooks_items_path, condition: :quickbooks_available? },
     # More section
     { name: -> { t("settings.settings_nav.guides_label") }, path: :settings_guides_path },
     { name: -> { t("settings.settings_nav.whats_new_label") }, path: :changelog_path },
@@ -275,6 +276,10 @@ module SettingsHelper
     # Helper used by SETTINGS_ORDER conditions
     def admin_user?
       Current.user&.admin?
+    end
+
+    def quickbooks_available?
+      QuickbooksItem::CONNECTABLE_EDITIONS.any? && admin_user? && preview_features_enabled?
     end
 
     def self_hosted_and_admin?

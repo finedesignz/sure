@@ -488,6 +488,8 @@ class User < ApplicationRecord
         provider_item.update!(**attrs)
       end
 
+      QuickbooksItem.where(user: self).find_each { |item| item.move_to_family!(new_family) }
+
       new_family.auto_share_existing_accounts_with(self)
     end
   end

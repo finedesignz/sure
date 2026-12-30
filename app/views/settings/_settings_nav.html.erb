@@ -38,6 +38,7 @@ nav_sections = [
         { label: t(".self_hosting_label"), path: settings_hosting_path, icon: "database", searchable: true, if: self_hosted? },
         { label: t(".imports_label"), path: imports_path, icon: "download" },
         { label: t(".exports_label"), path: family_exports_path, icon: "upload" },
+        { label: t(".quickbooks_label"), path: quickbooks_items_path, icon: "book-up", if: quickbooks_available? },
         { label: t(".sso_providers_label"), path: admin_sso_providers_path, icon: "key-round", if: Current.user&.super_admin? },
         { label: t(".users_label"), path: admin_users_path, icon: "users", if: Current.user&.super_admin? },
         { label: t(".system_health_label"), path: admin_system_health_path, icon: "heart-pulse", if: Current.user&.super_admin? }
