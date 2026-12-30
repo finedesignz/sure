@@ -237,7 +237,7 @@ export default class SettledResize {
     const left = Math.min(this.margins.left || 0, drawn.width / 2);
     const right = Math.min(this.margins.right || 0, drawn.width / 2);
     const inner = drawn.width - left - right;
-    const sx = inner > 0 ? Math.max(size.width - left - right, 1) / inner : size.width / drawn.width;
+    const sx = inner > 0 ? Math.max(size.width - left - right, 1) / inner : Math.max(size.width, 1) / drawn.width;
     return { sx, offset: inner > 0 ? left * (1 - sx) : 0 };
   }
 
