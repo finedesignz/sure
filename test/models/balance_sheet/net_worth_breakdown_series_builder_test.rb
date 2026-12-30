@@ -177,6 +177,37 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilderTest < ActiveSupport::TestCase
     assert_equal(-1000, after[:values].last[:value].amount)
   end
 
+  test "an account a member stops counting, or stops owning, leaves the cached breakdown" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    member = users(:family_member)
+    period = Period.last_30_days
+    create_balance(account: @asset_account, date: Date.current, balance: 5000)
+    share = account_shares(:depository_shared_with_member)
+    AccountShare.where(user: member).update_all(updated_at: 1.day.from_now)
+    assets = -> { BalanceSheet::NetWorthBreakdownSeriesBuilder.new(@family, user: member).breakdown_series(period: period)[:values].last[:assets].amount }
+
+    assert_equal 5000, assets.()
+    share.update_columns(include_in_finances: false)
+    assert_equal 0, assets.()
+
+    share.destroy!
+    @asset_account.update_columns(owner_id: member.id)
+    assert_equal 5000, assets.()
+    @asset_account.update_columns(owner_id: users(:family_admin).id)
+    assert_equal 0, assets.()
+  end
+
+  test "a member's cache key follows the day a closed account stops counting" do
+    member = users(:family_member)
+    period = Period.last_30_days
+    key = -> { BalanceSheet::NetWorthBreakdownSeriesBuilder.new(@family, user: member).send(:cache_key, period) }
+
+    open_key = key.()
+    @asset_account.update_columns(status: "disabled", disabled_at: Time.current)
+
+    assert_not_equal open_key, key.()
+  end
+
   private
     def builder
       BalanceSheet::NetWorthBreakdownSeriesBuilder.new(@family)

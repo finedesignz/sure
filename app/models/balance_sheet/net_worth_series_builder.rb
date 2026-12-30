@@ -63,12 +63,12 @@ class BalanceSheet::NetWorthSeriesBuilder
       )
     end
 
-    # Names the accounts a narrowed series is built from. Removing a share
-    # writes neither the account nor necessarily the newest share, so a key
-    # built from timestamps would keep serving the removed account.
+    # Names the accounts a member's or a narrowed series is built from. Removing
+    # a share writes neither the account nor necessarily the newest share, so a
+    # key built from timestamps would keep serving the removed account.
     def accounts_digest
       return nil unless user || accounts
 
-      Digest::SHA256.hexdigest(historical_account_ids.sort.join(","))
+      BalanceSheet::HistoricalAccountScope.digest(historical_accounts)
     end
 end

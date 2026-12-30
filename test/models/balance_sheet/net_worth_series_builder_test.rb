@@ -74,6 +74,41 @@ class BalanceSheet::NetWorthSeriesBuilderTest < ActiveSupport::TestCase
     assert_equal(-1000, after.values.last.value.amount)
   end
 
+  test "an account a member stops counting, or stops owning, leaves the cached series" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    member = users(:family_member)
+    period = Period.last_30_days
+    @family.accounts.each { |account| account.balances.destroy_all }
+    create_balance(account: @asset_account, date: Date.current, balance: 5000)
+    create_balance(account: @liability_account, date: Date.current, balance: 1000)
+    share = account_shares(:depository_shared_with_member)
+    AccountShare.where(user: member).update_all(updated_at: 1.day.from_now)
+    total = -> { BalanceSheet::NetWorthSeriesBuilder.new(@family, user: member).net_worth_series(period: period).values.last.value.amount }
+
+    assert_equal 4000, total.()
+    share.update_columns(include_in_finances: false)
+    assert_equal(-1000, total.())
+
+    share.destroy!
+    @asset_account.update_columns(owner_id: member.id)
+    assert_equal 4000, total.()
+    @asset_account.update_columns(owner_id: users(:family_admin).id)
+    assert_equal(-1000, total.())
+  end
+
+  # The accounts are read before the family's version, so the key has to carry
+  # what was read from them.
+  test "a member's cache key follows the day a closed account stops counting" do
+    member = users(:family_member)
+    period = Period.last_30_days
+    key = -> { BalanceSheet::NetWorthSeriesBuilder.new(@family, user: member).send(:cache_key, period) }
+
+    open_key = key.()
+    @asset_account.update_columns(status: "disabled", disabled_at: Time.current)
+
+    assert_not_equal open_key, key.()
+  end
+
   # A full and a narrowed series may share an entry only when they are built
   # from the same accounts, so that the entry is right for both.
   test "full and narrowed series share a cache key only when they chart the same accounts" do

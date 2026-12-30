@@ -146,6 +146,6 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilder
     def accounts_digest
       return nil unless user
 
-      Digest::SHA256.hexdigest(historical_accounts.map(&:id).sort.join(","))
+      BalanceSheet::HistoricalAccountScope.digest(historical_accounts)
     end
 end
