@@ -166,9 +166,10 @@ class AccountStatement < ApplicationRecord
     def reconciliation_statuses_for(statements, account:)
       statement_list = statements.to_a
       balance_lookup = balance_lookup_for(account, statement_list)
+      activity_lookup = AccountStatement::ActivityLookup.new(account, statement_list)
 
       statement_list.to_h do |statement|
-        [ statement.id, statement.reconciliation_status(balance_lookup: balance_lookup) ]
+        [ statement.id, statement.reconciliation_status(balance_lookup: balance_lookup, activity_lookup: activity_lookup) ]
       end
     end
 
@@ -340,18 +341,26 @@ class AccountStatement < ApplicationRecord
     covered_months.include?(month.to_date.beginning_of_month)
   end
 
-  def reconciliation_status(balance_lookup: nil)
-    checks = reconciliation_checks(balance_lookup: balance_lookup)
+  def reconciliation_status(balance_lookup: nil, activity_lookup: nil)
+    reconciliation_status_from(reconciliation_checks(balance_lookup: balance_lookup, activity_lookup: activity_lookup))
+  end
+
+  def reconciliation_status_from(checks)
     return "unavailable" if checks.empty?
 
     checks.any? { |check| check[:status] == "mismatched" } ? "mismatched" : "matched"
   end
 
-  def reconciliation_mismatched?(balance_lookup: nil)
-    reconciliation_status(balance_lookup: balance_lookup) == "mismatched"
+  def reconciliation_mismatched?(balance_lookup: nil, activity_lookup: nil)
+    reconciliation_status(balance_lookup: balance_lookup, activity_lookup: activity_lookup) == "mismatched"
   end
 
-  def reconciliation_checks(balance_lookup: nil)
+  # Ties the statement to the ledger two ways: its balances against the
+  # account's balance history, and its movement against what the account's
+  # transactions add up to. The second needs no balance history, so it still
+  # runs for an account Sure has no balances for on the statement's dates, and
+  # its difference is the amount of transactions missing from, or extra in, Sure.
+  def reconciliation_checks(balance_lookup: nil, activity_lookup: nil)
     return [] unless account.present? && period_start_on.present? && period_end_on.present?
 
     checks = []
@@ -380,6 +389,19 @@ class AccountStatement < ApplicationRecord
         statement_amount: closing_balance - opening_balance,
         ledger_amount: closing_balance_record.end_balance - opening_balance_record.start_balance
       )
+    end
+
+    if opening_balance.present? && closing_balance.present?
+      activity_lookup ||= AccountStatement::ActivityLookup.new(account, [ self ])
+      activity = activity_lookup.movement(period_start_on, period_end_on, statement_currency)
+
+      if activity
+        checks << reconciliation_check(
+          key: "transaction_activity",
+          statement_amount: closing_balance - opening_balance,
+          ledger_amount: activity
+        )
+      end
     end
 
     checks
