@@ -1,0 +1,26 @@
+// Shared helpers for the agent-guards hooks. Warn-only by design (operating rule 12d: a guard never hard-denies).
+import { readFileSync, mkdirSync, appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+
+// A guard only warns, so a fault of its own (odd input, unwritable state) must not report a hook error.
+process.on('uncaughtException', () => process.exit(0));
+
+export function readInput() {
+  try {
+    const v = JSON.parse(readFileSync(0, 'utf8') || '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch { return {}; }
+}
+export function stateDir() {
+  const d = process.env.AGENT_GUARDS_STATE || join(homedir(), '.claude', 'state', 'agent-guards');
+  mkdirSync(d, { recursive: true });
+  return d;
+}
+export function warn(event, text) {
+  // additionalContext reaches Claude without blocking (PreToolUse / PostToolUse / Stop).
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: `WARNING (not blocked): ${text}` } }));
+}
+export function log(name, obj) {
+  try { appendFileSync(join(stateDir(), name), JSON.stringify(obj) + '\n'); } catch { /* never fail the tool call */ }
+}
