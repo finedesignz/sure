@@ -14,14 +14,15 @@
     puts `class` on the <button>, and without a width on the <form> every row
     would shrink-wrap inside the divider stack. %>
 
-<% amount = format_money(entry.amount_money.abs) %>
+<% currency = Money::Currency.for_stored_code(entry.currency) %>
+<% amount = format_money(Money.new(entry.amount.abs, currency)) %>
 <% used_up = remaining&.zero? %>
 <% usage_pill = capture do %>
   <% if used_up %>
     <%= render DS::Pill.new(label: t("recurring_occurrences.show.used_up"), title: t("recurring_occurrences.show.used_up_hint"), tone: :warning, marker: false) %>
   <% elsif remaining %>
     <span class="privacy-sensitive">
-      <%= render DS::Pill.new(label: t("recurring_occurrences.show.amount_left", amount: format_money(Money.new(remaining, entry.currency))), tone: :neutral, marker: false) %>
+      <%= render DS::Pill.new(label: t("recurring_occurrences.show.amount_left", amount: format_money(Money.new(remaining, currency))), tone: :neutral, marker: false) %>
     </span>
   <% end %>
 <% end %>

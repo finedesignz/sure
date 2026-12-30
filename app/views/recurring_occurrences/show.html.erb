@@ -116,7 +116,7 @@
                 the page showed a bare percentage of it instead. %>
             <% reasons = bills_match_reasons(
                  @pending_suggestion.match_signals,
-                 currency: @occurrence.currency,
+                 currency: @occurrence.money_currency,
                  expected: @occurrence.resolved_expected_amount,
                  actual: @pending_suggestion.entry&.amount&.abs,
                  due_on: @occurrence.effective_due_on,
@@ -166,7 +166,7 @@
                   remaining: @remaining_by_entry[best_entry.id],
                   reasons: bills_match_reasons(
                     best_explanation.signals,
-                    currency: @occurrence.currency,
+                    currency: @occurrence.money_currency,
                     expected: @occurrence.resolved_expected_amount,
                     actual: best_entry.amount.abs,
                     due_on: @occurrence.effective_due_on,
@@ -184,7 +184,7 @@
                         remaining: @remaining_by_entry[entry.id],
                         reasons: bills_match_reasons(
                           explanation.signals,
-                          currency: @occurrence.currency,
+                          currency: @occurrence.money_currency,
                           expected: @occurrence.resolved_expected_amount,
                           actual: entry.amount.abs,
                           due_on: @occurrence.effective_due_on,

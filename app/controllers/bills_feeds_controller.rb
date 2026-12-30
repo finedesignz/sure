@@ -47,7 +47,7 @@ class BillsFeedsController < ApplicationController
     def to_ical(occurrences)
       events = occurrences.map do |occurrence|
         series = occurrence.recurring_transaction
-        amount = Money.new(occurrence.resolved_expected_amount, occurrence.currency).format
+        amount = occurrence.resolved_expected_amount_money.format
 
         <<~EVENT
           BEGIN:VEVENT

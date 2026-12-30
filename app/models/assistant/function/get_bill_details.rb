@@ -112,9 +112,9 @@ class Assistant::Function::GetBillDetails < Assistant::Function
       average = paid_amounts.sum / paid_amounts.size
 
       {
-        average_paid: Money.new(average, series.currency).format,
-        lowest_paid: Money.new(paid_amounts.min, series.currency).format,
-        highest_paid: Money.new(paid_amounts.max, series.currency).format,
+        average_paid: Money.new(average, series.money_currency).format,
+        lowest_paid: Money.new(paid_amounts.min, series.money_currency).format,
+        highest_paid: Money.new(paid_amounts.max, series.money_currency).format,
         # This block is documented as payments-only, and annualized_cost was the
         # exception: the DECLARED amount times cadence, sitting beside an average
         # derived from what was actually paid. A bill declared at $100 whose every
@@ -123,9 +123,9 @@ class Assistant::Function::GetBillDetails < Assistant::Function
         # Run rate now follows the payments; the declared figure keeps its own
         # name, so a caller comparing the two can see the gap. annualized_cost
         # keeps its name and starts meaning what the block always promised.
-        annualized_cost: Money.new(average * series.schedule.occurrences_per_year, series.currency).format,
+        annualized_cost: Money.new(average * series.schedule.occurrences_per_year, series.money_currency).format,
         annualized_declared: (series.monthly_equivalent_amount * 12).abs.format,
-        paid_this_year: Money.new(ytd, series.currency).format
+        paid_this_year: Money.new(ytd, series.money_currency).format
       }
     end
 
@@ -159,8 +159,8 @@ class Assistant::Function::GetBillDetails < Assistant::Function
             .map do |change|
         {
           effective_on: change.effective_on.iso8601,
-          previous_amount: Money.new(change.previous_amount, change.currency).abs.format,
-          new_amount: Money.new(change.new_amount, change.currency).abs.format,
+          previous_amount: Money.new(change.previous_amount, change.money_currency).abs.format,
+          new_amount: Money.new(change.new_amount, change.money_currency).abs.format,
           percent_change: percent_change(change.previous_amount, change.new_amount),
           source: change.source
         }

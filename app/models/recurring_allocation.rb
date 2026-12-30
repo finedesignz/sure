@@ -9,6 +9,7 @@
 # and its amount survive.
 class RecurringAllocation < ApplicationRecord
   include Monetizable
+  include StoredCurrency
 
   belongs_to :recurring_occurrence
   belongs_to :entry, optional: true

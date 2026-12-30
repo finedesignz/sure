@@ -22,6 +22,14 @@ class Assistant::Function::GetBillsTest < ActiveSupport::TestCase
     assert_not_includes names, "Paused bill"
   end
 
+  test "totals a bill in an unknown currency under its own code" do
+    create_series(name: "Rent", amount: 100)
+    create_series(name: "Oldcoin Box", amount: 12.5, currency: "XQZ")
+
+    assert_equal({ "USD" => "$100.00", "XQZ" => "12.50 XQZ (unknown currency)" },
+                 call_tool[:totals][:active_monthly_equivalent_by_currency])
+  end
+
   # The tools' frequency enum is FrequencyPreset::PRESETS, which has no
   # interval. update_bill would pass an "interval" it read here straight back
   # to FrequencyPreset.apply without a count or unit, and report success on an

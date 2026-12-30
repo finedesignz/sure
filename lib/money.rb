@@ -96,7 +96,9 @@ class Money
       self
     else
       # Use custom rate if provided, otherwise look it up
-      if custom_rate.present?
+      if currency.is_a?(Money::Currency::Unknown)
+        exchange_rate = nil
+      elsif custom_rate.present?
         exchange_rate = custom_rate.to_d
       else
         exchange_rate = store.find_or_fetch_rate(from: iso_code, to: other_iso_code, date: date)&.rate
