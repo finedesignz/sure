@@ -1,11 +1,36 @@
 # A page's text laid out on a character grid as pdf-reader 2.15 did it, which
 # AccountStatement::TextMetadataParser reads. Later releases of the gem regroup
 # rows and rewrite small raised text, which puts footnote numbers and other
-# labels' amounts on a balance's row. Adapted from pdf-reader 2.15.1 (MIT).
+# labels' amounts on a balance's row.
+#
+# The grouping and grid placement are adapted from pdf-reader 2.15.1:
+#
+# Copyright (c) 2009 Peter Jones
+# Copyright (c) 2009 James Healy
+#
+# Permission is hereby granted, free of charge, to any person obtaining
+# a copy of this software and associated documentation files (the
+# "Software"), to deal in the Software without restriction, including
+# without limitation the rights to use, copy, modify, merge, publish,
+# distribute, sublicense, and/or sell copies of the Software, and to
+# permit persons to whom the Software is furnished to do so, subject to
+# the following conditions:
+#
+# The above copyright notice and this permission notice shall be
+# included in all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+# EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+# MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+# NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+# LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+# OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+# WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 class DocumentFile::PageLayout
-  # The grid has at most this many rows and columns, so that tiny text cannot
-  # ask for gigabytes of spaces.
-  MAX_GRID_SIZE = 2_000
+  # The grid is a string a row, so its size is bounded, or tiny text would ask
+  # for gigabytes of spaces. No statement comes near either bound.
+  MAX_CELLS = 10_000_000
+  MAX_SIDE = 20_000
   DEFAULT_FONT_SIZE = 12
 
   # Neighbouring characters joined into the text drawn from one position.
@@ -21,7 +46,7 @@ class DocumentFile::PageLayout
   end
 
   def self.text(page)
-    characters = page.runs(merge: false)
+    characters = DocumentFile::PageCharacters.on(page)
     return page.text if characters.empty?
 
     mediabox = page.rectangles[:MediaBox] || PDF::Reader::Rectangle.new(0, 0, 0, 0)
@@ -79,12 +104,18 @@ class DocumentFile::PageLayout
       rows[first..rows.rindex { |row| !row.strip.empty? }]
     end
 
-    def row_count
-      @row_count ||= (@height / font_size).clamp(0, MAX_GRID_SIZE).floor
-    end
+    def row_count = grid.first
 
-    def column_count
-      @column_count ||= (@width / median_character_width * 1.05).clamp(0, MAX_GRID_SIZE).floor
+    def column_count = grid.last
+
+    def grid
+      @grid ||= begin
+        rows = (@height / font_size).clamp(0, MAX_SIDE).floor
+        columns = (@width / median_character_width * 1.05).clamp(0, MAX_SIDE).floor
+        scale = Math.sqrt(MAX_CELLS.fdiv([ rows * columns, MAX_CELLS ].max))
+
+        [ (rows * scale).floor, (columns * scale).floor ]
+      end
     end
 
     def row_height

@@ -13,14 +13,14 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
   end
 
   test "stops after max_pages" do
-    PDF::Reader.any_instance.stubs(:pages).returns(%w[one two three].map { |text| stub(runs: [], text: text) })
+    PDF::Reader.any_instance.stubs(:pages).returns(%w[one two three].map { |text| stub(walk: nil, text: text) })
 
     assert_equal %w[one two], DocumentFile::TextLayer.pages(@content, max_pages: 2)
   end
 
   test "reads only the last page, when there are more than after pages" do
     first, second, third = mock("page 1"), mock("page 2"), mock("page 3")
-    third.stubs(:runs).returns([])
+    third.stubs(:walk)
     first.expects(:text).never
     second.expects(:text).never
     third.expects(:text).once.returns("three")
@@ -91,6 +91,18 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
     assert_equal [ "4192.44", "3119.01" ], result.balance_readings["labels"].values_at("opening_balance", "closing_balance").pluck("amount"), text
   end
 
+  # What pdf-reader 2.18 measures or substitutes differently from 2.15.
+  test "takes characters as drawn and sized as pdf-reader 2.15 sized them" do
+    replaced = "BT /F1 12 Tf 72 700 Td /Span << /ActualText (one thousand) >> BDC (1,000.00) Tj EMC ET"
+
+    assert_equal "1,000.00", DocumentFile::TextLayer.pages(pdf(Zlib::Deflate.deflate(replaced))).first.squish
+
+    tilted = "BT /F1 60 Tf 0.7071 0.7071 -0.7071 0.7071 100 300 Tm (COPY) Tj ET"
+    page = PDF::Reader.new(StringIO.new(pdf(Zlib::Deflate.deflate(tilted)))).pages.first
+
+    assert_in_delta 84.85, DocumentFile::PageCharacters.on(page).first.font_size, 0.1
+  end
+
   test "lays out tiny text on a bounded grid" do
     content = drawn([ [ 0.001, 0, "Opening balance" ] ])
 
@@ -98,7 +110,7 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
       text = DocumentFile::TextLayer.pages(content).first
 
       assert_includes text, "Opening balance"
-      assert_operator text.length, :<, 5_000_000
+      assert_operator text.length, :<, 11_000_000
     end
   end
 

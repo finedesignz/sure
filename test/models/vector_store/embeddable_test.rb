@@ -36,7 +36,7 @@ class VectorStore::EmbeddableTest < ActiveSupport::TestCase
   test "extract_text handles PDF files" do
     pdf_content = "fake pdf bytes"
     mock_page = mock("page")
-    mock_page.stubs(:runs).returns([])
+    mock_page.stubs(:walk)
     mock_page.stubs(:text).returns("Page 1 content")
 
     mock_reader = mock("reader")
