@@ -62,7 +62,7 @@ class AccountStatement::TextMetadataParser
     %w[december dicembre dezember décembre decembre diciembre dezembro]
   ].each_with_index.flat_map { |names, index| names.map { |name| [ name, index + 1 ] } }.to_h.freeze
 
-  ORDINAL = /(?:st|nd|rd|th|er)?/i
+  ORDINAL = /(?:st|nd|rd|th)?/i
   MONTH_NAME = /[[:alpha:]]{3,10}/
   DATE_FORMATS = {
     iso: /(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})/,
@@ -199,9 +199,8 @@ class AccountStatement::TextMetadataParser
     negative ? -value.abs : value.abs
   end
 
-  # Raised and lowered marks left in the text are footnotes ("Opening balance¹").
   def initialize(text)
-    @text = text.to_s.dup.force_encoding(Encoding::UTF_8).scrub.gsub(DocumentFile::TextLayer::MARKS, "")
+    @text = text.to_s.dup.force_encoding(Encoding::UTF_8).scrub
   end
 
   def parse
@@ -324,7 +323,6 @@ class AccountStatement::TextMetadataParser
 
       amounts = amounts_in(@text[header_index..]).first(4)
       return nil if amounts.size < 4
-      return nil if contradicts_labels?(table_text(header_index), amounts)
 
       adds_up_as = CLASSIFICATIONS.select { |classification| adds_up?(amounts, classification) }
       [ [ amounts.first, amounts.last ], adds_up_as ] if adds_up_as.any?
@@ -337,41 +335,6 @@ class AccountStatement::TextMetadataParser
       opening = self.class.signed_amount(opening.value, opening.side, classification)
       closing = self.class.signed_amount(closing.value, closing.side, classification)
       (opening + money_in.value - money_out.value - closing).abs <= TOLERANCE
-    end
-
-    # The lines the summary table's four amounts were read from.
-    def table_text(header_index)
-      read = 0
-      @text[header_index..].each_line.take_while do |line|
-        short = read < 4
-        read += amounts_in(line).size
-        short
-      end
-    end
-
-    # Two columns side by side ("Closing balance 1,200.00   Money out 401.26")
-    # can add up in reading order while the table's ends are not the balances.
-    # A balance printed on its label's own line among those rows settles which
-    # is which, when it is one of the four amounts in another place. Other
-    # figures and later lines belong to other sections.
-    def contradicts_labels?(lines, amounts)
-      values = amounts.map(&:value)
-      segments = lines.flat_map { |line| label_segments(line) }
-
-      [ [ OPENING_PATTERN, values.first ], [ CLOSING_PATTERN, values.last ] ].any? do |pattern, value|
-        segments.any? do |segment|
-          next false unless segment.index(pattern) == 0
-
-          stated = amount_after_label(pattern, same_line: true, text: segment)
-          stated && stated.value != value && values.include?(stated.value)
-        end
-      end
-    end
-
-    # The line cut before each balance label, so that no part is read twice.
-    def label_segments(line)
-      starts = line.enum_for(:scan, BALANCE_LABEL_PATTERN).map { Regexp.last_match.begin(0) }
-      starts.zip(starts.drop(1)).map { |from, to| line[from...to] }
     end
 
     def parse_labelled_balances
@@ -388,8 +351,8 @@ class AccountStatement::TextMetadataParser
     # line holds every column, so it never falls through. A label followed by
     # other words ("CLOSING BALANCE TFR FROM ...") is a transaction, not the
     # balance.
-    def amount_after_label(pattern, same_line: false, text: @text)
-      lines = text.lines
+    def amount_after_label(pattern)
+      lines = @text.lines
       lines.each_with_index do |line, index|
         match = line.match(pattern)
         next unless match
@@ -400,7 +363,7 @@ class AccountStatement::TextMetadataParser
 
         amount = amounts_in(rest).first
         return with_label_details(amount, details) if amount
-        next if same_line || line.scan(BALANCE_LABEL_PATTERN).size > 1
+        next if line.scan(BALANCE_LABEL_PATTERN).size > 1
 
         following = lines[(index + 1)..].find { |candidate| candidate.strip.present? }
         amount = following && amounts_in(following).first
