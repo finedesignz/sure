@@ -1,80 +1,69 @@
 # The text of each page of a PDF, in order. Callers decide how to join the
 # pages and how to handle a PDF the reader cannot open; errors propagate.
 #
-# The reader returns smaller text just above or below its line as Unicode
-# superscripts and subscripts. Where that is text (a date, a word, an ordinal
-# suffix, a sign, a CR or DR marker, cents after a decimal point) it comes back
-# as plain characters. What else is raised or
-# lowered is a footnote mark or small cents and stays as it is, or
-# "balance¹ 234.56" would read as another amount.
+# The reader can return smaller raised or lowered text as Unicode superscripts
+# and subscripts, which hides a date, an ordinal or a CR marker from whoever
+# reads the text, so text comes back as the characters drawn. The exception is a
+# small number that would read as part of what it sits beside ("²3,119.01" as
+# 23,119.01): it comes back as script digits, which the statement parser drops.
 module DocumentFile::TextLayer
   SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁽⁾"
   SUBSCRIPT_DIGITS = "₀₁₂₃₄₅₆₇₈₉₍₎"
-  SCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉"
+  MARKS = /[⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ⁼⁽⁾₌₍₎]+/
 
-  # A footnote number is drawn this much smaller than its line, and this far
-  # off its baseline as a fraction of the line's font size.
-  SMALLER = 0.85
+  # A footnote number is drawn smaller than the text it belongs to, and this far
+  # off its baseline as a fraction of that text's font size.
   OFF_BASELINE = 0.1
-  # Every small number is compared with every other run, so a page with far more
-  # runs than a statement has is left as the reader lays it out.
+  # On the same baseline, a number beside an amount has to be at least this much
+  # smaller to count as set apart from it.
+  SMALLER = 0.95
+  # The search for footnotes is skipped on a page with far more runs than a
+  # statement has.
   MAX_FOOTNOTE_RUNS = 5_000
-  SCRIPT_LETTERS = "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"
-  SCRIPTS = "#{SCRIPT_DIGITS}#{SCRIPT_LETTERS}"
-  PLAIN = "#{"0123456789" * 2}abcdefghijklmnoprstuvwxyzaehijklmnoprstuvx"
-  MARKS = /[#{SCRIPTS}⁼⁽⁾₌₍₎]+/
-
-  DAY = /(?:\d{1,2}|[#{SCRIPT_DIGITS}]{1,2})/
-  YEAR = /[\d#{SCRIPT_DIGITS}]{4}(?![.,]?[\d#{SCRIPT_DIGITS}])/
-  MONTH = /[[:alpha:]]{3,10}\.?/
-  TEXT = /
-    (?<=\d)(?:ˢᵗ|ⁿᵈ|ʳᵈ|ᵗʰ|ᵉʳ|ᶜʳ|ᵈʳ) |
-    (?<=\d[.,])[#{SCRIPT_DIGITS}]{2}(?![#{SCRIPT_DIGITS}]) |
-    (?<![[:alnum:].,#{SCRIPTS}])#{DAY}\p{Blank}+#{MONTH}\p{Blank}+#{YEAR} |
-    \b#{MONTH}\p{Blank}+#{DAY},?\p{Blank}+#{YEAR} |
-    (?<![\d.,#{SCRIPTS}])[#{SCRIPT_DIGITS}]{1,4}[.\/-][#{SCRIPT_DIGITS}]{1,2}[.\/-][#{SCRIPT_DIGITS}]{2,4} |
-    (?<!\S)(?=[#{SCRIPTS}.,:\/-]*(?:[#{SCRIPT_LETTERS}]{2}|[#{SCRIPT_DIGITS}]{4}))[#{SCRIPTS}.,:\/-]+(?!\S)
-  /x
+  # An amount whose first group has three digits, which a number before it
+  # would read as thousands of.
+  AMOUNT_AFTER_THOUSANDS = /\A\s*\d{3}(?:[.,'\u00A0\u202F ]\d{3})*[.,]\d{2}(?!\d)/
 
   def self.pages(content, max_pages: nil)
     pages = PDF::Reader.new(StringIO.new(content.to_s)).pages
     pages = pages.first(max_pages) if max_pages
-    pages.map { |page| plain(layout(page)) }
+    pages.map { |page| layout(page) }
   end
 
   # The text of the last page, or nil when the PDF has no more than `after`
   # pages. Only that page is read.
   def self.last_page(content, after: 0)
     pages = PDF::Reader.new(StringIO.new(content.to_s)).pages
-    plain(layout(pages.last)) if pages.size > after
+    layout(pages.last) if pages.size > after
   end
 
-  # The reader only marks small raised or lowered digits as such when they touch
-  # the text beside them. One set slightly apart can land on that text's row with
-  # nothing between, and "²3,119.01" drawn that way would read as 23,119.01.
+  # Page#text, with footnote numbers marked. The page is read once.
   def self.layout(page)
     runs = page.runs
-    return page.text if runs.size > MAX_FOOTNOTE_RUNS
+    return page.text(unicode_scripts: false) if runs.empty?
 
-    marks = runs.map { |run| footnote(run, runs) }
-    return page.text if marks.none?
-
-    runs = runs.zip(marks).map { |run, mark| mark || run }
     mediabox = page.rectangles[:MediaBox] || PDF::Reader::Rectangle.new(0, 0, 0, 0)
-    PDF::Reader::PageLayout.new(runs, mediabox).to_s
+    PDF::Reader::PageLayout.new(mark_footnotes(runs), mediabox, unicode_scripts: false).to_s
+  end
+
+  def self.mark_footnotes(runs)
+    return runs if runs.size > MAX_FOOTNOTE_RUNS
+
+    by_baseline = runs.sort_by(&:y)
+    tallest = runs.map(&:font_size).max
+    runs.map { |run| footnote(run, by_baseline, tallest) || run }
   end
 
   # The run as script digits on the line it annotates, or nil when it is not a
-  # footnote number beside larger text.
-  def self.footnote(run, runs)
+  # number that has to be kept apart from the text beside it.
+  def self.footnote(run, by_baseline, tallest)
     mark = run.text.strip
-    return unless mark.match?(/\A\(?\d{1,2}\)?\z/)
+    return unless mark.match?(/\A\(?\d{1,3}\)?\z/)
 
-    host = runs.find do |other|
-      run.font_size < other.font_size * SMALLER &&
-        (run.y - other.y).abs >= other.font_size * OFF_BASELINE &&
-        run.y < other.endy && other.y < run.endy &&
-        [ other.x - run.endx, run.x - other.endx ].max < other.font_size
+    beside = neighbours(run, by_baseline, tallest)
+    host = beside.find { |other| splits_amount?(run, other) || trails_amount?(run, other) }
+    if !host && mark.match?(/\A\(?\d{1,2}\)?\z/) && beside.none? { |other| completes?(run, other) }
+      host = beside.find { |other| run.font_size < other.font_size && off_baseline?(run, other) }
     end
     return unless host
 
@@ -82,8 +71,46 @@ module DocumentFile::TextLayer
     PDF::Reader::TextRun.new(run.x, host.y, run.width, run.font_size, mark.tr("0123456789()", script), run.rendering_mode)
   end
 
-  def self.plain(text)
-    text.tr("⁺⁻₊₋", "+\\-+\\-").gsub(TEXT) { |match| match.tr(SCRIPTS, PLAIN) }
+  # The runs level with this one and less than their font size away.
+  def self.neighbours(run, by_baseline, tallest)
+    first = by_baseline.bsearch_index { |other| other.y > run.y - tallest } || by_baseline.size
+    by_baseline[first..].take_while { |other| other.y < run.endy }.select do |other|
+      !other.equal?(run) && run.y < other.endy &&
+        [ other.x - run.endx, run.x - other.endx ].max < other.font_size
+    end
   end
-  private_class_method :layout, :footnote, :plain
+
+  def self.off_baseline?(run, other)
+    (run.y - other.y).abs >= other.font_size * OFF_BASELINE
+  end
+
+  # "3" drawn apart from "450.00" must not read as 3 450.00.
+  def self.splits_amount?(run, other)
+    other.x > run.x && other.text.match?(AMOUNT_AFTER_THOUSANDS) &&
+      (run.font_size < other.font_size * SMALLER || off_baseline?(run, other))
+  end
+
+  # "¹" set after "450.00" on its baseline must not read as 450.001.
+  def self.trails_amount?(run, other)
+    other.x < run.x && run.x - other.endx < run.font_size / 2 && other.text.match?(/[.,]\d{2}\s*\z/) &&
+      run.font_size < other.font_size * SMALLER
+  end
+
+  # Whether the text beside the digits makes them part of a date or of a number:
+  # a day or a year next to a month name, or cents after a decimal point.
+  def self.completes?(run, other)
+    if other.x < run.x
+      other.text.match?(/\d[.,\/-]\s*\z/) || month?(other.text[/([[:alpha:]]+)\.?\s*\z/, 1])
+    else
+      other.text.match?(/\A\s*[.\/-]\d/) || month?(other.text[/\A\s*([[:alpha:]]+)/, 1])
+    end
+  end
+
+  def self.month?(word)
+    return false unless word
+
+    token = word.downcase
+    AccountStatement::TextMetadataParser::MONTHS.key?(token) || AccountStatement::TextMetadataParser::FULL_MONTHS.key?(token)
+  end
+  private_class_method :layout, :mark_footnotes, :footnote, :neighbours, :off_baseline?, :splits_amount?, :trails_amount?, :completes?, :month?
 end

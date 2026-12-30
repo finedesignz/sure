@@ -92,6 +92,25 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     assert_nil result.balance_readings["summary_table"]
   end
 
+  test "keeps a summary table when another figure shares its row" do
+    result = AccountStatement::TextMetadataParser.parse(<<~TEXT)
+      1 April 2026 - 30 April 2026
+      Opening balance 1,000.00 EUR   Money in 500.00 EUR
+      Money out 200.00 EUR           1,300.00 EUR   Closing balance 900.00 EUR
+    TEXT
+
+    assert_equal BigDecimal("1300.00"), balances(result).closing_balance
+    assert_equal "summary_table", balances(result).source
+  end
+
+  test "reads a line holding thousands of balance labels without stalling" do
+    Timeout.timeout(20) do
+      result = AccountStatement::TextMetadataParser.parse("Opening balance 1.00 Closing balance 1.00 " * 4_000)
+
+      assert result
+    end
+  end
+
   test "reads a French first of the month" do
     result = AccountStatement::TextMetadataParser.parse("Période : 1er avril 2026 au 30 avril 2026")
 

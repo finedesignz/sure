@@ -89,7 +89,53 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
     assert_equal [ "4192.44", "3119.01" ], result.balance_readings["labels"].values_at("opening_balance", "closing_balance").pluck("amount"), text
   end
 
+  test "keeps a number drawn apart from an amount out of that amount" do
+    {
+      "on the same baseline, smaller" => [ 6, 700, 493.0 ],
+      "almost on the same baseline" => [ 6, 700.5, 491.66 ],
+      "full size, off the baseline" => [ 10, 703, 492.0 ]
+    }.each do |label, (size, y, x)|
+      result = parse_drawn([
+        [ 40, 760, "Period: 01.04.2026 - 30.04.2026", 10 ],
+        [ 40, 700, "Opening balance", 10 ], [ x, y, "3", size ], [ 500, 700, "450.00", 10 ],
+        [ 40, 660, "Closing balance", 10 ], [ 500, 660, "950.00", 10 ]
+      ])
+
+      assert_equal [ "450.0", "950.0" ], result.balance_readings["labels"].values_at("opening_balance", "closing_balance").pluck("amount"), label
+    end
+  end
+
+  test "keeps a number set straight after an amount out of that amount" do
+    result = parse_drawn([
+      [ 40, 700, "Opening balance", 10 ], [ 500, 700, "450.00", 10 ], [ 530.6, 700, "1", 7 ],
+      [ 40, 660, "Closing balance", 10 ], [ 500, 660, "950.00", 10 ]
+    ])
+
+    assert_equal [ "450.0", "950.0" ], result.balance_readings["labels"].values_at("opening_balance", "closing_balance").pluck("amount")
+  end
+
+  test "reads raised and lowered days and two-digit years" do
+    runs = [ [ 14, 0, "Period " ], [ 9, 4, "04" ], [ 14, 0, " Jun " ], [ 9, 4, "25" ], [ 14, 0, " - " ],
+      [ 9, 4, "03" ], [ 14, 0, " Jul " ], [ 9, 4, "25" ] ]
+    drawn = runs.map { |size, rise, text| "/F1 #{size} Tf #{rise} Ts (#{text}) Tj" }.join(" ")
+    text = DocumentFile::TextLayer.pages(pdf(Zlib::Deflate.deflate("BT 72 700 Td #{drawn} ET"))).first
+
+    result = AccountStatement::TextMetadataParser.parse(text)
+
+    assert_equal [ Date.new(2025, 6, 4), Date.new(2025, 7, 3) ], [ result&.period_start_on, result&.period_end_on ], text
+
+    result = parse_drawn([ [ 50, 698.5, "3", 8 ], [ 60, 700, "Sep 21 - 1 Oct 21", 12 ] ])
+
+    assert_equal [ Date.new(2021, 9, 3), Date.new(2021, 10, 1) ], [ result&.period_start_on, result&.period_end_on ]
+  end
+
   private
+    # Each run is [ x, y, text, font size ], positioned on its own.
+    def parse_drawn(runs)
+      operations = runs.map { |x, y, text, size| "BT /F1 #{size} Tf #{x} #{y} Td (#{text}) Tj ET" }.join(" ")
+      AccountStatement::TextMetadataParser.parse(DocumentFile::TextLayer.pages(pdf(Zlib::Deflate.deflate(operations))).first)
+    end
+
     # A one-page PDF with the given compressed page content.
     def pdf(stream)
       objects = [

@@ -324,7 +324,7 @@ class AccountStatement::TextMetadataParser
 
       amounts = amounts_in(@text[header_index..]).first(4)
       return nil if amounts.size < 4
-      return nil if contradicts_labels?(table_text(header_index), amounts.first, amounts.last)
+      return nil if contradicts_labels?(table_text(header_index), amounts)
 
       adds_up_as = CLASSIFICATIONS.select { |classification| adds_up?(amounts, classification) }
       [ [ amounts.first, amounts.last ], adds_up_as ] if adds_up_as.any?
@@ -352,16 +352,26 @@ class AccountStatement::TextMetadataParser
     # Two columns side by side ("Closing balance 1,200.00   Money out 401.26")
     # can add up in reading order while the table's ends are not the balances.
     # A balance printed on its label's own line among those rows settles which
-    # is which. Later lines belong to other sections.
-    def contradicts_labels?(lines, opening, closing)
-      [ [ OPENING_PATTERN, opening ], [ CLOSING_PATTERN, closing ] ].any? do |pattern, amount|
-        lines.any? do |line|
-          line.enum_for(:scan, pattern).map { Regexp.last_match.begin(0) }.any? do |start|
-            stated = amount_after_label(pattern, same_line: true, text: line[start..])
-            stated && stated.value != amount.value
-          end
+    # is which, when it is one of the four amounts in another place. Other
+    # figures and later lines belong to other sections.
+    def contradicts_labels?(lines, amounts)
+      values = amounts.map(&:value)
+      segments = lines.flat_map { |line| label_segments(line) }
+
+      [ [ OPENING_PATTERN, values.first ], [ CLOSING_PATTERN, values.last ] ].any? do |pattern, value|
+        segments.any? do |segment|
+          next false unless segment.index(pattern) == 0
+
+          stated = amount_after_label(pattern, same_line: true, text: segment)
+          stated && stated.value != value && values.include?(stated.value)
         end
       end
+    end
+
+    # The line cut before each balance label, so that no part is read twice.
+    def label_segments(line)
+      starts = line.enum_for(:scan, BALANCE_LABEL_PATTERN).map { Regexp.last_match.begin(0) }
+      starts.zip(starts.drop(1)).map { |from, to| line[from...to] }
     end
 
     def parse_labelled_balances
