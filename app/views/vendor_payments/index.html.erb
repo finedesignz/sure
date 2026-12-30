@@ -71,7 +71,7 @@
       <% table.with_column(t(".total"), numeric: true, class: "privacy-sensitive") { |vendor| format_money(Money.new(vendor.total, @report.currency)) } %>
       <% table.with_column(t(".money_back"), numeric: true, class: "privacy-sensitive") { |vendor| format_money(Money.new(vendor.refunds_total, @report.currency)) } %>
     <% end %>
-  <% else %>
+  <% elsif @report.unassigned.nil? %>
     <%= render DS::EmptyState.new(icon: "receipt", title: t(".empty_title", year: @report.year), description: t(".empty_description")) %>
   <% end %>
 </div>

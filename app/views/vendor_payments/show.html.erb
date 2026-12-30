@@ -43,7 +43,8 @@
         <% if entry["converted_amount"].nil? %>
           <span class="block text-xs text-warning"><%= t(".no_rate") %></span>
         <% elsif entry.currency != @report.currency %>
-          <span class="block text-xs text-secondary"><%= format_money(Money.new(entry["converted_amount"].abs, @report.currency)) %></span>
+          <% converted = format_money(Money.new(entry["converted_amount"].abs, @report.currency)) %>
+          <span class="block text-xs text-secondary"><%= entry.amount.negative? ? t(".money_back", amount: converted) : converted %></span>
         <% end %>
       <% end %>
       <% table.with_column(t(".account")) { |entry| entry.account.name } %>

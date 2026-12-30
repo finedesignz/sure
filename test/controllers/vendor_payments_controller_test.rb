@@ -183,6 +183,25 @@ class VendorPaymentsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a converted refund keeps saying it is money back" do
+    ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: Date.new(@year, 1, 1), rate: 2)
+    create_transaction(account: accounts(:depository), amount: -50, currency: "CHF",
+      date: Date.new(@year, 1, 1), merchant: @acme, name: "Refund")
+
+    get vendor_payment_path(@acme.id, year: @year)
+
+    assert_select "span.block", text: I18n.t("vendor_payments.show.money_back", amount: "$100.00")
+  end
+
+  test "a year with only unnamed payments does not also claim there are none" do
+    @entry.entryable.update!(merchant: nil)
+
+    get vendor_payments_path(year: @year)
+
+    assert_select "a[href=?]", vendor_payment_path(VendorPayments::NO_VENDOR_ID, year: @year)
+    assert_no_match I18n.t("vendor_payments.index.empty_title", year: @year), response.body
+  end
+
   test "Reports links to the report" do
     get reports_path
 
