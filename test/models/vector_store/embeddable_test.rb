@@ -1,6 +1,8 @@
 require "test_helper"
 
 class VectorStore::EmbeddableTest < ActiveSupport::TestCase
+  include PdfPageTestHelper
+
   class EmbeddableHost
     include VectorStore::Embeddable
     # Expose private methods for testing
@@ -35,8 +37,7 @@ class VectorStore::EmbeddableTest < ActiveSupport::TestCase
 
   test "extract_text handles PDF files" do
     pdf_content = "fake pdf bytes"
-    mock_page = mock("page")
-    mock_page.stubs(:text).returns("Page 1 content")
+    mock_page = pdf_page("Page 1 content")
 
     mock_reader = mock("reader")
     mock_reader.stubs(:pages).returns([ mock_page ])

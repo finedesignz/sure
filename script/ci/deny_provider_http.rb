@@ -32,7 +32,7 @@ ALLOWED_USES = { [ "test/test_helper.rb", "VCR ignore_request" ] => 1 }.freeze
 offenses = Dir.glob("test/**/*.rb", base: ROOT).sort.flat_map do |path|
   next [] if ALLOWED.include?(path)
 
-  source = File.read(File.join(ROOT, path))
+  source = File.read(File.join(ROOT, path), encoding: Encoding::UTF_8)
   NETWORK_OPENERS.filter_map do |name, pattern|
     "#{path}: #{name}" if source.scan(pattern).size > ALLOWED_USES.fetch([ path, name ], 0)
   end
