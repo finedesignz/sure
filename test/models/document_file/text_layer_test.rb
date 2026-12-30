@@ -1,6 +1,8 @@
 require "test_helper"
 
 class DocumentFile::TextLayerTest < ActiveSupport::TestCase
+  include PdfPageTestHelper
+
   setup do
     @content = file_fixture("account_statements/trade_republic_it_2026_04.pdf").binread
   end
@@ -13,17 +15,16 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
   end
 
   test "stops after max_pages" do
-    PDF::Reader.any_instance.stubs(:pages).returns(%w[one two three].map { |text| stub(walk: nil, text: text) })
+    PDF::Reader.any_instance.stubs(:pages).returns(%w[one two three].map { |text| pdf_page(text) })
 
     assert_equal %w[one two], DocumentFile::TextLayer.pages(@content, max_pages: 2)
   end
 
   test "reads only the last page, when there are more than after pages" do
     first, second, third = mock("page 1"), mock("page 2"), mock("page 3")
-    third.stubs(:walk)
-    first.expects(:text).never
-    second.expects(:text).never
-    third.expects(:text).once.returns("three")
+    DocumentFile::PageLayout.expects(:text).with(first).never
+    DocumentFile::PageLayout.expects(:text).with(second).never
+    DocumentFile::PageLayout.expects(:text).with(third).once.returns("three")
     PDF::Reader.any_instance.stubs(:pages).returns([ first, second, third ])
 
     assert_equal "three", DocumentFile::TextLayer.last_page(@content, after: 2)
@@ -31,7 +32,7 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
 
   test "returns no last page when the PDF has no more than after pages" do
     second = mock("page 2")
-    second.expects(:text).never
+    DocumentFile::PageLayout.expects(:text).never
     PDF::Reader.any_instance.stubs(:pages).returns([ stub, second ])
 
     assert_nil DocumentFile::TextLayer.last_page(@content, after: 2)
@@ -103,6 +104,34 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
     assert_in_delta 84.85, DocumentFile::PageCharacters.on(page).first.font_size, 0.1
   end
 
+  test "reads a page full of zero-size characters quickly" do
+    zero_size = "BT /F1 0 Tf 50 50 Td (#{"a" * 20_000}) Tj ET BT /F1 12 Tf 72 700 Td (Opening balance) Tj ET"
+
+    Timeout.timeout(20) do
+      assert_equal "Opening balance", DocumentFile::TextLayer.pages(pdf(Zlib::Deflate.deflate(zero_size))).first.squish
+    end
+  end
+
+  test "turns a page only for the rotations pdf-reader 2.15 honoured" do
+    stream = Zlib::Deflate.deflate("BT /F1 12 Tf 72 700 Td (Opening balance 1,234.56) Tj ET")
+
+    [ -90, 450 ].each do |degrees|
+      assert_equal "Opening balance 1,234.56", DocumentFile::TextLayer.pages(pdf(stream, rotate: degrees)).first.squish
+    end
+  end
+
+  test "sizes each character afresh when the font size is restored inside a text object" do
+    restored = "BT /F1 10 Tf 40 700 Td (Balance ) Tj q /F1 6 Tf (1) Tj Q ( 1,234.56) Tj ET"
+
+    assert_includes DocumentFile::TextLayer.pages(pdf(Zlib::Deflate.deflate(restored))).first, "1,234.56"
+  end
+
+  test "returns no text when no drawn character has a width" do
+    hidden = "BT /F1 0 Tf 72 700 Td /Span << /ActualText (CLOSING BALANCE 9,999.99) >> BDC (x) Tj EMC ET"
+
+    assert_equal [ "" ], DocumentFile::TextLayer.pages(pdf(Zlib::Deflate.deflate(hidden)))
+  end
+
   test "lays out tiny text on a bounded grid" do
     content = drawn([ [ 0.001, 0, "Opening balance" ] ])
 
@@ -122,11 +151,11 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
     end
 
     # A one-page PDF with the given compressed page content.
-    def pdf(stream)
+    def pdf(stream, rotate: 0)
       objects = [
         "<</Type/Catalog/Pages 2 0 R>>",
         "<</Type/Pages/Kids[3 0 R]/Count 1>>",
-        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>>>>>>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Rotate #{rotate}/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>>>>>>>",
         "<</Length #{stream.bytesize}/Filter/FlateDecode>>stream\n".b + stream + "\nendstream".b
       ]
       out = "%PDF-1.5\n".b

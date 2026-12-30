@@ -47,8 +47,6 @@ class DocumentFile::PageLayout
 
   def self.text(page)
     characters = DocumentFile::PageCharacters.on(page)
-    return page.text if characters.empty?
-
     mediabox = page.rectangles[:MediaBox] || PDF::Reader::Rectangle.new(0, 0, 0, 0)
     new(words(characters), mediabox).to_s
   end

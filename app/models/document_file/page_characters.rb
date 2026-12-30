@@ -1,7 +1,9 @@
 # A page's characters as pdf-reader 2.15.1 measured them, so that
 # DocumentFile::PageLayout puts them where 2.15.1 did: tilted text keeps its
 # size, horizontal scaling does not change widths, /ActualText does not replace
-# what is drawn, and word spacing follows the space character.
+# what is drawn, word spacing follows the space character, and only a /Rotate of
+# 90, 180 or 270 turns the page. It overrides pdf-reader internals, so the
+# Gemfile holds the gem to one minor version.
 class DocumentFile::PageCharacters < PDF::Reader::PageTextReceiver
   class State < PDF::Reader::PageState
     def font_size
@@ -13,9 +15,22 @@ class DocumentFile::PageCharacters < PDF::Reader::PageTextReceiver
     end
 
     def horizontal_scaling = 1
+
+    def process_glyph_displacement(...)
+      super
+      @font_size = nil
+    end
+  end
+
+  module Rotation
+    def rotate
+      value = attributes[:Rotate].to_i
+      [ 90, 180, 270 ].include?(value) ? value : 0
+    end
   end
 
   def self.on(page)
+    page.extend(Rotation)
     receiver = new
     page.walk(receiver)
     receiver.characters
@@ -34,8 +49,10 @@ class DocumentFile::PageCharacters < PDF::Reader::PageTextReceiver
   def characters
     return [] if @characters.empty?
 
-    # Zero-width characters, combining accents among them, are not laid out.
-    runs(merge: false, skip_zero_width: false).reject { |run| run.width == 0 }
+    # Zero-width characters, combining accents among them, are not laid out. They
+    # go before the overlap filter, whose time grows with the square of their number.
+    shown = runs(merge: false, skip_zero_width: false, skip_overlapping: false).reject { |run| run.width == 0 }
+    PDF::Reader::OverlappingRunsFilter.exclude_redundant_runs(shown)
   end
 
   def begin_marked_content_with_pl(_tag, _properties) = nil
