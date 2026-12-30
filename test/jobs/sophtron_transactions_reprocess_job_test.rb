@@ -62,6 +62,21 @@ class SophtronTransactionsReprocessJobTest < ActiveJob::TestCase
     end
   end
 
+  test "the job queued after retries run out keeps the user" do
+    SophtronAccount::Transactions::Processor.any_instance.stubs(:process)
+      .returns({ success: false, total: 1, imported: 0, failed: 1, errors: [] })
+    Account.any_instance.stubs(:sync_later)
+    user = users(:family_admin)
+    Current.session = user.sessions.create!
+    SophtronTransactionsReprocessJob.perform_later(@sophtron_account)
+    Current.reset
+
+    5.times { perform_enqueued_jobs(only: SophtronTransactionsReprocessJob) }
+
+    assert_equal user.id, performed_jobs.last["ledger_actor_id"]
+    assert_not performed_jobs.last["arguments"].last["reprocess"]
+  end
+
   test "after retries run out, the follow-up sync still waits for a running sync" do
     SophtronAccount::Transactions::Processor.any_instance.stubs(:process)
       .returns({ success: false, total: 1, imported: 0, failed: 1, errors: [] })

@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class QuestradeActivitiesFetchJob < ApplicationJob
+  include LedgerAttributed
+
   include QuestradeAccount::DataHelpers
 
   queue_as :default

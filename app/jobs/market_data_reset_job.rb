@@ -10,6 +10,8 @@
 # outside them (offline securities, providers without history, dates nothing
 # needs) stay as they are.
 class MarketDataResetJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :scheduled
   # A retry would delete the freshly re-imported data again. ApplicationJob's
   # deadlock retry stays: a deadlock can only come from the deletes, before
@@ -96,10 +98,18 @@ class MarketDataResetJob < ApplicationJob
       # holdings. They are queued per account, not through the family syncs,
       # which skip the accounts of a connection whose provider fails.
       Account.find_each do |account|
-        account.sync_later
+        sync_for_requester(account)
       rescue => e
         Rails.logger.error("MarketDataResetJob failed to sync account #{account.id}: #{e.message}")
       end
+    end
+
+    # The reset spans every family. Only the requester's own family records
+    # them: another family's history must not name a stranger.
+    def sync_for_requester(account)
+      return account.sync_later if account.family_id == Current.ledger_actor&.family_id
+
+      LedgerAttributed.unattended { account.sync_later }
     end
 
     def delete_security_prices(windows)

@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class IndexaCapitalActivitiesFetchJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :default
 
   sidekiq_options lock: :until_executed,

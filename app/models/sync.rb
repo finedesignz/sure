@@ -45,6 +45,9 @@ class Sync < ApplicationRecord
     ).where("COALESCE((syncs.data ->> 'balances_only')::boolean, false) = false")
   }
 
+  # A sync remembers who asked for it: its work, and the post-sync that
+  # another sync's job may end up running, are recorded under that person.
+  before_create :remember_requester
   after_commit :update_family_sync_timestamp, on: [ :create, :update ]
 
   serialize :sync_stats, coder: JSON
@@ -272,7 +275,7 @@ class Sync < ApplicationRecord
           end
 
           begin
-            syncable.perform_sync(self)
+            as_requester { syncable.perform_sync(self) }
           rescue => e
             # Re-check state under a row lock (with_lock reloads): the sync may
             # have been terminalized externally (marked stale by SyncCleanerJob)
@@ -581,6 +584,17 @@ class Sync < ApplicationRecord
       )
     end
 
+    def remember_requester
+      actor_id, impersonator_id = LedgerAttributed.requester_ids
+      return unless actor_id
+
+      self.data = (data || {}).merge({ "ledger_actor_id" => actor_id, "ledger_impersonator_id" => impersonator_id }.compact)
+    end
+
+    def as_requester(&block)
+      LedgerAttributed.on_behalf_of(data&.dig("ledger_actor_id"), data&.dig("ledger_impersonator_id"), &block)
+    end
+
     def syncable_execution_lock_key
       # Same keying scheme as the other advisory-locked code paths in this app.
       Digest::MD5.hexdigest("sync:#{syncable_type}:#{syncable_id}").to_i(16) % (2**62)
@@ -609,7 +623,7 @@ class Sync < ApplicationRecord
 
     def perform_post_sync
       Rails.logger.info("Performing post-sync for #{syncable_type} (#{syncable.id})")
-      syncable.perform_post_sync(self)
+      as_requester { syncable.perform_post_sync(self) }
       syncable.broadcast_sync_complete
     rescue => e
       Rails.logger.error("Error performing post-sync for #{syncable_type} (#{syncable.id}): #{e.message}")

@@ -108,7 +108,6 @@ class LedgerAttributedTest < ActiveJob::TestCase
       BayesCategorizeJob, AutoMatchTransfersJob, AssistantResponseJob, Ai::GenerationJob,
       DestroyJob, SophtronTransactionsReprocessJob, SyncPropertyValuationsJob, TradeRepublicRepairJob,
       FinancekitPurgeJob, BackfillRecurringHistoryJob,
-      SyncJob,
       ApplyRulesJob,
       DataCacheClearJob,
       SyncAllProvidersJob,
@@ -121,35 +120,60 @@ class LedgerAttributedTest < ActiveJob::TestCase
       PlaidTransactionsRefreshPollJob,
       PlaidTransactionsRefreshFollowUpSyncJob,
       PlaidTransactionsRefreshAllJob,
-      WiseItem::ProcessLinkedAccountJob
+      WiseItem::ProcessLinkedAccountJob, MarketDataResetJob, SnaptradeActivitiesFetchJob,
+      QuestradeActivitiesFetchJob, IndexaCapitalActivitiesFetchJob
     ].each do |job|
       assert_includes job.ancestors, LedgerAttributed, "#{job} would leave the user's changes unrecorded"
     end
   end
 
-  test "a sync a user asked for names them on what it writes" do
+  test "a sync a user asked for names them on what it and its children write" do
     user = users(:family_admin)
     account = accounts(:depository)
-    sync = account.syncs.create!
-    sync.define_singleton_method(:perform) do
-      account.entries.create!(name: "From a sync", amount: 1, currency: "USD", date: Date.current, entryable: Transaction.new)
-    end
     Current.session = user.sessions.create!
-    job = SyncJob.new(sync)
+    sync = account.family.syncs.create!
     Current.reset
+    Family::Syncer.any_instance.stubs(:perform_sync).with do
+      account.entries.create!(name: "From a sync", amount: 1, currency: "USD", date: Date.current, entryable: Transaction.new)
+      account.syncs.create!(parent: sync)
+    end
+    Family::Syncer.any_instance.stubs(:perform_post_sync)
 
-    job.perform_now
+    sync.perform
 
     assert_equal user, LedgerChange.where(entry_name: "From a sync").sole.user
+    assert_equal user.id, sync.children.sole.data["ledger_actor_id"]
   end
 
-  test "work started without the user asking carries nobody, and neither do its follow-ups" do
+  test "the post-sync of a parent uses the parent's requester, not the last child's" do
+    user = users(:family_admin)
+    account = accounts(:depository)
+    parent = account.family.syncs.create!(status: :syncing)
+    Current.session = user.sessions.create!
+    child = account.syncs.create!(parent: parent, status: :pending)
+    Current.reset
+    write = ->(name) { account.entries.create!(name: name, amount: 1, currency: "USD", date: Date.current, entryable: Transaction.new) }
+    Account::Syncer.any_instance.stubs(:perform_sync)
+    Account::Syncer.any_instance.stubs(:perform_post_sync).with { write.call("Child post-sync") }
+    Family::Syncer.any_instance.stubs(:perform_post_sync).with { write.call("Parent post-sync") }
+
+    child.perform
+
+    assert_equal user, LedgerChange.where(entry_name: "Child post-sync").sole.user
+    assert_empty LedgerChange.where(entry_name: "Parent post-sync")
+    assert parent.reload.completed?
+  end
+
+  test "work started without the user asking carries nobody" do
     Current.session = users(:family_admin).sessions.create!
 
-    job = LedgerAttributed.unattended { SyncJob.new(accounts(:depository).syncs.create!) }
+    sync, job = LedgerAttributed.unattended do
+      sync = accounts(:depository).syncs.create!
+      [ sync, ApplyRulesJob.new(families(:dylan_family)) ]
+    end
 
+    assert_nil sync.data
     assert_nil job.ledger_actor_id
-    assert_equal users(:family_admin).id, SyncJob.new(job.arguments.first).ledger_actor_id
   end
 
   test "a saved AI step remembers who started it" do

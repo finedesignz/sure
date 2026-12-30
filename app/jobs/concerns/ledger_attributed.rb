@@ -5,17 +5,34 @@ module LedgerAttributed
   extend ActiveSupport::Concern
 
   # For work a signed-in person's request starts without them asking for it
-  # (the sync on the first page of the day). Jobs built in the block carry no user.
+  # (the sync on the first page of the day). Jobs and syncs created in the
+  # block carry no user.
   def self.unattended(&block)
     Current.set(ledger_unattended: true, &block)
+  end
+
+  # Ids of who asked for the work being started now, and of who was
+  # impersonating them.
+  def self.requester_ids
+    return [ nil, nil ] if Current.ledger_unattended
+
+    impersonator = (Current.true_user if Current.true_user != Current.user) || Current.ledger_impersonator
+    [ (Current.user || Current.ledger_actor)&.id, impersonator&.id ]
+  end
+
+  # Runs work on behalf of the stored ids. Without them it is unattended, even
+  # inside a job that carries someone else.
+  def self.on_behalf_of(actor_id, impersonator_id, &block)
+    Current.set(ledger_actor: (User.find_by(id: actor_id) if actor_id),
+                ledger_impersonator: (User.find_by(id: impersonator_id) if impersonator_id),
+                ledger_unattended: nil, &block)
   end
 
   included do
     attr_accessor :ledger_actor_id, :ledger_impersonator_id
 
     around_perform do |job, block|
-      Current.set(ledger_actor: User.find_by(id: job.ledger_actor_id),
-                  ledger_impersonator: User.find_by(id: job.ledger_impersonator_id)) { block.call }
+      LedgerAttributed.on_behalf_of(job.ledger_actor_id, job.ledger_impersonator_id) { block.call }
     end
   end
 
@@ -23,11 +40,7 @@ module LedgerAttributed
   # already knows who started it.
   def initialize(*arguments)
     super
-    return if Current.ledger_unattended
-
-    self.ledger_actor_id = (Current.user || Current.ledger_actor)&.id
-    impersonator = (Current.true_user if Current.true_user != Current.user) || Current.ledger_impersonator
-    self.ledger_impersonator_id = impersonator&.id
+    self.ledger_actor_id, self.ledger_impersonator_id = LedgerAttributed.requester_ids
   end
   ruby2_keywords(:initialize)
 
