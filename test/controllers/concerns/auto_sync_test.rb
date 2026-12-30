@@ -68,6 +68,28 @@ class AutoSyncTest < ActionDispatch::IntegrationTest
     controller_class.new.run_sync_family
   end
 
+  test "login-triggered sync is not credited to the person whose visit started it" do
+    controller_class = Class.new do
+      def self.before_action(*) = nil
+
+      include AutoSync
+
+      def run_sync_family
+        sync_family
+      end
+    end
+
+    unattended = []
+    Current.stubs(:family).returns(@family)
+    @family.define_singleton_method(:request_plaid_transactions_refreshes_later) { |**| unattended << Current.ledger_unattended }
+    @family.define_singleton_method(:sync_later) { unattended << Current.ledger_unattended }
+
+    controller_class.new.run_sync_family
+
+    assert_equal [ true, true ], unattended
+    assert_nil Current.ledger_unattended
+  end
+
   test "login-triggered sync continues when Plaid refresh orchestration cannot be enqueued" do
     controller_class = Class.new do
       def self.before_action(*) = nil

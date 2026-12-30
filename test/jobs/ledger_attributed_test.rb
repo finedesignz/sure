@@ -107,10 +107,49 @@ class LedgerAttributedTest < ActiveJob::TestCase
       ImportJob, RevertImportJob, ImportSessionJob, RuleJob, ApplyAllRulesJob, ApplyImmediateRulesJob,
       BayesCategorizeJob, AutoMatchTransfersJob, AssistantResponseJob, Ai::GenerationJob,
       DestroyJob, SophtronTransactionsReprocessJob, SyncPropertyValuationsJob, TradeRepublicRepairJob,
-      FinancekitPurgeJob, BackfillRecurringHistoryJob
+      FinancekitPurgeJob, BackfillRecurringHistoryJob,
+      SyncJob,
+      ApplyRulesJob,
+      DataCacheClearJob,
+      SyncAllProvidersJob,
+      SimplefinConnectionUpdateJob,
+      SnaptradeFollowUpSyncJob,
+      SophtronInitialLoadJob,
+      SophtronRefreshPollJob,
+      PlaidFollowUpSyncJob,
+      PlaidTransactionsRefreshJob,
+      PlaidTransactionsRefreshPollJob,
+      PlaidTransactionsRefreshFollowUpSyncJob,
+      PlaidTransactionsRefreshAllJob,
+      WiseItem::ProcessLinkedAccountJob
     ].each do |job|
       assert_includes job.ancestors, LedgerAttributed, "#{job} would leave the user's changes unrecorded"
     end
+  end
+
+  test "a sync a user asked for names them on what it writes" do
+    user = users(:family_admin)
+    account = accounts(:depository)
+    sync = account.syncs.create!
+    sync.define_singleton_method(:perform) do
+      account.entries.create!(name: "From a sync", amount: 1, currency: "USD", date: Date.current, entryable: Transaction.new)
+    end
+    Current.session = user.sessions.create!
+    job = SyncJob.new(sync)
+    Current.reset
+
+    job.perform_now
+
+    assert_equal user, LedgerChange.where(entry_name: "From a sync").sole.user
+  end
+
+  test "work started without the user asking carries nobody, and neither do its follow-ups" do
+    Current.session = users(:family_admin).sessions.create!
+
+    job = LedgerAttributed.unattended { SyncJob.new(accounts(:depository).syncs.create!) }
+
+    assert_nil job.ledger_actor_id
+    assert_equal users(:family_admin).id, SyncJob.new(job.arguments.first).ledger_actor_id
   end
 
   test "a saved AI step remembers who started it" do

@@ -1,4 +1,6 @@
 class DataCacheClearJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :low_priority
 
   SYNC_RETRY_WAIT = 1.minute

@@ -1,4 +1,6 @@
 class SophtronInitialLoadJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :high_priority
 
   RETRY_DELAY = 10.seconds

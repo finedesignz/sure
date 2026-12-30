@@ -1,4 +1,6 @@
 class SyncJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :high_priority
 
   # Another job is running a sync for the same syncable. The sync is still

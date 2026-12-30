@@ -1,4 +1,6 @@
 class SimplefinConnectionUpdateJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :high_priority
 
   # Disable automatic retries for this job since the setup token is single-use.

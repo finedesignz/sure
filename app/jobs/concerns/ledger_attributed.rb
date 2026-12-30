@@ -4,6 +4,12 @@
 module LedgerAttributed
   extend ActiveSupport::Concern
 
+  # For work a signed-in person's request starts without them asking for it
+  # (the sync on the first page of the day). Jobs built in the block carry no user.
+  def self.unattended(&block)
+    Current.set(ledger_unattended: true, &block)
+  end
+
   included do
     attr_accessor :ledger_actor_id, :ledger_impersonator_id
 
@@ -17,6 +23,8 @@ module LedgerAttributed
   # already knows who started it.
   def initialize(*arguments)
     super
+    return if Current.ledger_unattended
+
     self.ledger_actor_id = (Current.user || Current.ledger_actor)&.id
     impersonator = (Current.true_user if Current.true_user != Current.user) || Current.ledger_impersonator
     self.ledger_impersonator_id = impersonator&.id

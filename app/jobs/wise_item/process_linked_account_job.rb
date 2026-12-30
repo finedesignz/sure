@@ -5,6 +5,8 @@
 # before the link existed, and WiseItem#sync_later only reuses a sync in
 # flight, so without this the new account stayed empty until the next sync.
 class WiseItem::ProcessLinkedAccountJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :high_priority
 
   def perform(wise_account)

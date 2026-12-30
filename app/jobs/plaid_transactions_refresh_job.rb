@@ -1,4 +1,6 @@
 class PlaidTransactionsRefreshJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :high_priority
 
   def perform(plaid_item)

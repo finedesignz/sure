@@ -1,4 +1,6 @@
 class PlaidTransactionsRefreshPollJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :high_priority
 
   POLL_INTERVAL = 30.seconds

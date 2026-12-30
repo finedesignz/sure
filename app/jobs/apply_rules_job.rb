@@ -1,5 +1,7 @@
 # Applies all active rules of a family in order after a sync.
 class ApplyRulesJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :medium_priority
 
   retry_on Rule::Runner::LockBusy, wait: 30.seconds, attempts: 20
