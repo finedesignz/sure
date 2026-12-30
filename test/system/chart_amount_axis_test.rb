@@ -29,7 +29,8 @@ class ChartAmountAxisTest < ApplicationSystemTestCase
     values = [ 1, 2, 3 ].map { |month| { date: "2026-0#{month}-01", label: "M#{month}", value: month * 50_000 } }
 
     assert_amounts_inside "[data-controller='multi-series-chart']", "multi-series-chart",
-      { granularity: "month", series: [ { name: "Food", color: "red", values: values } ] }
+      { granularity: "month", series: [ { name: "Food", values: values } ] }
+    assert_redraws_when_a_font_loads "[data-controller='multi-series-chart']"
   end
 
   # A long currency's column is more than a quarter of a small chart, and still
@@ -83,7 +84,28 @@ class ChartAmountAxisTest < ApplicationSystemTestCase
     assert_no_selector "#{chart} svg"
   end
 
+  # Columns and tick spacing are measured in whatever font is loaded at the time.
+  test "dashboard charts draw again when a web font finishes loading late" do
+    visit root_path
+
+    %w[spending-chart bar-chart].each do |controller|
+      assert_redraws_when_a_font_loads "#main [data-controller~='#{controller}']"
+    end
+  end
+
   private
+    def assert_redraws_when_a_font_loads(chart)
+      assert_selector "#{chart} svg"
+      page.evaluate_async_script("document.fonts.ready.then(() => arguments[0]())")
+      page.execute_script(<<~JS, chart)
+        document.querySelector(arguments[0] + " svg").setAttribute("data-drawn-before-font", "");
+        document.fonts.dispatchEvent(new Event("loadingdone"));
+      JS
+
+      assert_no_selector "#{chart} svg[data-drawn-before-font]"
+      assert_selector "#{chart} svg"
+    end
+
     def assert_amounts_inside(chart, controller, data)
       assert_selector "#{chart} svg"
 
