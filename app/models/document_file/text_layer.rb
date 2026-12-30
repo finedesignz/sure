@@ -15,6 +15,9 @@ module DocumentFile::TextLayer
   # off its baseline as a fraction of the line's font size.
   SMALLER = 0.85
   OFF_BASELINE = 0.1
+  # Every small number is compared with every other run, so a page with far more
+  # runs than a statement has is left as the reader lays it out.
+  MAX_FOOTNOTE_RUNS = 5_000
   SCRIPT_LETTERS = "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"
   SCRIPTS = "#{SCRIPT_DIGITS}#{SCRIPT_LETTERS}"
   PLAIN = "#{"0123456789" * 2}abcdefghijklmnoprstuvwxyzaehijklmnoprstuvx"
@@ -49,6 +52,8 @@ module DocumentFile::TextLayer
   # nothing between, and "²3,119.01" drawn that way would read as 23,119.01.
   def self.layout(page)
     runs = page.runs
+    return page.text if runs.size > MAX_FOOTNOTE_RUNS
+
     marks = runs.map { |run| footnote(run, runs) }
     return page.text if marks.none?
 

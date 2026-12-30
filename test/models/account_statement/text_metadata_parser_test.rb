@@ -57,37 +57,29 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1200.00"), balances(result).to_h[:closing_balance]
   end
 
-  test "keeps a summary table when a later section states its own balances" do
-    result = AccountStatement::TextMetadataParser.parse(<<~TEXT)
-      Opening balance   Money in   Money out   Closing balance
-      1,000.00 EUR      500.00 EUR 200.00 EUR  1,300.00 EUR
-
-      Savings pot
-      Opening balance 50.00 EUR
-      Closing balance 75.00 EUR
-    TEXT
-
-    assert_equal "summary_table", balances(result).source
-    assert_equal [ BigDecimal("1000.00"), BigDecimal("1300.00") ], balances(result).to_h.values_at(:opening_balance, :closing_balance)
-  end
-
-  test "keeps a summary table when a later section repeats one of its ends" do
+  test "keeps a summary table whatever a later section states" do
+    header = "Opening balance   Money in   Money out   Closing balance"
     {
-      [ "1,000.00", "1,000.00", "0.00" ] => [ "0.00", "75.00" ],
-      [ "0.00", "0.00", "300.00" ] => [ "0.00", "0.00" ],
-      [ "1,000.00", "200.00", "1,300.00" ] => [ "1,300.00", "1,400.00" ]
-    }.each do |(opening, money_out, closing), (pot_opening, pot_closing)|
-      money_in = { "0.00" => "0.00", "300.00" => "300.00", "1,300.00" => "500.00" }.fetch(closing)
-      result = AccountStatement::TextMetadataParser.parse(<<~TEXT)
-        Opening balance   Money in   Money out   Closing balance
-        #{opening} EUR   #{money_in} EUR   #{money_out} EUR   #{closing} EUR
+      "1,000.00 EUR  500.00 EUR  200.00 EUR  1,300.00 EUR" => [
+        "Opening balance 50.00 EUR\nClosing balance 75.00 EUR",
+        "Opening balance 1,300.00 EUR\nClosing balance 1,400.00 EUR",
+        "Opening balance 1,300.00 EUR    Closing balance 1,400.00 EUR",
+        "Opening balance 50.00 EUR    Closing balance 1,000.00 EUR",
+        "Opening balance 50.00 EUR    Current account 1,300.00 EUR"
+      ],
+      "1,000.00 EUR  0.00 EUR  1,000.00 EUR  0.00 EUR" => [
+        "Opening balance 0.00 EUR\nClosing balance 75.00 EUR",
+        "Opening balance 50.00 EUR    Closing balance 0.00 EUR"
+      ]
+    }.each do |row, sections|
+      expected = row.scan(/[\d,]+\.\d{2}/).values_at(0, 3).map { BigDecimal(_1.delete(",")) }
 
-        Savings pot
-        Opening balance #{pot_opening} EUR
-        Closing balance #{pot_closing} EUR
-      TEXT
+      sections.each do |section|
+        result = AccountStatement::TextMetadataParser.parse("#{header}\n#{row}\n\nSavings pot\n#{section}\n")
 
-      assert_equal "summary_table", balances(result).source, closing
+        assert_equal "summary_table", balances(result).source, section
+        assert_equal expected, balances(result).to_h.values_at(:opening_balance, :closing_balance), section
+      end
     end
   end
 

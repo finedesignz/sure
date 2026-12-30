@@ -324,7 +324,7 @@ class AccountStatement::TextMetadataParser
 
       amounts = amounts_in(@text[header_index..]).first(4)
       return nil if amounts.size < 4
-      return nil if contradicts_labels?(amounts.first, amounts.last)
+      return nil if contradicts_labels?(table_text(header_index), amounts.first, amounts.last)
 
       adds_up_as = CLASSIFICATIONS.select { |classification| adds_up?(amounts, classification) }
       [ [ amounts.first, amounts.last ], adds_up_as ] if adds_up_as.any?
@@ -339,19 +339,25 @@ class AccountStatement::TextMetadataParser
       (opening + money_in.value - money_out.value - closing).abs <= TOLERANCE
     end
 
+    # The lines the summary table's four amounts were read from.
+    def table_text(header_index)
+      read = 0
+      @text[header_index..].each_line.take_while do |line|
+        short = read < 4
+        read += amounts_in(line).size
+        short
+      end
+    end
+
     # Two columns side by side ("Closing balance 1,200.00   Money out 401.26")
     # can add up in reading order while the table's ends are not the balances.
-    # The label's own line then states another amount next to one of those
-    # ends. A later section's balances ("savings pot") share no line with them.
-    def contradicts_labels?(opening, closing)
-      ends = [ opening.value, closing.value ]
-
+    # A balance printed on its label's own line among those rows settles which
+    # is which. Later lines belong to other sections.
+    def contradicts_labels?(lines, opening, closing)
       [ [ OPENING_PATTERN, opening ], [ CLOSING_PATTERN, closing ] ].any? do |pattern, amount|
-        @text.each_line.any? do |line|
+        lines.any? do |line|
           stated = amount_after_label(pattern, same_line: true, text: line)
-          # Another amount than the stated one, or a zero stated balance would
-          # pass for the table's own zero end.
-          stated && stated.value != amount.value && amounts_in(line).any? { _1.value != stated.value && ends.include?(_1.value) }
+          stated && stated.value != amount.value
         end
       end
     end
