@@ -165,7 +165,10 @@ class Contribution::Tracker
     # Providers label an employer match a contribution too, so go by the name
     # until the user says otherwise.
     def default_source(entry)
-      entry.name.to_s.match?(/\b(employer|match)\b/i) ? "employer" : "employee"
+      # Money moved from another account is the person's own, whatever its name.
+      return "employee" if entry.entryable.transfer_as_inflow
+
+      entry.name.to_s.match?(/\b(employer|match(ing|ed)?)\b/i) ? "employer" : "employee"
     end
 
     # A transfer from another retirement account or HSA is a rollover.

@@ -29,6 +29,22 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     assert_equal "employer", row.source
   end
 
+  test "a matching contribution is employer money" do
+    entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "Matching contribution")
+    entry.entryable.update!(investment_activity_label: "Contribution")
+
+    assert_equal "employer", Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows.first.source
+  end
+
+  test "a transfer from the person's own account is their money whatever it is called" do
+    savings = @user.family.accounts.create!(name: "Match Day Savings", balance: 500, currency: "USD", owner: @user, accountable: Depository.new(subtype: "savings"))
+    create_transfer(from_account: savings, to_account: @account, amount: 100, date: Date.new(2026, 5, 1))
+
+    row = Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows.first
+
+    assert_equal "employee", row.source
+  end
+
   test "splitting a deposit keeps how it was designated" do
     entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1))
     entry.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employer")
