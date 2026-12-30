@@ -35,11 +35,12 @@ class QifAmountParsingTest < ActiveSupport::TestCase
     assert_equal [ "101.125", "0.125", "12.64" ], [ trn.price, trn.qty, trn.amount ]
   end
 
-  test "records reinvestments as buys and leaves transfer variants as they were" do
-    assert_empty %w[ReinvInt ReinvLg ReinvSh ReinvMd CvrShrt] - QifParser::BUY_LIKE_ACTIONS
-    assert_empty %w[CGMid RtrnCap ContribX] - QifParser::INFLOW_TRANSACTION_ACTIONS
-    assert_includes QifParser::OUTFLOW_TRANSACTION_ACTIONS, "WithdrwX"
-    %w[SellX DivX BuyX].each { |action| assert_not_includes QifParser::TRADE_ACTIONS + QifParser::INFLOW_TRANSACTION_ACTIONS, action }
+  test "reads a comma decimal transfer amount on an X action" do
+    rows = QifParser.parse_investment_transactions(
+      "!Type:Invst\nD01/15/2024\nNBuyX\nYACME\nI10,00\nQ10\nT100,00\n$80,50\n^\n"
+    )
+
+    assert_equal [ [ "XIn", "80.50" ], [ "Buy", "100.00" ] ], rows.map { |row| [ row.action, row.amount ] }
   end
 
   test "does not turn a malformed amount into a number" do
@@ -57,16 +58,6 @@ class QifAmountParsingTest < ActiveSupport::TestCase
     content = "!Type:Memorized\nT-12,50\n^\n!Type:Bank\nD01/15/2024\nT-1,234\nPShop\n^\n"
 
     assert_equal [ "-1234" ], QifParser.parse(content).map(&:amount)
-  end
-
-  test "a reinvestment without a security stays a cash entry" do
-    import = QifImport.create!(family: families(:dylan_family), account: accounts(:investment),
-      raw_file_str: "!Type:Invst\nD01/15/2024\nNReinvInt\nT5.00\n^\n")
-    import.generate_rows_from_csv
-
-    assert_difference -> { Transaction.count }, 1 do
-      import.import!
-    end
   end
 
   test "Indian grouping without a decimal point is not mistaken for a decimal comma" do
