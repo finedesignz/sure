@@ -52,7 +52,7 @@ class DocumentFile::PageLayout
   end
 
   def self.words(characters)
-    lines = characters.reject { |character| character.text == " " }.group_by { |character| character.y.to_i }
+    lines = characters.group_by { |character| character.y.to_i }
 
     lines.values.flat_map do |line|
       line.sort.each_with_object([]) do |character, words|

@@ -112,6 +112,29 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
     end
   end
 
+  test "reads a page full of spaces quickly" do
+    spaces = Array.new(16_000) { |index| "1 0 0 1 20 #{(100 + (index * 0.03)).round(2)} Tm ( ) Tj" }.join(" ")
+    content = pdf(Zlib::Deflate.deflate("BT /F1 0.02 Tf #{spaces} ET BT /F1 12 Tf 72 700 Td (Opening balance) Tj ET"))
+
+    Timeout.timeout(20) do
+      assert_equal "Opening balance", DocumentFile::TextLayer.pages(content).first.squish
+    end
+  end
+
+  # pdf-reader 2.18 turns an offset crop box another way, which here let a
+  # footnote number into the amount above it.
+  test "crops a turned page as pdf-reader 2.15 did" do
+    operations = [
+      [ 12, 280, 200, "Opening balance 1,000.00" ], [ 12, 300, 200, "Closing balance" ],
+      [ 12, 300, 305, "1,234.56" ], [ 7, 304, 299, "1" ]
+    ].map { |size, x, y, text| "BT /F1 #{size} Tf 0 1 -1 0 #{x} #{y} Tm (#{text}) Tj ET" }.join(" ")
+    content = pdf(Zlib::Deflate.deflate(operations), rotate: 90, crop: [ 100, 150, 550, 750 ])
+
+    result = AccountStatement::TextMetadataParser.parse(DocumentFile::TextLayer.pages(content).first)
+
+    assert_equal "1234.56", result.balance_readings.dig("labels", "closing_balance", "amount")
+  end
+
   test "turns a page only for the rotations pdf-reader 2.15 honoured" do
     stream = Zlib::Deflate.deflate("BT /F1 12 Tf 72 700 Td (Opening balance 1,234.56) Tj ET")
 
@@ -151,11 +174,11 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
     end
 
     # A one-page PDF with the given compressed page content.
-    def pdf(stream, rotate: 0)
+    def pdf(stream, rotate: 0, crop: nil)
       objects = [
         "<</Type/Catalog/Pages 2 0 R>>",
         "<</Type/Pages/Kids[3 0 R]/Count 1>>",
-        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Rotate #{rotate}/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>>>>>>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]#{"/CropBox[#{crop.join(' ')}]" if crop}/Rotate #{rotate}/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>>>>>>>",
         "<</Length #{stream.bytesize}/Filter/FlateDecode>>stream\n".b + stream + "\nendstream".b
       ]
       out = "%PDF-1.5\n".b
