@@ -29,15 +29,17 @@ class Contribution::TrackerTest < ActiveSupport::TestCase
   end
 
   test "an IRA deposit made by April 15 can count for the year before" do
-    entry = contribute(@ira, 700, date: Date.new(2027, 4, 15))
+    travel_to Date.new(2027, 4, 20) do
+      entry = contribute(@ira, 700, date: Date.new(2027, 4, 15))
 
-    assert_equal 0, summary_for("ira").employee
+      assert_equal 0, summary_for("ira").employee
 
-    entry.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
+      entry.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
 
-    assert_equal 700, summary_for("ira").employee
-    assert_equal 0, summary_for("ira", year: 2027).employee
-    assert_equal [ 2027 ], Contribution::Tracker.tax_years_for(contribute(@ira, 1, date: Date.new(2027, 4, 16)))
+      assert_equal 700, summary_for("ira").employee
+      assert_equal 0, summary_for("ira", year: 2027).employee
+      assert_equal [ 2027 ], Contribution::Tracker.tax_years_for(contribute(@ira, 1, date: Date.new(2027, 4, 16)))
+    end
   end
 
   test "employer money uses the HSA and 457(b) limits but not the 401(k) deferral limit" do

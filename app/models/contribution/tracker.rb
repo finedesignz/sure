@@ -60,11 +60,12 @@ class Contribution::Tracker
     tracked_accounts.exists?
   end
 
-  # Entries the user may designate: inflows into a tracked account.
+  # Entries the user may designate: the ones the page lists.
   def candidate(entry_id)
-    Entry.where(account_id: accounts.map(&:id), entryable_type: "Transaction", currency: "USD")
-         .where("entries.amount < 0")
-         .find(entry_id)
+    entry = inflows(accounts).find(entry_id)
+    raise ActiveRecord::RecordNotFound unless row_for(entry)
+
+    entry
   end
 
   # The tax years an entry may count for.
@@ -110,6 +111,13 @@ class Contribution::Tracker
            .or(scope.where(accountable_type: "Depository", accountable_id: Depository.where(subtype: subtypes).select(:id)))
     end
 
+    # A scheduled deposit has not used any of the limit yet.
+    def inflows(into)
+      Entry.where(account_id: into.map(&:id), entryable_type: "Transaction", excluded: false, currency: "USD")
+           .where("entries.amount < 0")
+           .excluding_scheduled
+    end
+
     def group_of(account)
       Contribution::Limits.group_for(account.accountable.subtype)
     end
@@ -136,11 +144,10 @@ class Contribution::Tracker
     def rows_for(group, group_accounts)
       last_date = Contribution::Limits.prior_year_window?(group) ? Contribution::Limits.prior_year_deadline(year) : Date.new(year, 12, 31)
 
-      entries = Entry.where(account_id: group_accounts.map(&:id), entryable_type: "Transaction", excluded: false, currency: "USD")
-                     .where("entries.amount < 0")
-                     .where(date: Date.new(year, 1, 1)..last_date)
-                     .includes(account: :accountable, entryable: { transfer_as_inflow: { outflow_transaction: { entry: { account: :accountable } } } })
-                     .order(date: :desc, id: :desc)
+      entries = inflows(group_accounts)
+                  .where(date: Date.new(year, 1, 1)..last_date)
+                  .includes(account: :accountable, entryable: { transfer_as_inflow: { outflow_transaction: { entry: { account: :accountable } } } })
+                  .order(date: :desc, id: :desc)
 
       entries.filter_map { row_for(_1) }
     end

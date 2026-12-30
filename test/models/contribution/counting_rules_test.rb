@@ -54,6 +54,34 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     assert_equal [ "employer", "employer" ], children.map { _1.entryable.contribution["source"] }
   end
 
+  test "a scheduled deposit counts once its date arrives" do
+    entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 6, 2))
+    entry.entryable.update!(investment_activity_label: "Contribution")
+
+    travel_to Date.new(2026, 6, 1) do
+      tracker = Contribution::Tracker.new(user: @user, year: 2026)
+
+      assert_equal 0, tracker.summaries.first.used
+      assert_raises(ActiveRecord::RecordNotFound) { tracker.candidate(entry.id) }
+    end
+
+    travel_to Date.new(2026, 6, 2) do
+      assert_equal 100, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
+    end
+  end
+
+  test "only entries the page lists can be designated" do
+    excluded = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1))
+    excluded.update!(excluded: true)
+    dividend = create_transaction(account: @account, amount: -5, date: Date.new(2026, 5, 1))
+    dividend.entryable.update!(investment_activity_label: "Dividend")
+
+    tracker = Contribution::Tracker.new(user: @user, year: 2026)
+
+    assert_raises(ActiveRecord::RecordNotFound) { tracker.candidate(excluded.id) }
+    assert_raises(ActiveRecord::RecordNotFound) { tracker.candidate(dividend.id) }
+  end
+
   test "a decision picked along with the first maturity date is kept" do
     depository = Depository.create!(subtype: "cd", maturity_decision: "withdraw")
     depository.update!(maturity_date: Date.new(2027, 1, 1))
