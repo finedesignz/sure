@@ -8,6 +8,37 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     @account = @user.family.accounts.create!(name: "My IRA", balance: 0, currency: "USD", owner: @user, accountable: Investment.new(subtype: "ira"))
   end
 
+  test "unmatched rollover names do not count unless explicitly designated" do
+    [ "Rollover from ACME 401k", "Roll-over from IRA", "Roth conversion", "IRA recharacterization", "Trustee transfer" ].each do |name|
+      entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: name)
+      entry.entryable.update!(investment_activity_label: "Contribution")
+
+      tracker = Contribution::Tracker.new(user: @user, year: 2026)
+      row = tracker.summaries.first.rows.find { _1.entry.id == entry.id }
+      assert_not row.counted, name
+      assert_equal entry, tracker.candidate(entry.id)
+
+      entry.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
+      assert Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows.find { _1.entry.id == entry.id }.counted
+    end
+  end
+
+  test "a pending inflow is neither counted nor available to designate until posted" do
+    entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1))
+    entry.entryable.update!(investment_activity_label: "Contribution", extra: { "plaid" => { "pending" => true } })
+    entry.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
+
+    travel_to Date.new(2026, 6, 1) do
+      tracker = Contribution::Tracker.new(user: @user, year: 2026)
+      assert_equal 0, tracker.summaries.first.used
+      assert_empty tracker.summaries.first.rows
+      assert_raises(ActiveRecord::RecordNotFound) { tracker.candidate(entry.id) }
+
+      entry.entryable.update!(extra: entry.entryable.extra.merge("plaid" => { "pending" => false }))
+      assert_equal 100, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
+    end
+  end
+
   test "the deadline moves past a weekend and Emancipation Day" do
     entry = create_transaction(account: @account, amount: -100, date: Date.new(2028, 4, 18))
 

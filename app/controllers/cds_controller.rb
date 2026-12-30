@@ -42,6 +42,6 @@ class CdsController < ApplicationController
     end
 
     def term_params
-      params.require(:depository).permit(:maturity_date, :apy, :maturity_decision)
+      params.expect(depository: [ :maturity_date, :apy, :maturity_decision ])
     end
 end

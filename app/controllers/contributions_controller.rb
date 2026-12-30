@@ -26,7 +26,7 @@ class ContributionsController < ApplicationController
     return unless require_account_permission!(entry.account, :annotate, redirect_path: contributions_path)
 
     designation = params.expect(contribution: [ :counted, :tax_year, :source ])
-    tax_year = designation[:tax_year].to_i
+    tax_year = Integer(designation[:tax_year].to_s, 10, exception: false)
 
     if Contribution::Tracker.tax_years_for(entry).include?(tax_year) && Transaction::ContributionDesignation::SOURCES.include?(designation[:source])
       entry.entryable.designate_contribution!(
@@ -61,7 +61,8 @@ class ContributionsController < ApplicationController
 
     def selected_year
       years = Contribution::Limits.years
-      year = params[:year].to_i
+      value = params[:year]
+      year = Integer(value.to_s, 10, exception: false) if value.is_a?(String) || value.is_a?(Integer)
       return year if years.include?(year)
 
       years.include?(Date.current.year) ? Date.current.year : years.last

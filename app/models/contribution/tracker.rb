@@ -188,6 +188,8 @@ class Contribution::Tracker
       source = transaction.transfer_as_inflow&.outflow_transaction&.entry&.account
       return false if source && (group_of(source) || retirement?(source))
 
+      return false if source.nil? && transaction.entry.name.to_s.match?(/\b(roll[ -]?over|conversion|recharacteri[sz]ation|trustee)\b/i)
+
       source.present? || transaction.investment_activity_label == "Contribution"
     end
 

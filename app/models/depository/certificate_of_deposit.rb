@@ -6,11 +6,13 @@ module Depository::CertificateOfDeposit
   extend ActiveSupport::Concern
 
   SUBTYPE = "cd"
+  MATURITY_YEARS = (1900..2100).freeze
   MATURITY_DECISIONS = %w[undecided renew withdraw].freeze
 
   included do
     validates :apy, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 }, allow_nil: true
     validates :maturity_decision, inclusion: { in: MATURITY_DECISIONS }
+    validate :valid_maturity_date
 
     # A decision belongs to one maturity date. A new date (a renewed term)
     # starts undecided, or the old answer would silence its alert.
@@ -44,6 +46,7 @@ module Depository::CertificateOfDeposit
   def estimated_interest(balance, as_of: Date.current)
     days = days_to_maturity(as_of: as_of)
     return unless apy && days&.positive? && balance.amount.positive?
+    return unless MATURITY_YEARS.cover?(maturity_date.year)
 
     growth = BigMath.exp(BigMath.log(1 + apy / 100, 20) * days / 365, 20)
 
@@ -51,6 +54,17 @@ module Depository::CertificateOfDeposit
   end
 
   private
+    def valid_maturity_date
+      raw_date = maturity_date_before_type_cast
+      empty_date = raw_date.nil? || (raw_date.is_a?(String) && raw_date.blank?)
+
+      if !empty_date && !maturity_date.is_a?(Date)
+        errors.add(:maturity_date, :invalid)
+      elsif maturity_date && !MATURITY_YEARS.cover?(maturity_date.year)
+        errors.add(:maturity_date, :inclusion)
+      end
+    end
+
     def reset_maturity_decision
       self.maturity_decision = "undecided"
     end

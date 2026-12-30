@@ -32,7 +32,9 @@
           <%= t(".heading", group: t(".groups.#{summary.group}"), owner: summary.owner&.display_name || Current.family.name) %>
         </h2>
         <% if summary.remaining.negative? %>
-          <%= render DS::Pill.new(label: t(".over", amount: Money.new(-summary.remaining, "USD").format), tone: :warning) %>
+          <span class="privacy-sensitive">
+            <%= render DS::Pill.new(label: t(".over", amount: Money.new(-summary.remaining, "USD").format), tone: :warning) %>
+          </span>
         <% else %>
           <p class="text-sm text-secondary privacy-sensitive"><%= t(".room", amount: Money.new(summary.remaining, "USD").format) %></p>
         <% end %>

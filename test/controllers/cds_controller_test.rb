@@ -40,6 +40,21 @@ class CdsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", cds_path, count: 0
   end
 
+  test "rejects malformed term parameters without changing the CD" do
+    [ "invalid", [ "invalid" ] ].each do |value|
+      patch cd_url(@account), params: { depository: value }
+      assert_response :bad_request
+      assert_equal Date.new(2027, 3, 1), @account.accountable.reload.maturity_date
+    end
+  end
+
+  test "rejects an invalid date without clearing the saved date" do
+    patch cd_url(@account), params: { depository: { maturity_date: "2027-02-30" } }
+
+    assert_response :unprocessable_entity
+    assert_equal Date.new(2027, 3, 1), @account.accountable.reload.maturity_date
+  end
+
   test "records the term and decision" do
     patch cd_url(@account), params: { depository: { maturity_date: "2027-03-01", apy: "4.25", maturity_decision: "withdraw" } }
 

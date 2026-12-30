@@ -7,6 +7,30 @@ class Depository::CertificateOfDepositTest < ActiveSupport::TestCase
     @cd.update!(subtype: "cd", maturity_date: Date.new(2027, 3, 1), apy: 5, maturity_decision: "renew")
   end
 
+  test "rejects invalid or out of range dates without changing the saved term" do
+    [ "not a date", "2027-02-30", "1899-12-31", "2101-01-01", false, 20270301 ].each do |value|
+      assert_not @cd.update(maturity_date: value), value.inspect
+      assert @cd.errors[:maturity_date].any?
+      @cd.reload
+      assert_equal Date.new(2027, 3, 1), @cd.maturity_date
+      assert_equal "renew", @cd.maturity_decision
+    end
+  end
+
+  test "accepts the date bounds and allows clearing the date" do
+    [ "1900-01-01", "2100-12-31" ].each do |value|
+      assert @cd.update(maturity_date: value)
+    end
+    assert @cd.update(maturity_date: "")
+    assert_nil @cd.reload.maturity_date
+    assert_equal "undecided", @cd.maturity_decision
+  end
+
+  test "does not estimate interest for a stored date outside the supported range" do
+    @cd.maturity_date = Date.new(2101, 1, 1)
+    assert_nil @cd.estimated_interest(Money.new(10_000, "USD"))
+  end
+
   test "counts down to maturity" do
     assert_equal 365, @cd.days_to_maturity
     assert_not @cd.matured?
