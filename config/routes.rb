@@ -668,6 +668,8 @@ Rails.application.routes.draw do
     resources :allocations, controller: :recurring_allocations, only: %i[create]
   end
 
+  resource :subscription_audit, only: :show
+
   resources :recurring_allocations, only: %i[destroy] do
     member do
       post :confirm

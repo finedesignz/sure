@@ -84,6 +84,7 @@ en:
     splits: Split
     sso_identities: SSO connections
     sso_providers: SSO providers
+    subscription_audits: Subscription audit
     subscriptions: Subscription
     system_health: System Health
     tags: Tags
