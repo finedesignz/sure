@@ -362,7 +362,14 @@ class Entry < ApplicationRecord
         stats[:reconciled] += 1
 
         unless dry_run
-          pending_entry.update!(excluded: true)
+          transaction do
+            Transaction.where(id: [ pending_entry.entryable_id, posted_match.entryable_id ]).order(:id).lock.load
+            pending_entry.transaction.carry_over_followups(from: pending_entry.transaction, to: posted_match.transaction)
+            if posted_match.transaction.reimbursement.present? || posted_match.transaction.questions.exists?
+              posted_match.mark_user_modified!
+            end
+            pending_entry.update!(excluded: true)
+          end
           Rails.logger.info("Reconciled pending→posted duplicate: excluded entry #{pending_entry.id} (#{pending_entry.name}) matched to #{posted_match.id}")
         end
         next

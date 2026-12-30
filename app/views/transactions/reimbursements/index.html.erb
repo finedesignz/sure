@@ -38,7 +38,7 @@
         <% end %>
         <% table.with_column(t(".date"), hide_below: :md) { |reimbursement| l(reimbursement.entry.date, format: :long) } %>
         <% table.with_column(t(".name")) do |reimbursement| %>
-          <%= link_to reimbursement.entry.name, transaction_path(reimbursement.entry),
+          <%= link_to reimbursement.entry.name, transaction_path(reimbursement.entry, reload_on_close: true),
                 class: "text-primary hover:underline", data: { turbo_frame: "drawer", turbo_prefetch: false } %>
           <p class="text-xs text-secondary"><%= reimbursement.entry.account.name %></p>
           <p class="text-xs text-secondary @md:hidden">
@@ -69,7 +69,7 @@
       <%= render DS::Table.new(rows: @paid, label: t(".paid_title"), class: "@container") do |table| %>
         <% table.with_column(t(".reimbursed_on"), hide_below: :md) { |reimbursement| l(reimbursement.reimbursed_on, format: :long) } %>
         <% table.with_column(t(".name")) do |reimbursement| %>
-          <%= link_to reimbursement.entry.name, transaction_path(reimbursement.entry),
+          <%= link_to reimbursement.entry.name, transaction_path(reimbursement.entry, reload_on_close: true),
                 class: "text-primary hover:underline", data: { turbo_frame: "drawer", turbo_prefetch: false } %>
           <p class="text-xs text-secondary"><%= reimbursement.entry.account.name %></p>
           <p class="text-xs text-secondary @md:hidden">

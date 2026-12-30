@@ -6,7 +6,7 @@ class TransactionQuestion < ApplicationRecord
 
   belongs_to :asked_by, class_name: "User", optional: true
 
-  normalizes :question, :answer, with: ->(value) { value.strip.presence }
+  normalizes :question, :answer, with: ->(value) { value.gsub("\r\n", "\n").strip.presence }
 
   validates :question, presence: true, length: { maximum: MAX_LENGTH }
   validates :answer, length: { maximum: MAX_LENGTH }

@@ -30,7 +30,7 @@
         <div class="bg-container rounded-xl shadow-border-xs p-4 space-y-2" id="<%= dom_id(question) %>">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <%= link_to entry.name, transaction_path(entry),
+              <%= link_to entry.name, transaction_path(entry, reload_on_close: true),
                     class: "text-sm font-medium text-primary hover:underline break-words",
                     data: { turbo_frame: "drawer", turbo_prefetch: false } %>
               <p class="text-xs text-secondary"><%= l(entry.date, format: :long) %> • <%= entry.account.name %></p>

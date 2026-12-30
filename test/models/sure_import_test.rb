@@ -550,16 +550,27 @@ class SureImportTest < ActiveSupport::TestCase
 
   test "importing a split again in the same session does not split it twice" do
     session = @family.import_sessions.create!
+    ndjson = split_ndjson + "\n" + build_ndjson([
+      { type: "TransactionReimbursement", data: { transaction_id: "split-parent", owed_by: "Whole" } },
+      { type: "TransactionReimbursement", data: { transaction_id: "split-child-1", owed_by: "Acme", reimbursed_on: "2026-03-04" } },
+      { type: "TransactionReimbursement", data: { transaction_id: "split-child-2", owed_by: "Sam" } },
+      { type: "TransactionQuestion", data: { transaction_id: "split-child-1", question: "Receipt?" } }
+    ])
 
     2.times do
       import = @family.imports.create!(type: "SureImport")
-      import.ndjson_file.attach(io: StringIO.new(split_ndjson), filename: "all.ndjson", content_type: "application/x-ndjson")
+      import.ndjson_file.attach(io: StringIO.new(ndjson), filename: "all.ndjson", content_type: "application/x-ndjson")
       import.import!(import_session: session)
     end
 
     parent_entry = @family.entries.find_by!(name: "Split parent")
     assert parent_entry.excluded?
     assert_equal [ 40, 60 ], parent_entry.child_entries.pluck(:amount).map(&:to_i).sort
+    assert_equal 3, TransactionReimbursement.count
+    assert_equal [ Money.new(60, "USD") ], TransactionReimbursement.totals(TransactionReimbursement.owed.with_entry)
+    child = parent_entry.child_entries.find_by!(name: "Split child one")
+    assert_equal Date.new(2026, 3, 4), child.transaction.reimbursement.reimbursed_on
+    assert_equal [ "Receipt?" ], child.transaction.questions.pluck(:question)
   end
 
   test "a changed split line in the same session leaves the split consistent" do

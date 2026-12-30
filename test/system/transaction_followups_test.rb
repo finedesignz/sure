@@ -45,4 +45,35 @@ class TransactionFollowupsSystemTest < ApplicationSystemTestCase
     assert_text "No open questions"
     assert_text "Two clients"
   end
+
+  test "closing a list drawer refreshes follow-ups on a narrow screen" do
+    original_size = page.current_window.size
+    @entry.transaction.create_reimbursement!
+    @entry.transaction.questions.create!(question: "Who attended?")
+    page.current_window.resize_to(390, 844)
+
+    visit transactions_reimbursements_url
+    click_on "Client lunch"
+    within "##{dom_id(@entry, :reimbursement)}" do
+      # A Date, not a string: typed text lands in the wrong parts of a date input.
+      fill_in "Paid back on", with: Date.current
+      find_field("Paid back on").send_keys(:tab)
+    end
+    wait_until { @entry.transaction.reload.reimbursement.paid? }
+    assert @entry.transaction.reload.reimbursement.paid?
+    find("dialog").send_keys(:escape)
+    assert_text "Nothing is waiting to be paid back"
+
+    visit transactions_questions_url
+    click_on "Client lunch"
+    within "##{dom_id(@entry, :questions)}" do
+      fill_in "Answer", with: "Two clients"
+      click_on "Save answer"
+      assert_text "Answered"
+    end
+    find("dialog").send_keys(:escape)
+    assert_text "No open questions"
+  ensure
+    page.current_window.resize_to(*original_size) if original_size
+  end
 end

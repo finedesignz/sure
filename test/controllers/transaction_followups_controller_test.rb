@@ -33,6 +33,45 @@ class TransactionFollowupsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @entry.transaction.reload.reimbursement
   end
 
+  test "only list drawers reload the page on close" do
+    get transaction_url(@entry, reload_on_close: true)
+    assert_select "[data-ds--dialog-reload-on-close-value='true']"
+
+    get transaction_url(@entry)
+    assert_select "[data-ds--dialog-reload-on-close-value='true']", count: 0
+  end
+
+  test "reimbursement fields submit independently and preserve a later settlement" do
+    reimbursement = @entry.transaction.create_reimbursement!
+    get transaction_url(@entry)
+
+    assert_select "turbo-frame##{dom_id(@entry, :reimbursement)} form", count: 3
+    assert_select "form:has(input[name='reimbursement[owed_by]'])" do
+      assert_select "input[name='reimbursement[reimbursed_on]']", count: 0
+      assert_select "input[name='reimbursement[reimbursable]']", count: 0
+    end
+    assert_select "form:has(input[name='reimbursement[reimbursed_on]'])" do
+      assert_select "input[name='reimbursement[owed_by]']", count: 0
+    end
+
+    post settle_transactions_reimbursements_url, params: { ids: [ reimbursement.id ], reimbursed_on: "2026-05-02" }
+    patch transaction_reimbursement_url(@entry), params: { reimbursement: { owed_by: "Acme" } }, as: :turbo_stream
+
+    assert_equal "Acme", reimbursement.reload.owed_by
+    assert_equal Date.new(2026, 5, 2), reimbursement.reimbursed_on
+  end
+
+  test "a question cannot be updated under a different transaction" do
+    other = create_transaction(account: accounts(:depository))
+    question = other.transaction.questions.create!(question: "Which transaction?")
+
+    patch transaction_question_url(@entry, question), params: { transaction_question: { answer: "Wrong one" } }
+
+    assert_response :not_found
+    assert question.reload.open?
+    assert_nil question.answer
+  end
+
   test "refuses to flag money coming in" do
     income = create_transaction(amount: -100, account: accounts(:depository))
 

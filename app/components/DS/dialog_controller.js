@@ -84,6 +84,7 @@ export default class extends Controller {
   }
 
   close() {
+    this._closedByUs = true;
     this.element.close();
     // Now as well as on the close event: a reload-on-close visit can cache
     // the page before that event fires.
@@ -139,6 +140,10 @@ export default class extends Controller {
     }
     // Escape closes the dialog natively, without close().
     this.#clearParentModalFrame();
+    if (this.reloadOnCloseValue && !this._closedByUs) {
+      Turbo.visit(window.location.href);
+    }
+    this._closedByUs = false;
   }
 
   #focusables() {

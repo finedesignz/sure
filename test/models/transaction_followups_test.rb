@@ -123,6 +123,74 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     end
   end
 
+  test "textarea line endings are normalized before checking the length" do
+    text = "a\r\n" * 999 + "ab"
+    question = create_transaction.transaction.questions.create!(question: text, answer: text)
+
+    assert_equal 2_000, question.question.length
+    assert_equal text.gsub("\r\n", "\n"), question.question
+    assert_equal question.question, question.answer
+    assert_not question.open?
+    assert_not question.update(answer: "a" * 2_001)
+  end
+
+  test "family reset removes follow-ups only for the reset family" do
+    Provider::Registry.stubs(:plaid_provider_for_region).returns(nil)
+    entry = create_transaction(account: accounts(:depository))
+    reimbursement = entry.transaction.create_reimbursement!
+    question = entry.transaction.questions.create!(question: "Why?")
+    other_account = families(:empty).accounts.create!(name: "Other", balance: 0, currency: "USD", accountable: Depository.new)
+    other = create_transaction(account: other_account)
+    other_reimbursement = other.transaction.create_reimbursement!
+    other_question = other.transaction.questions.create!(question: "Keep?")
+
+    result = Family::FinancialDataReset.new(user: @admin, dry_run: false, confirmed: true).call
+
+    assert_not TransactionReimbursement.exists?(reimbursement.id)
+    assert_not TransactionQuestion.exists?(question.id)
+    assert_equal 0, result.after_counts[:transaction_reimbursements]
+    assert_equal 0, result.after_counts[:transaction_questions]
+    assert TransactionReimbursement.exists?(other_reimbursement.id)
+    assert TransactionQuestion.exists?(other_question.id)
+  end
+
+  test "exact reconciliation moves follow-ups and counts the expense once" do
+    account = accounts(:depository)
+    posted = create_transaction(account: account, amount: 25, date: Date.current, name: "Cafe")
+    pending = create_transaction(account: account, amount: 25, date: Date.current, name: "Cafe")
+    pending.transaction.update!(extra: { "plaid" => { "pending" => true } })
+    pending.transaction.create_reimbursement!(owed_by: "Acme")
+    question = pending.transaction.questions.create!(question: "Who attended?")
+    posted.transaction.create_reimbursement!
+
+    Entry.reconcile_pending_duplicates(account: account, dry_run: true)
+    assert_not pending.reload.excluded?
+    assert_equal pending.transaction.id, question.reload.transaction_id
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert pending.reload.excluded?
+    assert_nil pending.transaction.reload.reimbursement
+    assert_equal posted.transaction.id, question.reload.transaction_id
+    assert_equal "Acme", posted.transaction.reload.reimbursement.owed_by
+    assert_equal [ Money.new(25, "USD") ], TransactionReimbursement.totals(TransactionReimbursement.owed.with_entry)
+    assert posted.reload.user_modified?
+  end
+
+  test "exact reconciliation moves a lone paid reimbursement to the posted entry" do
+    account = accounts(:depository)
+    posted = create_transaction(account: account, amount: 25, date: Date.current)
+    pending = create_transaction(account: account, amount: 25, date: Date.current)
+    pending.transaction.update!(extra: { "plaid" => { "pending" => true } })
+    reimbursement = pending.transaction.create_reimbursement!(reimbursed_on: Date.current)
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert_equal posted.transaction.id, reimbursement.reload.transaction_id
+    assert_equal Date.current, reimbursement.reimbursed_on
+    assert_empty TransactionReimbursement.owed
+  end
+
   test "merging a pending transaction keeps its follow-ups on the posted one" do
     account = accounts(:depository)
     posted = create_transaction(account: account, amount: 25, name: "Cafe")
@@ -151,12 +219,32 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
       "plaid" => { "pending" => true },
       "potential_posted_match" => { "entry_id" => posted.id }
     })
-    posted.transaction.create_reimbursement!(owed_by: "Kept")
-    pending.transaction.create_reimbursement!(owed_by: "Dropped")
+    posted.transaction.create_reimbursement!(owed_by: "Kept", reimbursed_on: Date.new(2026, 3, 4))
+    pending.transaction.create_reimbursement!(owed_by: "Dropped", reimbursed_on: Date.new(2026, 3, 5))
 
     assert pending.transaction.merge_with_duplicate!
 
     assert_equal "Kept", posted.transaction.reload.reimbursement.owed_by
+    assert_equal Date.new(2026, 3, 4), posted.transaction.reimbursement.reimbursed_on
+    assert_equal 1, TransactionReimbursement.count
+  end
+
+  test "pending reimbursement fills blank fields on the posted reimbursement" do
+    account = accounts(:depository)
+    posted = create_transaction(account: account, amount: 25)
+    pending = create_transaction(account: account, amount: 25)
+    pending.transaction.update!(extra: {
+      "plaid" => { "pending" => true },
+      "potential_posted_match" => { "entry_id" => posted.id }
+    })
+    kept = posted.transaction.create_reimbursement!
+    pending.transaction.create_reimbursement!(owed_by: "Acme", reimbursed_on: Date.new(2026, 3, 4))
+
+    assert pending.transaction.merge_with_duplicate!
+
+    assert_equal kept.id, posted.transaction.reload.reimbursement.id
+    assert_equal "Acme", kept.reload.owed_by
+    assert_equal Date.new(2026, 3, 4), kept.reimbursed_on
     assert_equal 1, TransactionReimbursement.count
   end
 
@@ -171,7 +259,11 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     split = create_transaction(account: account, amount: 80, name: "Hotel")
     split.transaction.create_reimbursement!(owed_by: "Globex")
     split.transaction.questions.create!(question: "Whole stay?")
-    split.split!([ { name: "Room", amount: 60 }, { name: "Minibar", amount: 20 } ])
+    parts = split.split!([ { name: "Room", amount: 60 }, { name: "Minibar", amount: 20 } ])
+    parts.first.transaction.create_reimbursement!(owed_by: "Globex", reimbursed_on: Date.new(2026, 3, 5))
+    parts.first.transaction.questions.create!(question: "Room receipt?", answer: "Attached")
+    parts.last.transaction.create_reimbursement!(owed_by: "Sam")
+    parts.last.transaction.questions.create!(question: "Minibar receipt?")
 
     ndjson = nil
     Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
@@ -193,6 +285,15 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     parent = target.entries.find_by!(name: "Hotel").transaction
     assert_equal "Globex", parent.reimbursement.owed_by
     assert_equal [ "Whole stay?" ], parent.questions.map(&:question)
+    room = target.entries.find_by!(name: "Room").transaction
+    assert_equal "Globex", room.reimbursement.owed_by
+    assert_equal Date.new(2026, 3, 5), room.reimbursement.reimbursed_on
+    assert_equal "Attached", room.questions.sole.answer
+    assert_not room.questions.sole.open?
+    minibar = target.entries.find_by!(name: "Minibar").transaction
+    assert_equal "Sam", minibar.reimbursement.owed_by
+    assert minibar.questions.sole.open?
+    assert_equal [ Money.new(20, "USD") ], TransactionReimbursement.totals(TransactionReimbursement.for_entries(target.entries).owed.with_entry)
   end
 
   test "an unreadable answer time in a file leaves the question as it was" do

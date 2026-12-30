@@ -17,7 +17,13 @@
               disabled: !can_annotate,
               data: { auto_submit_form_target: "auto" } %>
       </div>
-      <% if reimbursement&.persisted? %>
+    <% end %>
+    <% if reimbursement&.persisted? %>
+      <%= styled_form_with url: transaction_reimbursement_path(entry),
+            method: :patch,
+            scope: :reimbursement,
+            class: "px-3 pb-2",
+            data: { controller: "auto-submit-form" } do |f| %>
         <%= f.text_field :owed_by,
               value: reimbursement.owed_by,
               label: t("transactions.reimbursement.owed_by_label"),
@@ -26,6 +32,12 @@
               disabled: !can_annotate,
               "data-auto-submit-form-target": "auto",
               "data-autosubmit-trigger-event": "change" %>
+      <% end %>
+      <%= styled_form_with url: transaction_reimbursement_path(entry),
+            method: :patch,
+            scope: :reimbursement,
+            class: "px-3 pb-3",
+            data: { controller: "auto-submit-form" } do |f| %>
         <%= f.date_field :reimbursed_on,
               value: reimbursement.reimbursed_on,
               label: t("transactions.reimbursement.reimbursed_on_label"),

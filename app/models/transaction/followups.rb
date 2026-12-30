@@ -13,18 +13,27 @@ module Transaction::Followups
     entry.amount.positive? && !transfer? && !entry.split_parent?
   end
 
-  private
-    # A merge destroys the pending transaction, so what hangs off it moves to the
-    # posted one. A reimbursement already on the posted one wins.
-    def carry_over_followups(from:, to:)
-      TransactionQuestion.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current)
+  # Reconciliation can retain the excluded pending entry, so move or consume
+  # its reimbursement as well as its questions. Posted values win conflicts.
+  def carry_over_followups(from:, to:)
+    TransactionQuestion.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current)
 
-      unless TransactionReimbursement.exists?(transaction_id: to.id)
-        TransactionReimbursement.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current)
-      end
-
-      # Destroying `from` must not reach the rows that just moved.
-      from.association(:reimbursement).reset
-      from.association(:questions).reset
+    pending = TransactionReimbursement.find_by(transaction_id: from.id)
+    posted = TransactionReimbursement.find_by(transaction_id: to.id)
+    if pending && posted
+      posted.update!(
+        owed_by: posted.owed_by.presence || pending.owed_by,
+        reimbursed_on: posted.reimbursed_on || pending.reimbursed_on
+      )
+      pending.destroy!
+    elsif pending
+      pending.update!(transaction_id: to.id)
     end
+
+    # Destroying `from` must not reach the rows that just moved.
+    [ from, to ].each do |transaction|
+      transaction.association(:reimbursement).reset
+      transaction.association(:questions).reset
+    end
+  end
 end

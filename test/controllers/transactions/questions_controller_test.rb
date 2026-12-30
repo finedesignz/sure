@@ -16,6 +16,20 @@ class Transactions::QuestionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "##{dom_id(@open)} textarea[name='transaction_question[answer]']"
     assert_select "p", text: "The blue one"
+    assert_select "a[href=?][data-turbo-frame='drawer']", transaction_path(@entry, reload_on_close: true)
+  end
+
+  test "another family's questions are absent from the page and CSV" do
+    sign_in users(:empty)
+
+    get transactions_questions_url
+    assert_response :success
+    assert_select "##{dom_id(@open)}", count: 0
+    assert_select "p", text: "The blue one", count: 0
+
+    get transactions_questions_url(format: :csv)
+    assert_response :success
+    assert_empty CSV.parse(response.body, headers: true)
   end
 
   test "exports only the unanswered ones, each row self-contained" do
