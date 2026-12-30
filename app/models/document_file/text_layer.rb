@@ -4,13 +4,13 @@ module DocumentFile::TextLayer
   def self.pages(content, max_pages: nil)
     pages = PDF::Reader.new(StringIO.new(content.to_s)).pages
     pages = pages.first(max_pages) if max_pages
-    pages.map(&:text)
+    pages.map { |page| DocumentFile::PageLayout.text(page) }
   end
 
   # The text of the last page, or nil when the PDF has no more than `after`
   # pages. Only that page is read.
   def self.last_page(content, after: 0)
     pages = PDF::Reader.new(StringIO.new(content.to_s)).pages
-    pages.last.text if pages.size > after
+    DocumentFile::PageLayout.text(pages.last) if pages.size > after
   end
 end

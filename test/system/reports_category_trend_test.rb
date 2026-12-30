@@ -30,7 +30,11 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
   end
 
   test "the category trend controls work at a mobile width" do
-    page.driver.browser.manage.window.resize_to(390, 844)
+    # Size the page, not the window: how much of a window's height the browser
+    # keeps for itself differs between Chrome builds.
+    window = page.driver.browser.manage.window
+    window.resize_to(390, 844)
+    window.resize_to(390, 844 + 844 - page.evaluate_script("window.innerHeight"))
     visit reports_path(
       period_type: :custom,
       start_date: 2.years.ago.beginning_of_year.to_date,
