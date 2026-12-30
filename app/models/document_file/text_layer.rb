@@ -3,7 +3,7 @@
 #
 # The reader returns smaller text just above or below its line as Unicode
 # superscripts and subscripts. Where that is text (a date, a word, an ordinal
-# suffix, a sign) it comes back as plain characters. What else is raised or
+# suffix, a sign, a CR or DR marker) it comes back as plain characters. What else is raised or
 # lowered is a footnote mark or small cents and stays as it is, or
 # "balance¹ 234.56" would read as another amount.
 module DocumentFile::TextLayer
@@ -24,7 +24,7 @@ module DocumentFile::TextLayer
   YEAR = /[\d#{SCRIPT_DIGITS}]{4}(?![.,]?[\d#{SCRIPT_DIGITS}])/
   MONTH = /[[:alpha:]]{3,10}\.?/
   TEXT = /
-    (?<=\d)(?:ˢᵗ|ⁿᵈ|ʳᵈ|ᵗʰ|ᵉʳ) |
+    (?<=\d)(?:ˢᵗ|ⁿᵈ|ʳᵈ|ᵗʰ|ᵉʳ|ᶜʳ|ᵈʳ) |
     (?<![[:alnum:].,#{SCRIPTS}])#{DAY}\p{Blank}+#{MONTH}\p{Blank}+#{YEAR} |
     \b#{MONTH}\p{Blank}+#{DAY},?\p{Blank}+#{YEAR} |
     (?<![\d.,#{SCRIPTS}])[#{SCRIPT_DIGITS}]{1,4}[.\/-][#{SCRIPT_DIGITS}]{1,2}[.\/-][#{SCRIPT_DIGITS}]{2,4} |

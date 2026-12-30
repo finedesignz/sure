@@ -349,7 +349,9 @@ class AccountStatement::TextMetadataParser
       [ [ OPENING_PATTERN, opening ], [ CLOSING_PATTERN, closing ] ].any? do |pattern, amount|
         @text.each_line.any? do |line|
           stated = amount_after_label(pattern, same_line: true, text: line)
-          stated && stated.value != amount.value && amounts_in(line).any? { ends.include?(_1.value) }
+          # Another amount than the stated one, or a zero stated balance would
+          # pass for the table's own zero end.
+          stated && stated.value != amount.value && amounts_in(line).any? { _1.value != stated.value && ends.include?(_1.value) }
         end
       end
     end

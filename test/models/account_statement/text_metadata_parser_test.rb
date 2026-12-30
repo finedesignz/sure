@@ -71,6 +71,26 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     assert_equal [ BigDecimal("1000.00"), BigDecimal("1300.00") ], balances(result).to_h.values_at(:opening_balance, :closing_balance)
   end
 
+  test "keeps a summary table when a later section repeats one of its ends" do
+    {
+      [ "1,000.00", "1,000.00", "0.00" ] => [ "0.00", "75.00" ],
+      [ "0.00", "0.00", "300.00" ] => [ "0.00", "0.00" ],
+      [ "1,000.00", "200.00", "1,300.00" ] => [ "1,300.00", "1,400.00" ]
+    }.each do |(opening, money_out, closing), (pot_opening, pot_closing)|
+      money_in = { "0.00" => "0.00", "300.00" => "300.00", "1,300.00" => "500.00" }.fetch(closing)
+      result = AccountStatement::TextMetadataParser.parse(<<~TEXT)
+        Opening balance   Money in   Money out   Closing balance
+        #{opening} EUR   #{money_in} EUR   #{money_out} EUR   #{closing} EUR
+
+        Savings pot
+        Opening balance #{pot_opening} EUR
+        Closing balance #{pot_closing} EUR
+      TEXT
+
+      assert_equal "summary_table", balances(result).source, closing
+    end
+  end
+
   test "reads a French first of the month" do
     result = AccountStatement::TextMetadataParser.parse("Période : 1er avril 2026 au 30 avril 2026")
 

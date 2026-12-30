@@ -64,7 +64,9 @@ class DocumentFile::TextLayerTest < ActiveSupport::TestCase
       "1,234.56¹²" => [ [ 12, 0, "1,234.56" ], [ 7, 5, "12" ] ],
       "¹1,234.56" => [ [ 7, 5, "1" ], [ 12, 0, "1,234.56" ] ],
       "-1,234.56" => [ [ 7, 5, "-" ], [ 12, 0, "1,234.56" ] ],
-      "1,234⁵⁰" => [ [ 12, 0, "1,234" ], [ 7, 5, "50" ] ]
+      "1,234⁵⁰" => [ [ 12, 0, "1,234" ], [ 7, 5, "50" ] ],
+      "100.00cr" => [ [ 12, 0, "100.00" ], [ 7, 5, "cr" ] ],
+      "100.00dr" => [ [ 12, 0, "100.00" ], [ 7, 5, "dr" ] ]
     }.each do |expected, runs|
       drawn = runs.map { |size, rise, text| "/F1 #{size} Tf #{rise} Ts (#{text}) Tj" }.join(" ")
       content = pdf(Zlib::Deflate.deflate("BT 72 700 Td #{drawn} ET"))
