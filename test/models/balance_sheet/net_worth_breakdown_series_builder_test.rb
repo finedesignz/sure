@@ -204,8 +204,11 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilderTest < ActiveSupport::TestCase
 
     open_key = key.()
     @asset_account.update_columns(status: "disabled", disabled_at: Time.current)
+    closed_key = key.()
+    @asset_account.update_columns(disabled_at: 3.days.ago)
 
-    assert_not_equal open_key, key.()
+    assert_not_equal open_key, closed_key
+    assert_not_equal closed_key, key.()
   end
 
   private
