@@ -83,6 +83,15 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     end
   end
 
+  test "checks every balance label on a summary table's row" do
+    result = AccountStatement::TextMetadataParser.parse(<<~TEXT)
+      1 April 2026 - 30 April 2026
+      Opening balance TFR FROM 999.00 EUR  Opening balance 50.00 EUR  500.00 EUR  549.00 EUR  Closing balance 549.00 EUR
+    TEXT
+
+    assert_nil result.balance_readings["summary_table"]
+  end
+
   test "reads a French first of the month" do
     result = AccountStatement::TextMetadataParser.parse("Période : 1er avril 2026 au 30 avril 2026")
 

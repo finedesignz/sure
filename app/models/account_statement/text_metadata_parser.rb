@@ -356,8 +356,10 @@ class AccountStatement::TextMetadataParser
     def contradicts_labels?(lines, opening, closing)
       [ [ OPENING_PATTERN, opening ], [ CLOSING_PATTERN, closing ] ].any? do |pattern, amount|
         lines.any? do |line|
-          stated = amount_after_label(pattern, same_line: true, text: line)
-          stated && stated.value != amount.value
+          line.enum_for(:scan, pattern).map { Regexp.last_match.begin(0) }.any? do |start|
+            stated = amount_after_label(pattern, same_line: true, text: line[start..])
+            stated && stated.value != amount.value
+          end
         end
       end
     end
