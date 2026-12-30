@@ -341,11 +341,16 @@ class AccountStatement::TextMetadataParser
 
     # Two columns side by side ("Closing balance 1,200.00   Money out 401.26")
     # can add up in reading order while the table's ends are not the balances.
-    # A balance printed on its label's own line settles which is which.
+    # The label's own line then states another amount next to one of those
+    # ends. A later section's balances ("savings pot") share no line with them.
     def contradicts_labels?(opening, closing)
+      ends = [ opening.value, closing.value ]
+
       [ [ OPENING_PATTERN, opening ], [ CLOSING_PATTERN, closing ] ].any? do |pattern, amount|
-        stated = amount_after_label(pattern, same_line: true)
-        stated && stated.value != amount.value
+        @text.each_line.any? do |line|
+          stated = amount_after_label(pattern, same_line: true, text: line)
+          stated && stated.value != amount.value && amounts_in(line).any? { ends.include?(_1.value) }
+        end
       end
     end
 
@@ -363,8 +368,8 @@ class AccountStatement::TextMetadataParser
     # line holds every column, so it never falls through. A label followed by
     # other words ("CLOSING BALANCE TFR FROM ...") is a transaction, not the
     # balance.
-    def amount_after_label(pattern, same_line: false)
-      lines = @text.lines
+    def amount_after_label(pattern, same_line: false, text: @text)
+      lines = text.lines
       lines.each_with_index do |line, index|
         match = line.match(pattern)
         next unless match

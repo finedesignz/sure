@@ -57,6 +57,20 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1200.00"), balances(result).to_h[:closing_balance]
   end
 
+  test "keeps a summary table when a later section states its own balances" do
+    result = AccountStatement::TextMetadataParser.parse(<<~TEXT)
+      Opening balance   Money in   Money out   Closing balance
+      1,000.00 EUR      500.00 EUR 200.00 EUR  1,300.00 EUR
+
+      Savings pot
+      Opening balance 50.00 EUR
+      Closing balance 75.00 EUR
+    TEXT
+
+    assert_equal "summary_table", balances(result).source
+    assert_equal [ BigDecimal("1000.00"), BigDecimal("1300.00") ], balances(result).to_h.values_at(:opening_balance, :closing_balance)
+  end
+
   test "reads a French first of the month" do
     result = AccountStatement::TextMetadataParser.parse("Période : 1er avril 2026 au 30 avril 2026")
 
