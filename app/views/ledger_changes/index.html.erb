@@ -36,7 +36,7 @@
                 <span class="font-medium"><%= t("ledger_changes.actions.#{change.action}") %></span>
                 <span class="truncate privacy-sensitive"><%= change.entry_name %></span>
                 <% if change.closed_through %>
-                  <%= render DS::Pill.new(label: t(".after_close_badge"), tone: :warning) %>
+                  <%= render DS::Pill.new(label: t(".after_close_badge"), tone: :warning, marker: false) %>
                 <% end %>
               </div>
               <p class="text-xs text-secondary">
@@ -47,7 +47,7 @@
               <% end %>
             </div>
             <div class="shrink-0 md:text-right space-y-1">
-              <p class="text-sm font-medium text-primary privacy-sensitive"><%= change.display_amount.format %></p>
+              <p class="text-sm font-medium text-primary privacy-sensitive"><%= ledger_change_amount(change) %></p>
               <p class="text-xs text-secondary">
                 <%= t(".changed_by", name: ledger_change_actor(change), time: l(change.created_at, format: :long)) %>
               </p>
@@ -58,7 +58,7 @@
 
       <%= render "shared/pagination", pagy: @pagy %>
     <% else %>
-      <p class="text-sm text-secondary text-center py-8"><%= t(".empty") %></p>
+      <p class="text-sm text-secondary text-center py-8"><%= t(@after_close_only ? ".empty_after_close" : ".empty") %></p>
     <% end %>
   </div>
 </div>

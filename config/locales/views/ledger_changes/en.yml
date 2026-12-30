@@ -5,6 +5,7 @@ en:
       added: Added
       edited: Edited
       removed: Removed
+    support: Support
     automatic: Automatic update
     blank_value: none
     boolean:
@@ -30,6 +31,7 @@ en:
       closed_through: Books closed through %{date}
       closing_date: Closing date
       description: Closing does not block edits. After you close, any change dated on or before the closing date is marked, including changes made by bank syncs.
+      empty_after_close: No changes recorded after close.
       empty: No changes recorded yet.
       entry_line: "%{date} · %{account}"
       filter_label: Filter changes
@@ -37,5 +39,5 @@ en:
       save: Save
       title: Change history
     update:
-      invalid_date: Enter a date that is not in the future.
+      invalid_date: Enter a valid date from 1900 through today (YYYY-MM-DD).
       updated: Closing date saved.

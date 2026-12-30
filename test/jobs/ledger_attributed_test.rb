@@ -1,6 +1,7 @@
 require "test_helper"
 
 class LedgerAttributedTest < ActiveJob::TestCase
+  include EntriesTestHelper
   class AddEntryJob < ApplicationJob
     include LedgerAttributed
 
@@ -21,6 +22,45 @@ class LedgerAttributedTest < ActiveJob::TestCase
   end
 
   teardown { Current.reset }
+
+  test "account deletion attributes the surviving transfer leg and clears deleted account history" do
+    user = users(:family_admin)
+    outflow = create_transaction(account: accounts(:depository), amount: 500)
+    inflow = create_transaction(account: accounts(:credit_card), amount: -500)
+    Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction).confirm!
+    Current.session = user.sessions.create!
+    inflow.update!(name: "Before deleting")
+    DestroyJob.perform_later(inflow.account)
+    Current.reset
+
+    perform_enqueued_jobs(only: DestroyJob)
+
+    assert_not Account.exists?(inflow.account_id)
+    assert_empty LedgerChange.where(account_id: inflow.account_id)
+    change = LedgerChange.where(entry_id: outflow.id).sole
+    assert_equal [ "cc_payment", "standard" ], change.field_changes["kind"]
+    assert_equal user, change.user
+  end
+
+  test "family deletion succeeds when its carried actor is destroyed before accounts" do
+    family = Family.create!(name: "Leaving")
+    user = users(:family_admin).dup
+    user.assign_attributes(family: family, email: "leaving@example.com", password: "Password123!")
+    user.save!
+    account = family.accounts.create!(name: "Leaving account", balance: 0, currency: "USD", owner: user, accountable: Depository.new)
+    other = family.accounts.create!(name: "Other account", balance: 0, currency: "USD", owner: user, accountable: CreditCard.new)
+    outflow = create_transaction(account: account, amount: 500)
+    inflow = create_transaction(account: other, amount: -500)
+    Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction).confirm!
+    Current.session = user.sessions.create!
+    DestroyJob.perform_later(family)
+    Current.reset
+
+    perform_enqueued_jobs(only: DestroyJob)
+
+    assert_not Family.exists?(family.id)
+    assert_empty LedgerChange.where(family_id: family.id)
+  end
 
   test "a retried job keeps its user" do
     user = users(:family_admin)
@@ -65,7 +105,9 @@ class LedgerAttributedTest < ActiveJob::TestCase
   test "covers every job a user can start that changes entries" do
     [
       ImportJob, RevertImportJob, ImportSessionJob, RuleJob, ApplyAllRulesJob, ApplyImmediateRulesJob,
-      BayesCategorizeJob, AutoMatchTransfersJob, AssistantResponseJob, Ai::GenerationJob
+      BayesCategorizeJob, AutoMatchTransfersJob, AssistantResponseJob, Ai::GenerationJob,
+      DestroyJob, SophtronTransactionsReprocessJob, SyncPropertyValuationsJob, TradeRepublicRepairJob,
+      FinancekitPurgeJob, BackfillRecurringHistoryJob
     ].each do |job|
       assert_includes job.ancestors, LedgerAttributed, "#{job} would leave the user's changes unrecorded"
     end

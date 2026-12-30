@@ -1,4 +1,6 @@
 class DestroyJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :low_priority
   # Inherits enqueue_after_transaction_commit = true from ApplicationJob. (This
   # previously read `= :never`, the removed Rails 7.2 symbol API; under 8.1 that

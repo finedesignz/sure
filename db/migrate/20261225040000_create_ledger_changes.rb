@@ -3,14 +3,15 @@ class CreateLedgerChanges < ActiveRecord::Migration[8.1]
     add_column :families, :books_closed_on, :date
 
     create_table :ledger_changes, id: :uuid do |t|
+      # No foreign keys: audit inserts must not lock parent rows held by syncs.
       # The family that made the change, so a family the account later moves to
       # never sees it.
-      t.references :family, type: :uuid, null: false, foreign_key: { on_delete: :cascade }
-      t.references :account, type: :uuid, null: false, index: false, foreign_key: { on_delete: :cascade }
+      t.references :family, type: :uuid, null: false
+      t.references :account, type: :uuid, null: false, index: false
       # No foreign key: the history of a deleted entry has to outlive it.
       t.uuid :entry_id, null: false
-      t.references :user, type: :uuid, foreign_key: { on_delete: :nullify }
-      t.references :impersonator, type: :uuid, foreign_key: { to_table: :users, on_delete: :nullify }
+      t.references :user, type: :uuid
+      t.references :impersonator, type: :uuid
       # Names as they were, so removing a user doesn't erase who made a change.
       t.string :user_name
       t.string :impersonator_name

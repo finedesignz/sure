@@ -1,4 +1,6 @@
 class TradeRepublicRepairJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :low_priority
 
   def perform(trade_republic_item)

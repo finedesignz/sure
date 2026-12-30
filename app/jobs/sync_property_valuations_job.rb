@@ -9,6 +9,8 @@
 # Pass `property_id:` with `force: true` for a user-requested refresh of a
 # single property, which skips the refresh interval.
 class SyncPropertyValuationsJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as :scheduled
   sidekiq_options lock: :until_executed, on_conflict: :log
 

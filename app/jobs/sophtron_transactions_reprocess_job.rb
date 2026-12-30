@@ -5,6 +5,8 @@
 # stored transaction, and it does not wait for an item sync, which skips cards
 # marked for manual sync. Re-signing is idempotent, so a retry starts over.
 class SophtronTransactionsReprocessJob < ApplicationJob
+  include LedgerAttributed
+
   class IncompleteReprocess < StandardError; end
   class AccountSyncInProgress < StandardError; end
 

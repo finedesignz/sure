@@ -23,12 +23,16 @@ class LedgerChange < ApplicationRecord
   end
 
   # A persisted row is never edited or deleted through the app. Rows leave only
-  # with their account or family, through the database cascade.
+  # with their account or family, through their destruction callbacks.
   def readonly?
     persisted?
   end
 
   class << self
+    def impersonator_name(user)
+      [ user.first_name, user.last_name ].compact.join(" ").strip.presence
+    end
+
     # The block returns the field changes. It only runs when the change is going
     # to be recorded, so unattended writes don't pay for looking up names.
     def capture(entry, action:, previous_date: nil)
@@ -98,7 +102,7 @@ class LedgerChange < ApplicationRecord
           user_id: user&.id,
           user_name: user&.display_name,
           impersonator_id: impersonator&.id,
-          impersonator_name: impersonator&.display_name,
+          impersonator_name: impersonator && self.impersonator_name(impersonator),
           action: action,
           entry_type: entry.entryable_type,
           entry_date: date,

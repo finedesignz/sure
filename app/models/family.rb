@@ -40,6 +40,9 @@ class Family < ApplicationRecord
 
   has_many :users, dependent: :destroy
   has_many :accounts, dependent: :destroy
+
+  after_destroy { LedgerChange.where(family_id: id).delete_all }
+
   has_many :invitations, dependent: :destroy
 
   has_many :imports, dependent: :destroy
@@ -166,6 +169,8 @@ class Family < ApplicationRecord
   validates :investment_contributions_as_spending, inclusion: { in: [ true, false ] }
   validates :manual_reconciliation, inclusion: { in: [ true, false ] }
   validates :categories_locked, inclusion: { in: [ true, false ] }
+  validate :valid_books_closing_date
+
   validates :books_closed_on, comparison: { less_than_or_equal_to: -> { Date.current } },
                               allow_nil: true, if: :books_closed_on_changed?
   # The searchable timezone select submits "" while no zone is saved yet;
@@ -869,6 +874,20 @@ class Family < ApplicationRecord
   private_constant :INVALID_TIMEZONE_LOG_INTERVAL
 
   private
+    def valid_books_closing_date
+      raw = books_closed_on_before_type_cast
+      return if raw.nil? || raw == ""
+
+      valid = if raw.is_a?(String)
+        raw.match?(/\A\d{4}-\d{2}-\d{2}\z/) && Date.iso8601(raw) >= Date.new(1900, 1, 1)
+      else
+        raw.is_a?(Date) && raw >= Date.new(1900, 1, 1)
+      end
+      errors.add(:books_closed_on, :invalid) unless valid
+    rescue Date::Error
+      errors.add(:books_closed_on, :invalid)
+    end
+
     # One scan of the family's entries instead of two separate aggregates.
     def entries_count_and_max_updated_at
       entries.pick(Arel.sql("count(*)"), Arel.sql('max("entries"."updated_at")'))

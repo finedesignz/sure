@@ -12,6 +12,27 @@ class LedgerChangeTest < ActiveSupport::TestCase
 
   teardown { Current.reset }
 
+  test "history capture does not lock account family or actor rows" do
+    entry = entries(:transaction)
+    Current.ledger_actor = @user
+    Current.ledger_impersonator = users(:sure_support_staff)
+    config = ActiveRecord::Base.connection_db_config.configuration_hash
+    connection = PG.connect(config.slice(:host, :port, :password).merge(dbname: config[:database], user: config[:username]))
+    begin
+      connection.exec("BEGIN")
+      connection.exec("SET LOCAL lock_timeout = '500ms'")
+      [ @account, @family, @user, Current.ledger_impersonator ].each do |record|
+        connection.exec_params("SELECT id FROM #{record.class.table_name} WHERE id = $1 FOR UPDATE", [ record.id ])
+      end
+      ActiveRecord::Base.connection.execute("SET LOCAL lock_timeout = '250ms'")
+      entry.update!(name: "Edited while parent rows are locked")
+      assert_equal @user, LedgerChange.where(entry_id: entry.id).sole.user
+    ensure
+      connection.exec("ROLLBACK")
+      connection.close
+    end
+  end
+
   test "records a signed-in user adding, editing and removing an entry" do
     sign_in_as @user
     entry = create_transaction(account: @account, amount: 100, name: "Rent")

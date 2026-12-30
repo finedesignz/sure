@@ -3438,10 +3438,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_040000) do
   add_foreign_key "invitations", "users", column: "inviter_id"
   add_foreign_key "kraken_accounts", "kraken_items"
   add_foreign_key "kraken_items", "families"
-  add_foreign_key "ledger_changes", "accounts", on_delete: :cascade
-  add_foreign_key "ledger_changes", "families", on_delete: :cascade
-  add_foreign_key "ledger_changes", "users", column: "impersonator_id", on_delete: :nullify
-  add_foreign_key "ledger_changes", "users", on_delete: :nullify
   add_foreign_key "llm_usages", "families"
   add_foreign_key "lunchflow_accounts", "lunchflow_items"
   add_foreign_key "lunchflow_items", "families"

@@ -9,6 +9,40 @@ class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
     @family = @admin.family
   end
 
+  test "unknown currencies render both snapshots and changed amounts" do
+    entry = create_transaction(account: accounts(:depository), amount: 100)
+    entry.update!(currency: "XXQ", amount: 125)
+    entry.update!(amount: 150)
+
+    get change_history_url
+
+    assert_response :success
+    assert_select "p", text: /XXQ -125.* → XXQ -150/
+    assert_select "p", text: /XXQ -150/
+  end
+
+  test "after close empty state describes the filter" do
+    get change_history_url(filter: "after_close")
+
+    assert_select "p", text: "No changes recorded after close."
+  end
+
+  test "support email is neither snapshotted nor displayed" do
+    support = users(:sure_support_staff)
+    support.update!(first_name: nil, last_name: nil)
+    Current.set(ledger_impersonator: support) do
+      create_transaction(account: accounts(:depository), name: "Support edit")
+    end
+    change = LedgerChange.find_by!(entry_name: "Support edit")
+    assert_not_equal support.email, change.impersonator_name
+
+    get change_history_url
+
+    assert_response :success
+    assert_no_match support.email, response.body
+    assert_match "Support", response.body
+  end
+
   test "lists changes with their values" do
     entry = create_transaction(account: accounts(:depository), name: "Office rent", amount: 100)
     entry.update!(amount: 125)
@@ -29,6 +63,7 @@ class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "li", text: /Late entry/
     assert_select "li", text: /Current entry/, count: 0
+    assert_select 'span[title="After close"] .rounded-full', count: 0
   end
 
   test "shows only changes in accounts the user can access" do
@@ -66,7 +101,7 @@ class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
   test "refuses a closing date that is not text" do
     @family.update!(books_closed_on: Date.new(2026, 6, 30))
 
-    [ nil, true, 5 ].each do |value|
+    [ nil, true, 5, [], {} ].each do |value|
       patch change_history_url, params: { family: { books_closed_on: value } }, as: :json
 
       assert_equal I18n.t("ledger_changes.update.invalid_date"), flash[:alert]
@@ -77,7 +112,7 @@ class LedgerChangesControllerTest < ActionDispatch::IntegrationTest
   test "rejects a future or unreadable closing date without reopening the books" do
     @family.update!(books_closed_on: Date.new(2026, 6, 30))
 
-    [ (Date.current + 1).iso8601, "not a date", "   " ].each do |value|
+    [ (Date.current + 1).iso8601, "not a date", "   ", "251231", "garbage 2025-01-31 xx", "-5000-01-01", "1899-12-31", "2025-02-30" ].each do |value|
       patch change_history_url, params: { family: { books_closed_on: value } }
 
       assert_equal I18n.t("ledger_changes.update.invalid_date"), flash[:alert]

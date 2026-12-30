@@ -14,10 +14,21 @@ module LedgerChangesHelper
 
   def ledger_change_actor(change)
     name = change.user&.display_name || change.user_name || t("ledger_changes.automatic")
-    impersonator = change.impersonator&.display_name || change.impersonator_name
+    impersonator = if change.impersonator
+      LedgerChange.impersonator_name(change.impersonator) || t("ledger_changes.support")
+    elsif change.impersonator_id
+      change.impersonator_name.presence || t("ledger_changes.support")
+    end
     return name unless impersonator
 
     t("ledger_changes.impersonated", name: name, impersonator: impersonator)
+  end
+
+  def ledger_change_amount(change, value = change.amount, currency = change.currency)
+    change.display_amount(value, currency).format
+  rescue Money::Currency::UnknownCurrencyError
+    amount = change.entry_type == "Valuation" ? value : -value
+    "#{currency} #{number_with_delimiter(amount.to_s("F"))}"
   end
 
   private
@@ -26,7 +37,7 @@ module LedgerChangesHelper
 
       case field
       when "date" then l(Date.iso8601(value.to_s), format: :long)
-      when "amount" then change.display_amount(BigDecimal(value.to_s), currency || change.currency).format
+      when "amount" then ledger_change_amount(change, BigDecimal(value.to_s), currency || change.currency)
       when "excluded" then t("ledger_changes.boolean.#{value}")
       when "kind" then value.to_s.humanize
       else value.to_s
