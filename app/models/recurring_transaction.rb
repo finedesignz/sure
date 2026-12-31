@@ -435,10 +435,14 @@ class RecurringTransaction < ApplicationRecord
     end
   end
 
-  # Amounts up to here are per the old billing period, so the latest price
-  # change is marked as the last one that cannot be compared with what follows.
+  # Every amount recorded so far is per the old billing period, so the latest
+  # change in effect is marked as the last one that cannot be compared with what
+  # follows, along with any already recorded for a later date.
   def close_price_history
-    recurring_price_changes.reorder(effective_on: :desc).first&.update!(source: "rescheduled")
+    current = recurring_price_changes.where(effective_on: ..Date.current).reorder(effective_on: :desc).first
+    upcoming = recurring_price_changes.where("effective_on > ?", Date.current)
+
+    [ current, *upcoming ].compact.each { |change| change.update!(source: "rescheduled") }
   end
 
   def note_billing_frequency_change

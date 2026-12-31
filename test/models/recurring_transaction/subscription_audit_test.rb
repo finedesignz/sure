@@ -467,6 +467,20 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_nil Audit.new(@family).summary.price_creep_annual.amount.nonzero?
   end
 
+  test "a change already recorded for a later date does not absorb the billing frequency boundary" do
+    series = create_subscription(name: "STREAMFLIX", amount: 15)
+    [ [ 2.months.ago, 10 ], [ 10.days.from_now, 12 ] ].each do |time, was|
+      series.recurring_price_changes.create!(effective_on: time.to_date, previous_amount: was,
+                                             new_amount: 15, currency: "USD", source: "detected")
+    end
+
+    RecurringTransaction::FrequencyPreset.apply(series, preset: "annual", day_of_month: 12, month_of_year: 3)
+    series.save!
+
+    assert series.recurring_price_changes.reload.all?(&:recorded_by_rescheduled?)
+    assert_nil Audit.new(@family).summary.price_creep_annual.amount.nonzero?
+  end
+
   test "undoing an amount on the day the billing frequency changed keeps the boundary" do
     series = create_subscription(name: "STREAMFLIX", amount: 15)
     series.recurring_price_changes.create!(effective_on: 2.months.ago.to_date, previous_amount: 10,
