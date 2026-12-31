@@ -15,6 +15,17 @@ class Transfer::InvestmentKindReconcilerTest < ActiveSupport::TestCase
     assert_equal({ "investment_contribution->funds_movement" => 1 }, result.changed)
   end
 
+  test "marks a repair made to a closed period" do
+    transfer = create_transfer(from: accounts(:crypto), to: accounts(:investment), outflow_kind: "investment_contribution")
+    @family.update!(books_closed_on: Date.current)
+
+    Transfer::InvestmentKindReconciler.new.run
+
+    change = LedgerChange.where(entry_id: transfer.outflow_transaction.entry.id).sole
+    assert_equal [ "investment_contribution", "funds_movement" ], change.field_changes["kind"]
+    assert_equal Date.current, change.closed_through
+  end
+
   test "drops the Investment Contributions category of a leg it makes a plain transfer" do
     transfer = create_transfer(from: accounts(:crypto), to: accounts(:investment), outflow_kind: "investment_contribution")
     category = @family.investment_contributions_category

@@ -41,6 +41,15 @@ class SimplefinPendingRestoreTest < ActiveSupport::TestCase
     assert_not entry.reload.excluded
   end
 
+  test "records a restore in a closed period" do
+    entry = excluded_entry("simplefin" => { "pending" => true })
+    families(:empty).update!(books_closed_on: Date.current)
+
+    restore
+
+    assert_equal [ true, false ], LedgerChange.edited.where(entry_id: entry.id).sole.field_changes["excluded"]
+  end
+
   test "keeps an excluded entry that has a posted match" do
     entry = excluded_entry("simplefin" => { "pending" => true })
     companion(entry, {})

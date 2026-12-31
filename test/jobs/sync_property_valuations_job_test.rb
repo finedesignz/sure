@@ -1,6 +1,10 @@
 require "test_helper"
 
 class SyncPropertyValuationsJobTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
+  teardown { Current.reset }
+
   setup do
     @account = accounts(:property)
     @property = @account.property
@@ -30,8 +34,14 @@ class SyncPropertyValuationsJobTest < ActiveSupport::TestCase
     ).returns(Provider::Response.new(success?: true, data: valuation_data, error: nil))
     Provider::Registry.stubs(:rentcast).returns(provider)
 
-    SyncPropertyValuationsJob.new.perform
+    user = users(:family_admin)
+    Current.session = user.sessions.create!
+    SyncPropertyValuationsJob.perform_later(property_id: @property.id, force: true)
+    Current.reset
+    perform_enqueued_jobs(only: SyncPropertyValuationsJob)
 
+    entry = @account.entries.valuations.find_by!(date: Date.current)
+    assert_equal [ user.id ], LedgerChange.where(entry_id: entry.id).distinct.pluck(:user_id)
     assert_equal Date.current, @property.reload.avm_last_synced_on
     assert_equal 600_000, @account.reload.balance
     assert_equal "RentCast valuation", @account.entries.valuations.find_by(date: Date.current).name

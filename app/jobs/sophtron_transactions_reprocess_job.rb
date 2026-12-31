@@ -17,7 +17,10 @@ class SophtronTransactionsReprocessJob < ApplicationJob
   # that were re-signed still get a fresh calculation, behind the same guard.
   retry_on IncompleteReprocess, wait: :polynomially_longer, attempts: 5 do |job, error|
     job.record_failure(error, "Failed to re-sign Sophtron transactions after a sign convention change")
-    job.class.perform_later(job.arguments.first, reprocess: false)
+    # The handler runs outside around_perform, so the user is carried over here.
+    LedgerAttributed.on_behalf_of(job.ledger_actor_id, job.ledger_impersonator_id) do
+      job.class.perform_later(job.arguments.first, reprocess: false)
+    end
   end
 
   # A running sync may have read the amounts before they were re-signed, and
