@@ -6,6 +6,18 @@ class Contribution::Tracker
   # Cash that lands in an investment account without being contributed.
   OTHER_ACTIVITY = [ "Buy", "Sell", "Sweep In", "Sweep Out", "Dividend", "Reinvestment", "Interest", "Fee", "Exchange" ].freeze
 
+  # Names of money moved between retirement accounts rather than contributed.
+  # "Rollover IRA" and "Rollover account" name an account, not a movement.
+  ROLLOVER_NAME = /
+    (?<![a-z])(
+      roll(ed|ing)?[ _-]?over(?![ _-]?(ira|account))
+      | roth[ _-]?conv
+      | conversion[ _-](to[ _-]roth|from)
+      | recharacteri[sz]
+      | trustee[ _-](to[ _-]trustee|transfer)
+    )
+  /ix
+
   Row = Data.define(:entry, :counted, :tax_year, :tax_years, :source)
 
   # 401(k), 403(b), TSP and SIMPLE deferrals share one per-person limit.
@@ -188,7 +200,7 @@ class Contribution::Tracker
       source = transaction.transfer_as_inflow&.outflow_transaction&.entry&.account
       return false if source && (group_of(source) || retirement?(source))
 
-      return false if source.nil? && transaction.entry.name.to_s.match?(/\b(roll[ -]?over|conversion|recharacteri[sz]ation|trustee)\b/i)
+      return false if source.nil? && transaction.entry.name.to_s.match?(ROLLOVER_NAME)
 
       source.present? || transaction.investment_activity_label == "Contribution"
     end

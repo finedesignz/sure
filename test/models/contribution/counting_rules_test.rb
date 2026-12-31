@@ -9,7 +9,9 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
   end
 
   test "unmatched rollover names do not count unless explicitly designated" do
-    [ "Rollover from ACME 401k", "Roll-over from IRA", "Roth conversion", "IRA recharacterization", "Trustee transfer" ].each do |name|
+    [ "Rollover from ACME 401k", "Roll-over from IRA", "Rollovers from Fidelity", "Rolled over from 401k", "ROLLOVERCONTRIB",
+      "Roth conversion", "ROTH CONV", "Conversion from traditional IRA", "IRA recharacterization", "Recharacterized contribution",
+      "Trustee transfer", "Trustee-to-trustee" ].each do |name|
       entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: name)
       entry.entryable.update!(investment_activity_label: "Contribution")
 
@@ -21,6 +23,19 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
       entry.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
       assert Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows.find { _1.entry.id == entry.id }.counted
     end
+  end
+
+  test "a contribution whose name only mentions such words still counts" do
+    names = [ "Contribution to Rollover IRA", "Payroll contribution - Power Conversion Inc", "401k contribution Trustee: Fidelity",
+              "Employer matching contribution via trustee", "Payroll overtime deferral" ]
+    names.each do |name|
+      entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: name)
+      entry.entryable.update!(investment_activity_label: "Contribution")
+    end
+
+    rows = Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows
+
+    assert_equal names.sort, rows.select(&:counted).map { _1.entry.name }.sort
   end
 
   test "a pending inflow is neither counted nor available to designate until posted" do
