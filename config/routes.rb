@@ -493,6 +493,7 @@ Rails.application.routes.draw do
   resources :reports, only: %i[index] do
     patch :update_preferences, on: :collection
     get :export_transactions, on: :collection
+    get :export_balances, on: :collection
     get :google_sheets_instructions, on: :collection
     get :print, on: :collection
     get :picker, on: :collection
@@ -680,6 +681,8 @@ Rails.application.routes.draw do
     resources :allocations, controller: :recurring_allocations, only: %i[create]
   end
 
+  resource :subscription_audit, only: :show
+
   resources :recurring_allocations, only: %i[destroy] do
     member do
       post :confirm
@@ -709,6 +712,8 @@ Rails.application.routes.draw do
   namespace :recurring_transactions do
     resources :smart_fills, only: %i[create show destroy]
   end
+
+  get "books_readiness", to: "books_readinesses#show", as: :books_readiness
 
   resources :auto_matches, only: %i[index] do
     collection do

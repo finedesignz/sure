@@ -24,10 +24,13 @@ class Assistant::Function::GetAccountStatement < Assistant::Function
         unreconciled statement as verified.
 
         When the balances have been entered, each check compares that figure
-        against the account's recorded balance:
+        against the ledger:
 
         - `opening_balance` / `closing_balance` — the statement's figure vs the ledger's
         - `period_movement` — the change across the period, both sides
+        - `transaction_activity` — the statement's change across the period vs what the
+          account's transactions add up to; a difference is the amount of transactions
+          missing from, or extra in, the ledger
 
         Each reports `matched` or `mismatched` (tolerance: 0.01). A mismatch means
         the ledger and the document disagree — report it, and do not paper over it
@@ -80,8 +83,9 @@ class Assistant::Function::GetAccountStatement < Assistant::Function
       return error("not_found", "No statement found with that ID that this user can view.")
     end
 
-    checks = reconciliation_payload(statement)
-    status = statement.reconciliation_status
+    raw_checks = statement.reconciliation_checks
+    checks = reconciliation_payload(raw_checks)
+    status = statement.reconciliation_status_from(raw_checks)
 
     {
       success: true,
@@ -105,8 +109,8 @@ class Assistant::Function::GetAccountStatement < Assistant::Function
       "agrees with the ledger."
     end
 
-    def reconciliation_payload(statement)
-      statement.reconciliation_checks.map do |check|
+    def reconciliation_payload(raw_checks)
+      raw_checks.map do |check|
         {
           check: check[:key],
           statement_amount: check[:statement_amount].to_s,

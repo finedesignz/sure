@@ -20,7 +20,8 @@ class Assistant::Function::GetStatementCoverage < Assistant::Function
           balances entered, so there is nothing to reconcile and they still count
           as covered. Check `reconciliation_status` on the month before saying a
           month is verified.
-        - `mismatched` — a statement covers it, but its balances disagree with the ledger
+        - `mismatched` — a statement covers it, but its balances or its movement disagree
+          with the ledger (transactions missing from, or extra in, Sure)
         - `missing` — no statement on record; the month's figures have no document behind them
         - `ambiguous` — a statement was suggested for this account but nobody has confirmed the link
         - `duplicate` — two or more linked statements overlap the same month
@@ -80,6 +81,7 @@ class Assistant::Function::GetStatementCoverage < Assistant::Function
     return error("account_not_found", "No accessible account found with that ID.") unless account
 
     coverage = AccountStatement::Coverage.for_year(account, params["year"])
+    statuses = AccountStatement.reconciliation_statuses_for(coverage.months.flat_map(&:statements).uniq, account: account)
 
     {
       success: true,
@@ -87,30 +89,30 @@ class Assistant::Function::GetStatementCoverage < Assistant::Function
       year: coverage.selected_year,
       available_years: coverage.available_years,
       summary: coverage.summary_counts,
-      months: coverage.months.map { |month| month_payload(month) }
+      months: coverage.months.map { |month| month_payload(month, statuses) }
     }
   end
 
   private
-    def month_payload(month)
+    def month_payload(month, statuses)
       {
         month: month.date.strftime("%Y-%m"),
         status: month.status,
         # A month is "covered" on document presence alone — an unreconciled
         # statement is not mismatched, so it lands in `covered`. Without this
         # field an agent cannot tell "the ledger agrees" from "nobody checked".
-        reconciliation_status: reconciliation_status_for(month),
+        reconciliation_status: reconciliation_status_for(month, statuses),
         statement_ids: month.statements.map(&:id),
         unconfirmed_statement_ids: month.ambiguous_statements.map(&:id)
       }.compact_blank
     end
 
-    def reconciliation_status_for(month)
+    def reconciliation_status_for(month, statuses)
       return nil if month.statements.empty?
 
-      statuses = month.statements.map(&:reconciliation_status).uniq
-      return "mismatched" if statuses.include?("mismatched")
-      return "unavailable" if statuses.include?("unavailable")
+      month_statuses = month.statements.map { |statement| statuses.fetch(statement.id) }.uniq
+      return "mismatched" if month_statuses.include?("mismatched")
+      return "unavailable" if month_statuses.include?("unavailable")
 
       "matched"
     end

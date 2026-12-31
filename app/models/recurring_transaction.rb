@@ -97,7 +97,10 @@ class RecurringTransaction < ApplicationRecord
   after_commit :regenerate_future_occurrences, on: :update, if: :schedule_shape_changed?
   before_save :preserve_detected_name, if: -> { name_changed? && name_was.present? && matcher_hints.to_h["detected_name"].blank? }
   after_commit :pin_amount_on_dates_already_due, on: :update, if: :saved_change_to_amount?
+  # Before the rules are autosaved, while the old ones are still at hand.
+  before_update :note_billing_frequency_change
   after_update :record_price_change, if: :saved_change_to_amount?
+  after_update :close_price_history, if: -> { @billing_frequency_changed }
 
   # Form state for the frequency picker and the create-bill dialog;
   # FrequencyPreset and the controller translate these on save. Not persisted.
@@ -426,9 +429,26 @@ class RecurringTransaction < ApplicationRecord
                                       currency: currency, source: "user")
     elsif today.previous_amount == now
       today.destroy!
+      close_price_history if today.recorded_by_rescheduled?
     else
-      today.update!(new_amount: now, source: "user", entry: nil)
+      today.update!(new_amount: now, source: today.recorded_by_rescheduled? ? "rescheduled" : "user", entry: nil)
     end
+  end
+
+  # Every amount recorded so far is per the old billing period, so the latest
+  # change in effect is marked as the last one that cannot be compared with what
+  # follows, along with any already recorded for a later date.
+  def close_price_history
+    current = recurring_price_changes.where(effective_on: ..Date.current).reorder(effective_on: :desc).first
+    upcoming = recurring_price_changes.where("effective_on > ?", Date.current)
+
+    [ current, *upcoming ].compact.each { |change| change.update!(source: "rescheduled") }
+  end
+
+  def note_billing_frequency_change
+    @billing_frequency_changed = rules_rewritten &&
+      Schedule.occurrences_per_year(recurrence_rules.select(&:persisted?)) !=
+        Schedule.occurrences_per_year(recurrence_rules.reject(&:marked_for_destruction?))
   end
 
   # A destination account is the definition of a transfer, so the type derives

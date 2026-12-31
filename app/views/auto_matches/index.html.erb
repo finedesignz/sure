@@ -28,6 +28,13 @@
     </div>
   </div>
 
+  <% if @books_check %>
+    <div class="flex flex-wrap items-center gap-2 text-sm text-secondary">
+      <p><%= t("auto_matches.books_check", start_date: l(@books_check.start_date, format: :long), end_date: l(@books_check.end_date, format: :long)) %></p>
+      <%= render DS::Link.new(text: t("auto_matches.show_all"), href: auto_matches_path, variant: :default) %>
+    </div>
+  <% end %>
+
   <div class="bg-container rounded-xl shadow-border-xs p-4">
     <% if @pending_transfers.empty? %>
       <%= render DS::EmptyState.new(

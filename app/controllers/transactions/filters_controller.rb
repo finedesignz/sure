@@ -12,7 +12,7 @@ class Transactions::FiltersController < ApplicationController
       cleaned_params = search_param_group
               .permit(
                 :start_date, :end_date, :search, :amount,
-                :amount_operator, :active_accounts_only, :budget_id,
+                :amount_operator, :active_accounts_only, :budget_id, :books_check,
                 accounts: [], account_ids: [],
                 categories: [], merchants: [], types: [], tags: [], status: [], ai_status: [],
                 attachment_status: [], reconcile_status: []

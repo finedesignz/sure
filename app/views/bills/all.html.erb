@@ -28,6 +28,15 @@
         <p class="text-primary font-medium text-xl"><%= @subscription_rollup[:active_count] %></p>
       </div>
     </div>
+    <div class="flex justify-end">
+      <%= render DS::Link.new(
+            text: t(".subscription_audit_link"),
+            icon: "search",
+            variant: :default,
+            href: subscription_audit_path,
+            class: "text-sm"
+          ) %>
+    </div>
   <% end %>
 
   <%# One card, the way Transactions does it: the filters live with the list

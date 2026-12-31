@@ -5,7 +5,7 @@ class ReportsController < ApplicationController
 
   # Bump when the body's markup changes, or a fix changes which figures a
   # member may see in it, so a deploy never serves the old one.
-  REPORT_BODY_CACHE_VERSION = 7
+  REPORT_BODY_CACHE_VERSION = 8
   # Every parameter the body is built from, as a background rebuild repeats
   # it and as part of the cache key: the period, the tag and entry filters,
   # the breakdown's sort and the trend chart's selection.
@@ -20,6 +20,7 @@ class ReportsController < ApplicationController
   # Note: We run authentication_for_export which handles both session and API key auth
   skip_authentication only: :export_transactions
   before_action :authenticate_for_export, only: :export_transactions
+  before_action :require_preview_features!, only: :export_balances
 
   helper_method :filter_tags
 
@@ -139,6 +140,29 @@ class ReportsController < ApplicationController
     end
   end
 
+  def export_balances
+    @period_type = requested_period_type
+    @start_date = parse_date_param(:start_date) || default_start_date
+    @end_date = parse_date_param(:end_date) || default_end_date
+    validate_and_fix_date_range(show_flash: false)
+
+    export = BalanceSheetExport.new(
+      Current.family,
+      user: Current.user,
+      period: Period.custom(start_date: @start_date, end_date: @end_date)
+    )
+
+    respond_to do |format|
+      format.csv do
+        send_data export.to_csv, filename: export.filename("csv"), type: BalanceSheetExport::CSV_CONTENT_TYPE
+      end
+
+      format.xlsx do
+        send_data export.to_xlsx, filename: export.filename("xlsx"), type: BalanceSheetExport::XLSX_CONTENT_TYPE
+      end
+    end
+  end
+
   def google_sheets_instructions
     # Re-build the params needed for the export URL
     base_params = {
@@ -171,7 +195,8 @@ class ReportsController < ApplicationController
   private
     # A blank period_type (`?period_type=`) means the default, as report_query keys it.
     def requested_period_type
-      params[:period_type].presence&.to_sym || :monthly
+      period_type = params[:period_type]
+      period_type.is_a?(String) && period_type.present? ? period_type.to_sym : :monthly
     end
 
     def setup_report_period(show_flash: false)
@@ -467,10 +492,10 @@ class ReportsController < ApplicationController
 
     def parse_date_param(param_name)
       date_string = params[param_name]
-      return nil if date_string.blank?
+      return nil unless date_string.is_a?(String) && date_string.present?
 
       Date.parse(date_string)
-    rescue Date::Error
+    rescue ArgumentError # Date::Error, or a string too long to parse
       nil
     end
 

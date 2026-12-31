@@ -1,0 +1,38 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="space-y-4 pb-6 lg:pb-12">
+  <div class="bg-container rounded-xl shadow-border-xs p-4 space-y-4">
+    <p class="text-sm text-secondary">
+      <%= t(".subtitle", start_date: l(@start_date, format: :long), end_date: l(@end_date, format: :long)) %>
+    </p>
+
+    <%= styled_form_with url: books_readiness_path, method: :get, class: "flex flex-wrap items-end gap-3" do |form| %>
+      <%= form.date_field :start_date, label: t(".from"), value: @start_date %>
+      <%= form.date_field :end_date, label: t(".to"), value: @end_date %>
+      <%= render DS::Button.new(text: t(".update"), type: "submit", variant: :secondary) %>
+    <% end %>
+  </div>
+
+  <% if @readiness.ready? %>
+    <%= render DS::Alert.new(variant: :success, title: t(".ready_title"), message: t(".ready_message")) %>
+  <% end %>
+
+  <div class="bg-container rounded-xl shadow-border-xs divide-y divide-subdued">
+    <% @readiness.checks.each do |check| %>
+      <div class="flex items-center justify-between gap-4 p-4" id="books_check_<%= check.key %>">
+        <div class="space-y-1">
+          <p class="text-sm font-medium text-primary"><%= t(".checks.#{check.key}.title") %></p>
+          <p class="text-xs text-secondary"><%= t(".checks.#{check.key}.description") %></p>
+        </div>
+        <div class="flex items-center gap-3">
+          <%= render DS::Pill.new(label: number_with_delimiter(check.count), tone: check.clear? ? :success : :warning, marker: false) %>
+          <% if !check.clear? && (path = books_readiness_review_path(@readiness, check.key)) %>
+            <%= render DS::Link.new(text: t(".review"), href: path, variant: :subtle) %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+
+  <p class="text-xs text-secondary"><%= t(".scope_note") %></p>
+</div>
