@@ -107,6 +107,24 @@ class Api::V1::SplitsControllerTest < ActionDispatch::IntegrationTest
 
   # SHOW
 
+  test "update and destroy return 422 while a split part is paid back" do
+    post api_v1_transaction_split_url(@transaction), params: halves, headers: api_headers(@api_key), as: :json
+    assert_response :created
+    children = @entry.reload.child_entries.order(:id).to_a
+    reimbursement = children.first.transaction.create_reimbursement!(reimbursed_on: Date.current)
+
+    patch api_v1_transaction_split_url(@transaction), params: halves, headers: api_headers(@api_key), as: :json
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+
+    delete api_v1_transaction_split_url(@transaction), headers: api_headers(@api_key), as: :json
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal children.map(&:id), @entry.reload.child_entries.order(:id).pluck(:id)
+    assert @entry.excluded?
+    assert_equal Date.current, reimbursement.reload.reimbursed_on
+  end
+
   test "shows the children of a split transaction" do
     post api_v1_transaction_split_url(@transaction), params: halves, headers: api_headers(@api_key), as: :json
 

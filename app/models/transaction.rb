@@ -1,5 +1,5 @@
 class Transaction < ApplicationRecord
-  include Entryable, Transferable, Ruleable, Splittable, ContributionDesignation, ChangeTracking
+  include Entryable, Transferable, Ruleable, Splittable, Followups, ContributionDesignation, ChangeTracking
 
   belongs_to :category, optional: true
   belongs_to :merchant, optional: true
@@ -704,6 +704,11 @@ class Transaction < ApplicationRecord
       # Row-level locks prevent concurrent merges on the same pair of entries.
       # If a concurrent request already destroyed the pending entry, lock! raises
       # RecordNotFound — treat that as an idempotent success.
+      # Both transactions first, the order a follow-up save takes them, so
+      # marking the pending one paid can't deadlock or land between reading its
+      # follow-ups and removing it.
+      Transaction.where(id: Entry.where(id: [ pending_entry_id, posted_entry.id ]).select(:entryable_id)).order(:id).lock.load
+
       begin
         pending_entry.lock!
       rescue ActiveRecord::RecordNotFound
@@ -774,7 +779,10 @@ class Transaction < ApplicationRecord
         # Keep what the user added to the pending transaction (e.g. a receipt attached
         # before the bank booked it); destroying the pending entry would purge it.
         pending_transaction = pending_entry.entryable
-        carry_over_user_additions(from: pending_transaction, to: posted_tx) if pending_transaction.is_a?(Transaction)
+        if pending_transaction.is_a?(Transaction)
+          carry_over_user_additions(from: pending_transaction, to: posted_tx)
+          carry_over_followups(from: pending_transaction, to: posted_tx)
+        end
       end
 
       # Date inheritance on the Entry row — separate from the Transaction update above.
