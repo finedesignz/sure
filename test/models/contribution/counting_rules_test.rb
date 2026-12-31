@@ -10,7 +10,7 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
 
   test "unmatched rollover names do not count unless explicitly designated" do
     [ "Rollover from ACME 401k", "Roll-over from IRA", "Rollovers from Fidelity", "Rolled over from 401k", "ROLLOVERCONTRIB",
-      "Roth conversion", "ROTH CONV", "Conversion from traditional IRA", "IRA recharacterization", "Recharacterized contribution",
+      "Roth conversion", "ROTH CONV", "Roth IRA conversion", "Backdoor Roth IRA Conversion", "Conversion from traditional IRA", "IRA recharacterization", "Recharacterized contribution",
       "Trustee transfer", "Trustee-to-trustee" ].each do |name|
       entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: name)
       entry.entryable.update!(investment_activity_label: "Contribution")
@@ -23,6 +23,19 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
       entry.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
       assert Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows.find { _1.entry.id == entry.id }.counted
     end
+  end
+
+  test "splitting a rollover does not turn it into contributions" do
+    entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "Rollover from ACME 401k")
+    entry.entryable.update!(investment_activity_label: "Contribution")
+
+    children = entry.split!([ { name: "A", amount: -60 }, { name: "B", amount: -40 } ])
+
+    assert_equal 0, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
+
+    children.first.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
+
+    assert_equal 60, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
   end
 
   test "a contribution whose name only mentions such words still counts" do

@@ -11,7 +11,7 @@ class Contribution::Tracker
   ROLLOVER_NAME = /
     (?<![a-z])(
       roll(ed|ing)?[ _-]?over(?![ _-]?(ira|account))
-      | roth[ _-]?conv
+      | roth([ _-]?ira)?[ _-]?conv
       | conversion[ _-](to[ _-]roth|from)
       | recharacteri[sz]
       | trustee[ _-](to[ _-]trustee|transfer)
@@ -163,7 +163,7 @@ class Contribution::Tracker
     def rows_for(group, group_accounts)
       entries = inflows(group_accounts)
                   .where(date: window(group))
-                  .includes(account: :accountable, entryable: { transfer_as_inflow: { outflow_transaction: { entry: { account: :accountable } } } })
+                  .includes(:parent_entry, account: :accountable, entryable: { transfer_as_inflow: { outflow_transaction: { entry: { account: :accountable } } } })
                   .order(date: :desc, id: :desc)
 
       entries.filter_map { row_for(_1) }
@@ -200,9 +200,14 @@ class Contribution::Tracker
       source = transaction.transfer_as_inflow&.outflow_transaction&.entry&.account
       return false if source && (group_of(source) || retirement?(source))
 
-      return false if source.nil? && transaction.entry.name.to_s.match?(ROLLOVER_NAME)
+      return false if source.nil? && rollover_named?(transaction.entry)
 
       source.present? || transaction.investment_activity_label == "Contribution"
+    end
+
+    # A split line usually drops the words that named the whole deposit.
+    def rollover_named?(entry)
+      [ entry, entry.parent_entry ].compact.any? { _1.name.to_s.match?(ROLLOVER_NAME) }
     end
 
     # Covers plans with no limit tracked here, such as a SEP IRA or a pension.
