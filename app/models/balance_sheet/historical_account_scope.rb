@@ -18,6 +18,18 @@ class BalanceSheet::HistoricalAccountScope
     end
   end
 
+  # Cache key part for a series charted from `accounts`: which accounts, their
+  # type (which sets the breakdown's groups), and the last day each closed one
+  # still counts. It is read from the rows the series uses, so an account
+  # changed after they were loaded does not file the old figures under the key
+  # a later request computes.
+  def self.digest(accounts)
+    active_until = active_until_dates(accounts)
+    entries = accounts.map { |account| "#{account.id}:#{account.accountable_type}:#{active_until[account.id]}" }
+
+    Digest::SHA256.hexdigest(entries.sort.join(","))
+  end
+
   def account_ids
     relation.pluck(:id)
   end
