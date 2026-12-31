@@ -50,6 +50,7 @@ en:
       loan_payment_change: Loan payment
       bank_fees: Fees
       fixed_commitments_ratio: Fixed commitments
+      cd_maturity: CD maturity
     meta:
       next_n_days:
         one: Next day
@@ -75,6 +76,9 @@ en:
       fee_charges:
         one: "%{count} charge"
         other: "%{count} charges"
+      cd_days_left:
+        one: "%{count} day"
+        other: "%{count} days"
     actions:
       spending_anomaly: View %{category} transactions
       cash_flow_warning: Review recurring transactions
@@ -88,6 +92,7 @@ en:
       loan_payment_change: View loan
       bank_fees: View fees
       fixed_commitments_ratio: Review recurring transactions
+      cd_maturity: Open CD register
     titles:
       spending_anomaly:
         above: "%{category} spending is trending up"
@@ -114,6 +119,9 @@ en:
       fixed_commitments_ratio:
         up: Fixed commitments are taking more of your income
         over_half: Fixed commitments now take half your income or more
+      cd_maturity:
+        upcoming: "%{account} matures soon"
+        matured: "%{account} has matured"
     templates:
       spending_anomaly:
         above: You're on pace to spend %{projected_spend} on %{category} this month, about %{deviation_pct}% more than your recent monthly average of %{baseline_spend}.
@@ -141,6 +149,11 @@ en:
         recurring: "%{account} had %{amount} in fees over the last %{days} days."
         new: "%{account} had %{amount} in fees over the last %{days} days, after none in the %{days} days before."
       fixed_commitments_ratio: "Recurring commitments of %{commitments} a month take %{current_ratio}% of your typical monthly income of %{income}, up from %{previous_ratio}% six months ago. %{explanation}"
+      cd_maturity:
+        matured: "%{account} (%{balance}) reached maturity on %{matures_on} and no decision to renew or withdraw is recorded."
+        upcoming_undecided: "%{account} (%{balance}) matures on %{matures_on}, in %{days_left}. Decide whether to renew or withdraw it."
+        upcoming_renew: "%{account} (%{balance}) matures on %{matures_on}, in %{days_left}. You recorded that it will be renewed."
+        upcoming_withdraw: "%{account} (%{balance}) matures on %{matures_on}, in %{days_left}. You recorded that it will be withdrawn."
     fixed_commitments_ratio:
       contributors: "Main changes: %{list}."
       contributor:

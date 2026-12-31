@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -646,6 +646,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.jsonb "locked_attributes", default: {}
     t.string "subtype"
     t.datetime "updated_at", null: false
+    t.date "maturity_date"
+    t.decimal "apy", precision: 6, scale: 3
+    t.string "maturity_decision", default: "undecided", null: false
+    t.check_constraint "apy >= 0::numeric AND apy <= 100::numeric", name: "chk_depositories_apy_range"
+    t.check_constraint "maturity_decision::text = ANY (ARRAY['undecided'::character varying, 'renew'::character varying, 'withdraw'::character varying]::text[])", name: "chk_depositories_maturity_decision"
   end
 
   create_table "enable_banking_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|

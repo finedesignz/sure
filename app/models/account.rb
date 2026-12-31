@@ -119,6 +119,10 @@ class Account < ApplicationRecord
     manual.where.not(status: :pending_deletion)
   }
 
+  scope :certificates_of_deposit, -> {
+    where(accountable_type: "Depository", accountable_id: Depository.certificates_of_deposit.select(:id))
+  }
+
   # All accounts a user can access (owned + shared with them)
   scope :accessible_by, ->(user) {
     left_joins(:account_shares)
