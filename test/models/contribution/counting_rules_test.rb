@@ -11,7 +11,8 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
   test "unmatched rollover names do not count unless explicitly designated" do
     [ "Rollover from ACME 401k", "Roll-over from IRA", "Rollovers from Fidelity", "Rolled over from 401k", "ROLLOVERCONTRIB",
       "Roth conversion", "ROTH CONV", "Roth IRA conversion", "Backdoor Roth IRA Conversion", "Roth 401k conversion", "Roth 401(k) conversion",
-      "In-plan Roth conversion", "Conversion from traditional IRA", "IRA recharacterization", "Recharacterized contribution",
+      "In-plan Roth conversion", "Conversion (incoming)", "IRA Conversion", "Traditional IRA conversion", "Conversion to a Roth IRA",
+      "Conversion contribution", "Conversion from traditional IRA", "IRA recharacterization", "Recharacterized contribution",
       "Trustee transfer", "Trustee-to-trustee" ].each do |name|
       entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: name)
       entry.entryable.update!(investment_activity_label: "Contribution")
@@ -52,6 +53,44 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     entry.entryable.update!(investment_activity_label: "Contribution")
 
     assert_equal "employer", Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows.first.source
+  end
+
+  test "a suggested transfer match does not decide whose money it is" do
+    savings = @user.family.accounts.create!(name: "Savings", balance: 500, currency: "USD", owner: @user, accountable: Depository.new(subtype: "savings"))
+    transfer = create_transfer(from_account: savings, to_account: @account, amount: 100, date: Date.new(2026, 5, 1))
+    transfer.update!(status: "pending")
+    transfer.inflow_transaction.entry.update!(name: "Employer match for employee")
+
+    assert_equal "employer", Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows.first.source
+  end
+
+  test "a suggested match with a retirement account does not hide a contribution" do
+    plan = @user.family.accounts.create!(name: "My 401k", balance: 500, currency: "USD", owner: @user, accountable: Investment.new(subtype: "401k"))
+    transfer = create_transfer(from_account: plan, to_account: @account, amount: 100, date: Date.new(2026, 5, 1))
+    transfer.update!(status: "pending")
+    entry = transfer.inflow_transaction.entry
+    entry.update!(name: "Payroll contribution")
+    entry.entryable.update!(investment_activity_label: "Contribution")
+
+    ira = Contribution::Tracker.new(user: @user, year: 2026).summaries.find { _1.group == "ira" }
+
+    assert_equal 100, ira.used
+  end
+
+  test "a source account's name does not make a transfer a rollover" do
+    savings = @user.family.accounts.create!(name: "Roth Conversion Savings", balance: 500, currency: "USD", owner: @user, accountable: Depository.new(subtype: "savings"))
+    create_transfer(from_account: savings, to_account: @account, amount: 100, date: Date.new(2026, 5, 1))
+
+    assert_equal 100, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
+  end
+
+  test "splitting a combined deposit leaves the person's own lines theirs" do
+    entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "401k contribution and employer match")
+
+    entry.split!([ { name: "401k contribution", amount: -70 }, { name: "Match", amount: -30 } ])
+    rows = Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows
+
+    assert_equal({ "401k contribution" => "employee", "Match" => "employer" }, rows.to_h { [ _1.entry.name, _1.source ] })
   end
 
   test "splitting an employer match keeps it employer money" do

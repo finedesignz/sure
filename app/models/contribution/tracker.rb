@@ -13,14 +13,15 @@ class Contribution::Tracker
       roll(ed|ing)?[ _-]?over(?![ _-]?(ira|account))
       | roth([ _-]?(ira|401\(?k\)?|403\(?b\)?|457\(?b\)?|tsp))?[ _-]?conv
       | in[ _-]?plan[ _-](roth[ _-])?conv
-      | conversion[ _-](to[ _-]roth|from)
+      | (ira|401\(?k\)?|403\(?b\)?)[ _-]conversion
+      | conversion[ _-](to[ _-](a[ _-])?roth|from|contribution|\(incoming\))
       | recharacteri[sz]
       | trustee[ _-](to[ _-]trustee|transfer)
     )
   /ix
 
   EMPLOYER_NAME = /\b(employer|match(ing|ed)?)\b/i
-  OWN_DEFERRAL_NAME = /\b(employee|deferral)\b/i
+  OWN_DEFERRAL_NAME = /\b(employees?|deferrals?)\b/i
 
   Row = Data.define(:entry, :counted, :tax_year, :tax_years, :source)
 
@@ -167,7 +168,7 @@ class Contribution::Tracker
     def rows_for(group, group_accounts)
       entries = inflows(group_accounts)
                   .where(date: window(group))
-                  .includes(:parent_entry, account: :accountable, entryable: { transfer_as_inflow: { outflow_transaction: { entry: { account: :accountable } } } })
+                  .includes(parent_entry: :child_entries, account: :accountable, entryable: { transfer_as_inflow: { outflow_transaction: { entry: { account: :accountable } } } })
                   .order(date: :desc, id: :desc)
 
       entries.filter_map { row_for(_1) }
@@ -193,30 +194,50 @@ class Contribution::Tracker
     # Providers label an employer match a contribution too, so go by the name
     # until the user says otherwise.
     def default_source(entry)
-      # Money moved from another account is the person's own, whatever its name.
-      return "employee" if entry.entryable.transfer_as_inflow
+      # Money the person confirmed as moved from their own account is theirs,
+      # whatever its name. A suggested match is only a guess.
+      return "employee" if entry.entryable.transfer_as_inflow&.confirmed?
 
       return "employer" if entry.name.to_s.match?(EMPLOYER_NAME)
       # A split line that names the person's own deferral stays theirs.
       return "employee" if entry.name.to_s.match?(OWN_DEFERRAL_NAME)
 
-      named?(entry, EMPLOYER_NAME) ? "employer" : "employee"
+      employer_split_line?(entry) ? "employer" : "employee"
+    end
+
+    # A line takes employer wording from the deposit it was split from, unless
+    # another line already names the employer's part.
+    def employer_split_line?(entry)
+      parent = entry.parent_entry
+      return false unless parent&.name.to_s.match?(EMPLOYER_NAME)
+
+      parent.child_entries.none? { _1.name.to_s.match?(EMPLOYER_NAME) }
     end
 
     # A transfer from another retirement account or HSA is a rollover.
     def contributed?(transaction)
-      source = transaction.transfer_as_inflow&.outflow_transaction&.entry&.account
-      return false if source && (group_of(source) || retirement?(source))
+      transfer = transaction.transfer_as_inflow
+      source = transfer&.outflow_transaction&.entry&.account
+      from_retirement = source && (group_of(source) || retirement?(source))
+      return false if from_retirement && transfer.confirmed?
 
       # A rollover can pass through checking, so its name outranks a matched transfer.
-      return false if named?(transaction.entry, ROLLOVER_NAME)
+      return false if rollover_named?(transaction.entry, source)
 
-      source.present? || transaction.investment_activity_label == "Contribution"
+      # A suggested match with a retirement account says nothing either way.
+      return true if source && !from_retirement
+
+      transaction.investment_activity_label == "Contribution"
     end
 
-    # A split line usually drops the words that named the whole deposit.
-    def named?(entry, pattern)
-      [ entry, entry.parent_entry ].compact.any? { _1.name.to_s.match?(pattern) }
+    # A split line usually drops the words that named the whole deposit. A
+    # transfer is named after its source account, whose name says nothing here.
+    def rollover_named?(entry, source)
+      [ entry, entry.parent_entry ].compact.any? do |named|
+        name = named.name.to_s
+        name = name.sub(source.name, "") if source
+        name.match?(ROLLOVER_NAME)
+      end
     end
 
     # Covers plans with no limit tracked here, such as a SEP IRA or a pension.
