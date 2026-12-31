@@ -56,7 +56,9 @@ class SnaptradeAccount::LiabilitySignRepair
         derived = later_balance - net
         if reading.amount.nonzero? && derived.nonzero? && reading.amount.positive? != derived.positive?
           # Leaves updated_at alone: it marks which flows the reading had seen.
-          reading.update_columns(amount: -reading.amount)
+          previous_amount = reading.amount
+          reading.update_columns(amount: -previous_amount)
+          LedgerChange.capture(reading, action: "edited") { { "amount" => [ previous_amount, reading.amount ] } }
         end
 
         later_balance = reading.amount

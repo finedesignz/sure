@@ -1,6 +1,8 @@
 require "test_helper"
 
 class SophtronTransactionsReprocessJobTest < ActiveJob::TestCase
+  teardown { Current.reset }
+
   setup do
     item = families(:dylan_family).sophtron_items.create!(
       name: "Sophtron",
@@ -28,9 +30,14 @@ class SophtronTransactionsReprocessJobTest < ActiveJob::TestCase
     @sophtron_account.update!(balance_sign_override: "debt", lender_signed: true)
     Account.any_instance.expects(:sync_later).once
 
-    SophtronTransactionsReprocessJob.perform_now(@sophtron_account)
+    user = users(:family_admin)
+    Current.session = user.sessions.create!
+    SophtronTransactionsReprocessJob.perform_later(@sophtron_account)
+    Current.reset
+    perform_enqueued_jobs(only: SophtronTransactionsReprocessJob)
 
     assert_equal BigDecimal("40"), entry.reload.amount
+    assert_equal user, LedgerChange.edited.where(entry_id: entry.id).sole.user
   end
 
   test "retries when a transaction could not be re-signed" do
@@ -53,6 +60,21 @@ class SophtronTransactionsReprocessJobTest < ActiveJob::TestCase
         SophtronTransactionsReprocessJob.perform_later(@sophtron_account)
       end
     end
+  end
+
+  test "the job queued after retries run out keeps the user" do
+    SophtronAccount::Transactions::Processor.any_instance.stubs(:process)
+      .returns({ success: false, total: 1, imported: 0, failed: 1, errors: [] })
+    Account.any_instance.stubs(:sync_later)
+    user = users(:family_admin)
+    Current.session = user.sessions.create!
+    SophtronTransactionsReprocessJob.perform_later(@sophtron_account)
+    Current.reset
+
+    5.times { perform_enqueued_jobs(only: SophtronTransactionsReprocessJob) }
+
+    assert_equal user.id, performed_jobs.last["ledger_actor_id"]
+    assert_not performed_jobs.last["arguments"].last["reprocess"]
   end
 
   test "after retries run out, the follow-up sync still waits for a running sync" do

@@ -9,7 +9,10 @@ class FamilyResetJob < ApplicationJob
     ).call
 
     if load_sample_data_for_email.present?
-      Demo::Generator.new.generate_new_user_data_for!(family.reload, email: load_sample_data_for_email)
+      # Generated sample data is nobody's edit.
+      LedgerAttributed.unattended do
+        Demo::Generator.new.generate_new_user_data_for!(family.reload, email: load_sample_data_for_email)
+      end
     else
       family.sync_later
     end

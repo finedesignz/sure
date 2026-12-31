@@ -134,7 +134,11 @@ class FinancekitItem < ApplicationRecord
       # Recorded inside the revoke so the intent is durable before any job
       # exists. A deletion the family asked for must not be lost to a queue that
       # happened to be unreachable a moment later.
-      update!(purge_requested_at: Time.current) if discard
+      if discard
+        actor_id, impersonator_id = LedgerAttributed.requester_ids
+        requester = { "actor_id" => actor_id, "impersonator_id" => impersonator_id }.compact.presence
+        update!(purge_requested_at: Time.current, purge_requested_by: requester)
+      end
     end
     request_purge! if discard
   end
