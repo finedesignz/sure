@@ -92,6 +92,27 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     assert_equal 100, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
   end
 
+  test "a memo cut short from the source account's name is not a rollover" do
+    savings = @user.family.accounts.create!(name: "Roth Conversion Savings (1)", balance: 500, currency: "USD", owner: @user, accountable: Depository.new(subtype: "savings"))
+    transfer = create_transfer(from_account: savings, to_account: @account, amount: 100, date: Date.new(2026, 5, 1))
+    transfer.inflow_transaction.entry.update!(name: "Roth Conversion Savings")
+
+    assert_equal 100, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
+  end
+
+  test "rollover wording longer than the source account's name still counts as a rollover" do
+    source = @user.family.accounts.create!(name: "IRA", balance: 500, currency: "USD", owner: @user, accountable: Investment.new(subtype: "ira"))
+    transfer = create_transfer(from_account: source, to_account: @account, amount: 100, date: Date.new(2026, 5, 1))
+    transfer.update!(status: "pending")
+    entry = transfer.inflow_transaction.entry
+    entry.update!(name: "IRA conversion")
+    entry.entryable.update!(investment_activity_label: "Contribution")
+
+    ira = Contribution::Tracker.new(user: @user, year: 2026).summaries.find { _1.group == "ira" }
+
+    assert_equal 0, ira.used
+  end
+
   test "splitting a combined deposit leaves the person's own lines theirs" do
     entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "401k contribution and employer match")
 

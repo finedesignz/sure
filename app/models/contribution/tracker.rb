@@ -230,13 +230,20 @@ class Contribution::Tracker
       transaction.investment_activity_label == "Contribution"
     end
 
-    # A split line usually drops the words that named the whole deposit. A
-    # transfer is named after its source account, whose name says nothing here.
+    # A split line usually drops the words that named the whole deposit.
     def rollover_named?(entry, source)
-      [ entry, entry.parent_entry ].compact.any? do |named|
-        name = named.name.to_s
-        name = name.gsub(/#{Regexp.escape(source.name)}/i, "") if source
-        name.match?(ROLLOVER_NAME)
+      [ entry, entry.parent_entry ].compact.any? { rollover_wording?(_1.name.to_s, source&.name.to_s) }
+    end
+
+    # A transfer is named after its source account, so wording that belongs to
+    # that account's name says nothing. Banks may capitalize or cut it short.
+    def rollover_wording?(name, account_name)
+      return false if account_name.downcase.include?(name.downcase)
+
+      spans = account_name.empty? ? [] : name.to_enum(:scan, /#{Regexp.escape(account_name)}/i).map { Regexp.last_match.offset(0) }
+
+      name.to_enum(:scan, ROLLOVER_NAME).map { Regexp.last_match.offset(0) }.any? do |from, to|
+        spans.none? { |start, stop| start <= from && to <= stop }
       end
     end
 
