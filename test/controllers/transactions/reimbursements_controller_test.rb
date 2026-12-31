@@ -48,6 +48,7 @@ class Transactions::ReimbursementsControllerTest < ActionDispatch::IntegrationTe
     post settle_transactions_reimbursements_url, params: { ids: [ @reimbursement.id ], reimbursed_on: "2026-05-02" }
 
     assert_redirected_to transactions_reimbursements_url
+    assert_equal I18n.t("transactions.reimbursements.settle.settled", count: 1), flash[:notice]
     assert_equal Date.new(2026, 5, 2), @reimbursement.reload.reimbursed_on
     assert @lunch.reload.user_modified?
   end

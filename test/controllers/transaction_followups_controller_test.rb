@@ -67,6 +67,14 @@ class TransactionFollowupsControllerTest < ActionDispatch::IntegrationTest
     patch transaction_reimbursement_url(@entry), params: { reimbursement: { owed_by: "Acme" } },
       headers: { "Referer" => transactions_url }, as: :turbo_stream
     assert_select "turbo-stream[target=reimbursements_list]", count: 0
+
+    patch transaction_url(@entry), params: { entry: { amount: "100", nature: "outflow" } },
+      headers: { "Referer" => transactions_reimbursements_url }, as: :turbo_stream
+    assert_select "turbo-stream[action=replace][target=reimbursements_list]"
+
+    patch transaction_reimbursement_url(@entry), params: { reimbursement: { owed_by: "Sam" } },
+      headers: { "Referer" => "mailto:x" }, as: :turbo_stream
+    assert_response :success
   end
 
   test "reimbursement fields submit independently and preserve a later settlement" do

@@ -4,14 +4,15 @@ class TransactionQuestionsController < ApplicationController
   before_action :set_question, only: %i[update destroy]
 
   def create
-    question = @entry.transaction.questions.new(question_params.slice(:question).merge(asked_by: Current.user))
+    question = nil
 
-    if question.save
-      keep_from_sync!
-      respond_with_section(:questions)
-    else
-      respond_with_section(:questions, alert: question.errors.full_messages.to_sentence)
+    # Locked so a merge can't remove the transaction while the question is added.
+    @entry.transaction.with_lock do
+      question = @entry.transaction.questions.create(question_params.slice(:question).merge(asked_by: Current.user))
+      keep_from_sync! if question.persisted?
     end
+
+    respond_with_section(:questions, alert: question.errors.full_messages.to_sentence.presence)
   end
 
   # From the drawer and from the open questions page: an answer closes the

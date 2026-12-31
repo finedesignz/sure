@@ -704,6 +704,11 @@ class Transaction < ApplicationRecord
       # Row-level locks prevent concurrent merges on the same pair of entries.
       # If a concurrent request already destroyed the pending entry, lock! raises
       # RecordNotFound — treat that as an idempotent success.
+      # Both transactions first, the order a follow-up save takes them, so
+      # marking the pending one paid can't deadlock or land between reading its
+      # follow-ups and removing it.
+      Transaction.where(id: Entry.where(id: [ pending_entry_id, posted_entry.id ]).select(:entryable_id)).order(:id).lock.load
+
       begin
         pending_entry.lock!
       rescue ActiveRecord::RecordNotFound
@@ -728,12 +733,7 @@ class Transaction < ApplicationRecord
       # Lock the Transaction row so concurrent merges into the same posted entry
       # cannot race on reading/writing extra (e.g., the manual_merge array).
       posted_tx = posted_entry.entryable
-      if posted_tx.is_a?(Transaction)
-        # Both sides, in id order, so marking the pending one paid can't land
-        # between reading its follow-ups and removing it.
-        Transaction.where(id: [ pending_entry.entryable_id, posted_tx.id ]).order(:id).lock.load
-        posted_tx.lock!
-      end
+      posted_tx.lock! if posted_tx.is_a?(Transaction)
 
       # Moving the attachments bypasses validation, so refuse a merge that would
       # leave the posted transaction over the limit instead of dropping files.

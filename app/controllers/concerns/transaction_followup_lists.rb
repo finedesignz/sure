@@ -1,5 +1,5 @@
-# What the reimbursements and open questions pages show. The drawer loads the
-# same, to redraw the page it was opened from.
+# What the reimbursements and open questions pages show. Saves from the drawer
+# load the same, to redraw the page it was opened from.
 module TransactionFollowupLists
   extend ActiveSupport::Concern
 
@@ -7,6 +7,22 @@ module TransactionFollowupLists
   ANSWERED_LIMIT = 50
 
   private
+    # Redraws the follow-up list under the drawer, when it was opened from one.
+    def followup_list_stream
+      return unless preview_features_enabled? && request.referer
+
+      case URI.parse(request.referer).path
+      when transactions_reimbursements_path
+        load_reimbursements_list
+        turbo_stream.replace("reimbursements_list", template: "transactions/reimbursements/index")
+      when transactions_questions_path
+        load_questions_list
+        turbo_stream.replace("open_questions_list", template: "transactions/questions/index")
+      end
+    rescue URI::Error
+      nil
+    end
+
     def load_reimbursements_list
       scope = TransactionReimbursement.visible_to(Current.user).with_entry
       @unpaid = newest_first(scope.owed)
