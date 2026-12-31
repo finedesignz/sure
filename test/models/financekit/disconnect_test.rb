@@ -6,6 +6,34 @@ class Financekit::DisconnectTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
   setup { financekit_setup }
+  teardown { Current.reset }
+
+  test "queued discard attributes removed entries in an existing account" do
+    accept_and_apply
+    link_lineage!
+    entry = @source.account.entries.sole
+    Current.session = @user.sessions.create!
+    @item.disconnect!(disposition: "discard")
+    Current.reset
+
+    perform_enqueued_jobs(only: FinancekitPurgeJob)
+
+    assert_not Entry.exists?(entry.id)
+    assert_equal @user, LedgerChange.removed.where(entry_id: entry.id).sole.user
+  end
+
+  test "a discard the recovery sweep finishes still names who asked" do
+    accept_and_apply
+    link_lineage!
+    entry = @source.account.entries.sole
+    Current.session = @user.sessions.create!
+    @item.disconnect!(disposition: "discard")
+    Current.reset
+
+    Financekit::Purge.new(FinancekitItem.find(@item.id)).perform!
+
+    assert_equal @user, LedgerChange.removed.where(entry_id: entry.id).sole.user
+  end
 
   test "a retain disconnect revokes the connection and keeps everything it imported" do
     accept_and_apply

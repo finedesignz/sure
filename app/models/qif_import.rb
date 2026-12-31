@@ -343,6 +343,7 @@ class QifImport < Import
       end
 
       Transaction.import!(transactions, recursive: true)
+      LedgerChange.capture_entries(transactions.map { _1.entry.id }, action: "added")
     end
 
     def import_split_transaction_rows!(split_rows)
@@ -430,6 +431,7 @@ class QifImport < Import
         end
 
         Trade.import!(trades, recursive: true)
+        LedgerChange.capture_entries(trades.map { _1.entry.id }, action: "added")
       end
 
       if transaction_rows.any?
@@ -459,6 +461,7 @@ class QifImport < Import
         end
 
         Transaction.import!(transactions, recursive: true)
+        LedgerChange.capture_entries(transactions.map { _1.entry.id }, action: "added")
       end
     end
 

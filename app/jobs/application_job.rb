@@ -1,4 +1,6 @@
 class ApplicationJob < ActiveJob::Base
+  include LedgerAttributed
+
   # Defer enqueuing until the surrounding Active Record transaction commits, so a
   # job is never picked up by a worker before the records it references (by
   # GlobalID) are committed and visible on the worker's connection — and is

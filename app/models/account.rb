@@ -6,6 +6,8 @@ class Account < ApplicationRecord
   before_destroy :capture_account_statement_ids_to_move
   before_destroy :cleanup_transfers
 
+  # Transfer cleanup can write history while the account is being destroyed.
+  after_destroy { LedgerChange.where(account_id: id).delete_all }
   after_destroy_commit :move_account_statements_to_inbox
 
   # Property checks its cost tag once it belongs to a saved account; a new
@@ -117,6 +119,10 @@ class Account < ApplicationRecord
 
   scope :listable_manual, -> {
     manual.where.not(status: :pending_deletion)
+  }
+
+  scope :certificates_of_deposit, -> {
+    where(accountable_type: "Depository", accountable_id: Depository.certificates_of_deposit.select(:id))
   }
 
   # All accounts a user can access (owned + shared with them)

@@ -94,6 +94,7 @@ class TransactionImport < Import
 
       # Bulk import new transactions
       Transaction.import!(new_transactions, recursive: true) if new_transactions.any?
+      LedgerChange.capture_entries(new_transactions.map { _1.entry.id }, action: "added")
     end
   end
 

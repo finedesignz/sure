@@ -504,6 +504,9 @@ Rails.application.routes.draw do
   # Hub page fronting budgets + goals under a single "Plan" nav entry.
   resource :plan, only: :show
 
+  get "change_history", to: "ledger_changes#index", as: :change_history
+  patch "change_history", to: "ledger_changes#update"
+
   # Family-wide investment hub, built on the Reports section framework.
   resource :portfolio, only: :show do
     patch :update_preferences
@@ -792,6 +795,10 @@ Rails.application.routes.draw do
   end
 
   resources :depositories, only: %i[new create edit update]
+  resources :cds, only: %i[index edit update]
+  get "contributions", to: "contributions#show", as: :contributions
+  patch "contributions/profiles/:user_id", to: "contributions#profile", as: :contribution_profile
+  patch "contributions/entries/:id", to: "contributions#update", as: :contribution_entry
   resources :investments, only: %i[new create edit update]
   resources :properties, only: %i[new create edit update] do
     member do
