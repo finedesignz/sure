@@ -889,6 +889,11 @@ class Import < ApplicationRecord
       trailing_minus = /(\d[^\d\-.,\/:]*)(?:-|\xE2\x88\x92)((?:\s|\xC2\xA0|\xE2\x80\xAF|\xE2\x82\xAC|\xC2\xA3|\$|[A-Z]{3})*)\z/n
       negative = parentheses_negative && sanitized.b.match?(trailing_minus)
       sanitized = sanitized.b.sub(trailing_minus, '\1\2').force_encoding(sanitized.encoding) if negative
+      # Before anything else it is kept as "-", so the value is left unread
+      # rather than losing its sign in the cleanup.
+      if parentheses_negative && !negative
+        sanitized = sanitized.b.sub(/\xE2\x88\x92(?=[^0-9]*\z)/n, "-").force_encoding(sanitized.encoding)
+      end
       if parentheses_negative && (wrapped = sanitized.match(/\A[^\d()\-]*\(([^()]*)\)[^\d()\-]*\z/))
         negative = true
         sanitized = wrapped[1].strip

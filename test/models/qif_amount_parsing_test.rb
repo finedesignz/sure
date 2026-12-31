@@ -94,6 +94,15 @@ class QifAmountParsingTest < ActiveSupport::TestCase
     assert_equal "-5.00", import.send(:sanitize_number, "5.00 \u2212\u00A0\u20AC", parentheses_negative: true)
   end
 
+  test "a U+2212 before an unknown suffix leaves the amount unread, not positive" do
+    import = families(:dylan_family).imports.create!(type: "TransactionImport", number_format: "1,234.56")
+
+    [ "5.00\u2212 kr", "5.00\u2212\u2009\u20AC", "5.00\u2212\u00A5", "(5.00\u2212)" ].each do |value|
+      assert_equal "", import.send(:sanitize_number, value, parentheses_negative: true), value
+    end
+    assert_equal "-5.00", import.send(:sanitize_number, "5.00\u2212 CHF", parentheses_negative: true)
+  end
+
   test "a trailing minus on a trade quantity is a sale" do
     import = families(:dylan_family).imports.create!(
       type: "TradeImport", number_format: "1,234.56", date_format: "%Y-%m-%d", col_sep: ",",
