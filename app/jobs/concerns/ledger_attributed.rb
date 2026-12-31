@@ -11,21 +11,27 @@ module LedgerAttributed
     Current.set(ledger_unattended: true, &block)
   end
 
-  # Ids of who asked for the work being started now, and of who was
-  # impersonating them.
-  def self.requester_ids
+  # Who the work being done or started now is for, and who was impersonating
+  # them. Work run on behalf of a stored requester ignores the signed-in user,
+  # because one person's request can finish another's sync.
+  def self.actors
     return [ nil, nil ] if Current.ledger_unattended
+    return [ Current.ledger_actor, Current.ledger_impersonator ] if Current.ledger_delegated
 
     impersonator = (Current.true_user if Current.true_user != Current.user) || Current.ledger_impersonator
-    [ (Current.user || Current.ledger_actor)&.id, impersonator&.id ]
+    [ Current.user || Current.ledger_actor, impersonator ]
+  end
+
+  def self.requester_ids
+    actors.map { _1&.id }
   end
 
   # Runs work on behalf of the stored ids. Without them it is unattended, even
-  # inside a job that carries someone else.
+  # inside a request or a job that belongs to someone else.
   def self.on_behalf_of(actor_id, impersonator_id, &block)
     Current.set(ledger_actor: (User.find_by(id: actor_id) if actor_id),
                 ledger_impersonator: (User.find_by(id: impersonator_id) if impersonator_id),
-                ledger_unattended: nil, &block)
+                ledger_delegated: true, ledger_unattended: nil, &block)
   end
 
   included do

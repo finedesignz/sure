@@ -90,10 +90,8 @@ class LedgerChange < ApplicationRecord
         # Old rows can lack a date or currency. They must stay editable.
         date = entry.date || entry.created_at.to_date
         closed = closed_on.present? && [ previous_date, date ].compact.min <= closed_on
-        user = Current.user || Current.ledger_actor
+        user, impersonator = LedgerAttributed.actors
         return unless user || closed
-
-        impersonator = (Current.true_user if Current.true_user != Current.user) || Current.ledger_impersonator
 
         {
           family_id: entry.account.family_id,

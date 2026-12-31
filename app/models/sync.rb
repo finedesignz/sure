@@ -644,7 +644,7 @@ class Sync < ApplicationRecord
       # window covers the request; one being finalized is skipped (SKIP
       # LOCKED) and a new sync is queued.
       running = syncable.syncs.visible.where(status: "syncing").first
-      syncable.sync_later unless running&.request_full_resync_while_running
+      as_requester { syncable.sync_later } unless running&.request_full_resync_while_running
 
       update_column(:full_resync_requested, false)
     rescue => e

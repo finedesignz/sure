@@ -121,7 +121,8 @@ class LedgerAttributedTest < ActiveJob::TestCase
       PlaidTransactionsRefreshFollowUpSyncJob,
       PlaidTransactionsRefreshAllJob,
       WiseItem::ProcessLinkedAccountJob, MarketDataResetJob, SnaptradeActivitiesFetchJob,
-      QuestradeActivitiesFetchJob, IndexaCapitalActivitiesFetchJob
+      QuestradeActivitiesFetchJob, IndexaCapitalActivitiesFetchJob, EntryScheduledSyncJob,
+      ProcessPdfJob
     ].each do |job|
       assert_includes job.ancestors, LedgerAttributed, "#{job} would leave the user's changes unrecorded"
     end
@@ -162,6 +163,36 @@ class LedgerAttributedTest < ActiveJob::TestCase
     assert_equal user, LedgerChange.where(entry_name: "Child post-sync").sole.user
     assert_empty LedgerChange.where(entry_name: "Parent post-sync")
     assert parent.reload.completed?
+  end
+
+  test "cancelling someone's request does not credit the canceller with another sync's work" do
+    account = accounts(:depository)
+    parent = account.family.syncs.create!(status: :syncing)
+    child = account.syncs.create!(parent: parent, status: :pending)
+    Family::Syncer.any_instance.stubs(:perform_post_sync).with do
+      account.entries.create!(name: "Parent post-sync", amount: 1, currency: "USD", date: Date.current, entryable: Transaction.new)
+    end
+    Current.session = users(:family_admin).sessions.create!
+
+    child.request_cancel!
+
+    assert parent.reload.completed? || parent.failed?
+    assert_empty LedgerChange.where(entry_name: "Parent post-sync")
+  end
+
+  test "a full resync keeps the requester of the sync it replaces" do
+    user = users(:family_admin)
+    account = accounts(:depository)
+    Current.session = user.sessions.create!
+    sync = account.syncs.create!(window_start_date: 1.week.ago.to_date)
+    Current.reset
+    Account::Syncer.any_instance.stubs(:perform_sync).with { sync.update_columns(full_resync_requested: true) }
+    Account::Syncer.any_instance.stubs(:perform_post_sync)
+
+    sync.perform
+
+    resync = account.syncs.where.not(id: sync.id).ordered.first
+    assert_equal user.id, resync.data["ledger_actor_id"]
   end
 
   test "work started without the user asking carries nobody" do

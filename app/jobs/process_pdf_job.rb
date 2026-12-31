@@ -1,6 +1,8 @@
 # Reads an uploaded PDF: what it is (ReadPdf), its search copy (embed), and for a
 # statement its rows (ExtractBankStatement), through Ai::PdfReading. On extract_pdf's lane.
 class ProcessPdfJob < ApplicationJob
+  include LedgerAttributed
+
   queue_as { Ai::Routes.queue_for(:extract_pdf) }
 
   # reread: "Read again as…" claimed the import with reread_token; the previous

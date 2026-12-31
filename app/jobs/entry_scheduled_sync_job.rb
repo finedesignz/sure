@@ -1,4 +1,6 @@
 class EntryScheduledSyncJob < ApplicationJob
+  include LedgerAttributed
+
   # Scheduled (future-dated) entries are excluded from balance calculations
   # until their date arrives (see Entry#scheduled?, Balance::SyncCache). That
   # normally happens on the next sync -- but if host-wide auto-sync
