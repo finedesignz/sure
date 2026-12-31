@@ -196,6 +196,7 @@ en:
         leave_empty: Leave empty
         date_label: Date
         date_format_label: Date format
+        number_format_label: Number format
         account_label: Account (optional)
         name_label: Payee (optional)
         category_label: Category (optional)

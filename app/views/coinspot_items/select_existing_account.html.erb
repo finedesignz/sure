@@ -24,7 +24,7 @@
                 <div class="flex flex-col">
                   <span class="text-sm text-primary font-medium"><%= coinspot_account.name.presence || coinspot_account.id %></span>
                   <span class="text-xs text-secondary">
-                    <%= coinspot_account.currency %> &bull; <%= number_with_delimiter(coinspot_account.current_balance || 0, delimiter: ",") %>
+                    <%= coinspot_account.currency %> &bull; <%= number_with_delimiter(coinspot_account.current_balance || 0) %>
                   </span>
                 </div>
               </label>

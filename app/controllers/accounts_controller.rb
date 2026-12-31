@@ -1,4 +1,6 @@
 class AccountsController < ApplicationController
+  CHART_VIEWS = %w[balance holdings_balance cash_balance gains].freeze
+
   include StreamExtensions
   include FilterClearable
 
@@ -82,8 +84,8 @@ class AccountsController < ApplicationController
       [ t("breadcrumbs.accounts"), accounts_path ],
       [ @account.name, nil ]
     ]
-    @chart_view = params[:chart_view] || "balance"
-    @tab = params[:tab]
+    @chart_view = params[:chart_view].presence_in(CHART_VIEWS) || "balance"
+    @tab = params[:tab].to_s.presence
     # One reference date for everything on the page that is date-sensitive:
     # the chart, its projection, the cards and the Schedule tab. Read
     # separately, a render crossing midnight shows a chart projecting from one
@@ -219,9 +221,12 @@ class AccountsController < ApplicationController
   # The chart's range and view stay: clearing an activity date a chart drag
   # set must not also reset the chart.
   def clear_filter
-    redirect_to account_path(@account, q: without_cleared_filter(activity_search_params.to_h), tab: "activity", page: params[:page], per_page: params[:per_page],
-                                       start_date: params[:start_date], end_date: params[:end_date],
-                                       chart_view: params[:chart_view])
+    # A hand-edited hash cannot go in a URL.
+    chart_params = %i[start_date end_date].index_with { |key| params[key] }.select { |_, value| iso_date?(value) }
+    chart_params[:chart_view] = params[:chart_view].presence_in(CHART_VIEWS)
+
+    redirect_to account_path(@account, q: without_cleared_filter(activity_search_params.to_h), tab: "activity",
+                                       **carried_page_params, **chart_params)
   end
 
   def sparkline
@@ -468,7 +473,7 @@ class AccountsController < ApplicationController
     end
 
     def activity_search_params
-      q = params.fetch(:q, {}).permit(
+      q = search_param_group.permit(
         :search, :start_date, :end_date, :amount, :amount_operator, :balance_updates,
         categories: [], tags: [], merchants: [], types: [], status: [], reconcile_status: []
       )
@@ -574,7 +579,7 @@ class AccountsController < ApplicationController
     def build_statement_tab_data
       return unless statement_tab_active?
 
-      @statement_coverage = AccountStatement::Coverage.for_year(@account, params[:statement_year])
+      @statement_coverage = AccountStatement::Coverage.for_year(@account, params[:statement_year].to_s)
       @account_statements = @account.account_statements.with_attached_original_file.by_period.to_a
       @statement_reconciliation_statuses = AccountStatement.reconciliation_statuses_for(@account_statements, account: @account)
       permission = @account.permission_for(Current.user)

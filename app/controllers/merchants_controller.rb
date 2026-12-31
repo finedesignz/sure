@@ -37,7 +37,7 @@ class MerchantsController < ApplicationController
   end
 
   def clear_filter
-    redirect_to merchant_path(find_merchant, q: without_cleared_filter(search_params), page: params[:page], per_page: params[:per_page])
+    redirect_to merchant_path(find_merchant, q: without_cleared_filter(search_params), **carried_page_params)
   end
 
   private
@@ -54,7 +54,7 @@ class MerchantsController < ApplicationController
     end
 
     def search_params
-      q = params.fetch(:q, {}).permit(
+      q = search_param_group.permit(
         :search, :start_date, :end_date, :amount, :amount_operator,
         accounts: [], categories: [], tags: [], types: [], status: []
       ).to_h.compact_blank

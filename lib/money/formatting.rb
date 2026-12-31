@@ -34,11 +34,10 @@ module Money::Formatting
     return fast if fast
 
     slow_opts = opts.merge(locale: locale)
-    # When the caller asked for a different locale, keep money at decimal
-    # precision instead of letting a locale such as hu round to significant
-    # digits. The ambient path keeps number_to_currency parity. A caller's
-    # own significant-digit option still wins.
-    slow_opts[:significant] = false if explicit_locale && !slow_opts.key?(:significant)
+    # Money keeps the currency's decimal precision. A locale such as hu sets
+    # significant digits on every number, which would round 2,750 to 2 800.
+    # A caller's own significant-digit option still wins.
+    slow_opts[:significant] = false unless slow_opts.key?(:significant)
     number_to_currency(amount, slow_opts)
   end
   alias_method :to_s, :format

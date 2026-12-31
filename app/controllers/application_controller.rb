@@ -1,4 +1,6 @@
 class ApplicationController < ActionController::Base
+  # Before SafePagination, which overrides how the page number is read.
+  include Pagy::Backend
   include RestoreLayoutPreferences, Onboardable, Localize, AutoSync, Authentication, Invitable,
           SelfHostable, StoreLocation, Impersonatable, Breadcrumbable,
           FeatureGuardable, Notifiable, SafePagination, AccountAuthorizable,
@@ -6,8 +8,6 @@ class ApplicationController < ActionController::Base
   include Pundit::Authorization
   include CodespacesForgeryProtection
   include WebUsageTracking
-
-  include Pagy::Backend
 
   # Pundit uses current_user by default, but this app uses Current.user
   def pundit_user

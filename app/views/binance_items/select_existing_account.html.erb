@@ -22,7 +22,7 @@
                 <div class="flex flex-col">
                   <span class="text-sm text-primary font-medium"><%= ba.name.presence || ba.id %></span>
                   <span class="text-xs text-secondary">
-                    <%= ba.currency %> &bull; <%= number_with_delimiter(ba.current_balance || 0, delimiter: ",") %>
+                    <%= ba.currency %> &bull; <%= number_with_delimiter(ba.current_balance || 0) %>
                   </span>
                   <% if ba.current_account.present? %>
                     <span class="text-xs text-secondary"><%= t(".currently_linked_to", account_name: ba.current_account.name) %></span>

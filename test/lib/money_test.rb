@@ -291,6 +291,15 @@ class MoneyTest < ActiveSupport::TestCase
     assert_equal "1 000,12 €", Money.new(1000.12, :eur).format(locale: :hu)
   end
 
+  test "the active locale does not round money to significant digits" do
+    I18n.with_locale(:hu) do
+      assert_equal "1 234 567,89 $", Money.new(1_234_567.89, :usd).format
+      assert_equal "1 999,99 €", Money.new(1999.99, :eur).format
+      assert_equal "-2 750 Ft", Money.new(-2750, :huf).format
+      assert_equal "1 000 $", Money.new(1000, :usd).format
+    end
+  end
+
   test "all supported locales can format money without errors" do
     # Ensure all supported locales from LanguagesHelper::SUPPORTED_LOCALES work
     supported_locales = LanguagesHelper::SUPPORTED_LOCALES
