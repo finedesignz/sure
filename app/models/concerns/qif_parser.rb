@@ -752,8 +752,8 @@ module QifParser
     amount = parse_qif_amount(record["T"] || record["U"], decimal_comma: decimal_comma)
 
     # "10.125" shares in a comma-decimal file could be read either way, so keep
-    # the reading that agrees with price times quantity.
-    if decimal_comma && price && amount
+    # the reading that agrees with price times quantity. A zero total says nothing.
+    if decimal_comma && price.to_d.nonzero? && amount.to_d.nonzero?
       readings = [ qty, parse_qif_amount(record["Q"]) ].compact
       qty = readings.min_by { |reading| (reading.to_d.abs * price.to_d.abs - amount.to_d.abs).abs }
     end

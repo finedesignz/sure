@@ -62,6 +62,10 @@ class QifAmountParsingTest < ActiveSupport::TestCase
     trn = QifParser.parse_investment_transactions("!Type:Invst\nD01/15/2024\nNBuy\nYACME\nI2,00\nQ1.234\nT2.468,00\n^\n").first
 
     assert_equal "1234", trn.qty
+
+    trn = QifParser.parse_investment_transactions("!Type:Invst\nD01/15/2024\nNBuy\nYACME\nI2,00\nQ1.234\nT0,00\n^\n").first
+
+    assert_equal "1234", trn.qty
   end
 
   test "a trailing minus on a signed CSV column stays negative" do
