@@ -4,6 +4,7 @@ class TransactionFollowupsSystemTest < ApplicationSystemTestCase
   include EntriesTestHelper
 
   setup do
+    enable_preview_features(users(:family_admin), users(:family_member), users(:empty))
     sign_in users(:family_admin)
     Entry.delete_all
     @entry = create_transaction(amount: 84.2, name: "Client lunch", account: accounts(:depository))
@@ -76,4 +77,9 @@ class TransactionFollowupsSystemTest < ApplicationSystemTestCase
   ensure
     page.current_window.resize_to(*original_size) if original_size
   end
+
+  private
+    def enable_preview_features(*users)
+      users.each { |user| user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true)) }
+    end
 end

@@ -4,6 +4,7 @@ class Transactions::QuestionsControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
 
   setup do
+    enable_preview_features(users(:family_admin), users(:family_member), users(:empty))
     sign_in users(:family_admin)
     @entry = create_transaction(amount: 100, name: "Unknown charge")
     @open = @entry.transaction.questions.create!(question: "What is this?")
@@ -49,4 +50,9 @@ class Transactions::QuestionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "p", text: I18n.t("transactions.questions.index.empty_title")
   end
+
+  private
+    def enable_preview_features(*users)
+      users.each { |user| user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true)) }
+    end
 end

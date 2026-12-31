@@ -1,6 +1,8 @@
 class Transactions::ReimbursementsController < ApplicationController
   PAID_LIMIT = 50
 
+  before_action :require_preview_features!
+
   def index
     scope = TransactionReimbursement.visible_to(Current.user).with_entry
     @unpaid = newest_first(scope.owed)

@@ -4,6 +4,7 @@ class Transactions::ReimbursementsControllerTest < ActionDispatch::IntegrationTe
   include EntriesTestHelper
 
   setup do
+    enable_preview_features(users(:family_admin), users(:family_member), users(:empty))
     sign_in users(:family_admin)
     @lunch = create_transaction(amount: 100, name: "Client lunch")
     @reimbursement = @lunch.transaction.create_reimbursement!(owed_by: "Acme")
@@ -70,4 +71,9 @@ class Transactions::ReimbursementsControllerTest < ActionDispatch::IntegrationTe
     post settle_transactions_reimbursements_url, params: { ids: [ @reimbursement.id ], reimbursed_on: "2026-05-02" }
     assert_nil @reimbursement.reload.reimbursed_on
   end
+
+  private
+    def enable_preview_features(*users)
+      users.each { |user| user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true)) }
+    end
 end

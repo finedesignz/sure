@@ -6,6 +6,7 @@ module TransactionFollowupDrawer
   included do
     include StreamExtensions, ActionView::RecordIdentifier
 
+    before_action :require_preview_features!
     before_action :set_entry
     before_action :require_annotate_permission!
 

@@ -1,6 +1,8 @@
 class Transactions::QuestionsController < ApplicationController
   ANSWERED_LIMIT = 50
 
+  before_action :require_preview_features!
+
   def index
     scope = TransactionQuestion.visible_to(Current.user).with_entry
     @open = scope.open.order(:created_at, :id).to_a

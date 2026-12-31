@@ -4,8 +4,30 @@ class TransactionFollowupsControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
 
   setup do
+    enable_preview_features(users(:family_admin), users(:family_member), users(:empty))
     sign_in @user = users(:family_admin)
     @entry = create_transaction(amount: 100, name: "Client lunch", account: accounts(:depository))
+  end
+
+  test "without preview features the pages redirect, writes are refused and entry points are hidden" do
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+
+    [ transactions_reimbursements_url, transactions_questions_url ].each do |url|
+      get url
+      assert_redirected_to root_url
+    end
+
+    assert_no_difference [ "TransactionReimbursement.count", "TransactionQuestion.count" ] do
+      patch transaction_reimbursement_url(@entry), params: { reimbursement: { reimbursable: "1" } }
+      post transaction_questions_url(@entry), params: { transaction_question: { question: "Why?" } }
+    end
+
+    get transaction_url(@entry)
+    assert_select "##{dom_id(@entry, :reimbursement)}", count: 0
+    assert_select "##{dom_id(@entry, :questions)}", count: 0
+
+    get transactions_url
+    assert_select "a[href=?]", transactions_reimbursements_path, count: 0
   end
 
   test "the drawer offers follow-ups" do
@@ -162,4 +184,9 @@ class TransactionFollowupsControllerTest < ActionDispatch::IntegrationTest
     post transaction_questions_url(entry), params: { transaction_question: { question: "No" } }
     assert_response :not_found
   end
+
+  private
+    def enable_preview_features(*users)
+      users.each { |user| user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true)) }
+    end
 end
