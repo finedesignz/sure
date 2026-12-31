@@ -1,5 +1,5 @@
 class Entry < ApplicationRecord
-  include Monetizable, Enrichable
+  include Monetizable, Enrichable, ChangeTracking
 
   TRUTHY_VALUES = [ true, "true", "1", 1 ].freeze
   private_constant :TRUTHY_VALUES
@@ -282,9 +282,14 @@ class Entry < ApplicationRecord
           Transaction.where(id: Entry.where(id: ids).select(:entryable_id))
             .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", AUTO_EXCLUDED_PENDING_KEY ])
           count = Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
+          LedgerChange.capture_entries(ids, action: "edited") { { "excluded" => [ false, true ] } }
         end
       else
-        stale_entries.update_all(excluded: true, updated_at: Time.current)
+        transaction do
+          ids = stale_entries.order(:id).lock("FOR UPDATE OF entries").pluck(:id)
+          count = Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
+          LedgerChange.capture_entries(ids, action: "edited") { { "excluded" => [ false, true ] } }
+        end
       end
       Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
     end
@@ -795,7 +800,9 @@ class Entry < ApplicationRecord
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],
           kind: entryable.try(:kind),
-          investment_activity_label: entryable.try(:investment_activity_label)
+          investment_activity_label: entryable.try(:investment_activity_label),
+          # How the parent counts toward a contribution limit holds for each part.
+          extra: entryable.try(:extra)&.slice("contribution") || {}
         )
         if lock_attributes
           locked_at = Time.current

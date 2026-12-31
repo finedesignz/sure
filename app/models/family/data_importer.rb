@@ -369,7 +369,7 @@ class Family::DataImporter
           assign_liability_details(accountable, accountable_data)
 
           # Copy any other accountable attributes
-          safe_accountable_attrs = %w[subtype locked_attributes]
+          safe_accountable_attrs = %w[subtype locked_attributes maturity_date apy maturity_decision]
           safe_accountable_attrs.each do |attr|
             if accountable.respond_to?("#{attr}=") && accountable_data[attr].present?
               accountable.send("#{attr}=", accountable_data[attr])
@@ -1042,6 +1042,8 @@ class Family::DataImporter
           merchant_id: new_merchant_id,
           kind: data["kind"] || "standard"
         )
+        # A blank label is a cleared one; an older export with no key keeps it.
+        transaction.investment_activity_label = activity_label_from(data) if data.key?("investment_activity_label")
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
@@ -1161,6 +1163,10 @@ class Family::DataImporter
       end.compact.uniq
     end
 
+    def activity_label_from(data)
+      data["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS)
+    end
+
     def importable_split_rows(data)
       rows = data["split_lines"].presence || data["splitLines"].presence || data["splits"].presence
       Array(rows).filter_map do |row|
@@ -1183,7 +1189,10 @@ class Family::DataImporter
           excluded: boolean_import_value(row, "excluded", default: false),
           tag_ids: mapped_tag_ids(row["tag_ids"], record_type: "Transaction"),
           tag_ids_provided: row.key?("tag_ids"),
-          kind: row["kind"]
+          kind: row["kind"],
+          investment_activity_label: activity_label_from(row),
+          investment_activity_label_provided: row.key?("investment_activity_label"),
+          extra: row["extra"]
         }
       end
     end
@@ -1204,7 +1213,9 @@ class Family::DataImporter
         transaction = child_entry.entryable
         transaction.update!(
           merchant_id: row[:merchant_id_provided] ? row[:merchant_id] : transaction.merchant_id,
-          kind: row[:kind].presence || transaction.kind
+          kind: row[:kind].presence || transaction.kind,
+          investment_activity_label: row[:investment_activity_label_provided] ? row[:investment_activity_label] : transaction.investment_activity_label,
+          extra: row[:extra].is_a?(Hash) ? transaction.extra.merge(row[:extra]) : transaction.extra
         )
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
 
