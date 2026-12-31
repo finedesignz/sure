@@ -32,7 +32,6 @@
               <%= check_box_tag "ids[]", reimbursement.id, false,
                     id: dom_id(reimbursement, :select),
                     class: "checkbox checkbox--light",
-                    data: { turbo_permanent: true },
                     aria: { label: t(".select_named", name: reimbursement.entry.name) } %>
             <% end %>
           <% end %>
@@ -55,8 +54,7 @@
           <div class="form-field">
             <div class="form-field__body">
               <%= label_tag :reimbursed_on, t(".reimbursed_on"), class: "form-field__label" %>
-              <%= date_field_tag :reimbursed_on, Date.current, required: true, autocomplete: "off",
-                    class: "form-field__input", data: { turbo_permanent: true } %>
+              <%= date_field_tag :reimbursed_on, Date.current, required: true, autocomplete: "off", class: "form-field__input" %>
             </div>
           </div>
           <%= render DS::Button.new(text: t(".mark_reimbursed"), type: :submit) %>
