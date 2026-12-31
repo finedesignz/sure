@@ -25,19 +25,6 @@ class MarketDataResetJobTest < ActiveJob::TestCase
       .returns([ { source: "EUR", target: "GBP", start_date: 1.year.ago.to_date } ])
   end
 
-  test "credits the requester only on their own family's accounts" do
-    MarketDataImporter.any_instance.stubs(:import_security_prices)
-    MarketDataImporter.any_instance.stubs(:import_exchange_rates)
-    user = users(:family_admin)
-    stranger = families(:empty).accounts.create!(name: "Elsewhere", balance: 0, currency: "USD", accountable: Depository.new)
-
-    Current.set(ledger_actor: user) { MarketDataResetJob.perform_later }
-    perform_enqueued_jobs(only: MarketDataResetJob)
-
-    assert_equal user.id, accounts(:depository).syncs.ordered.first.data["ledger_actor_id"]
-    assert_nil stranger.syncs.sole.data
-  end
-
   test "deletes the data the import requests, re-imports it, then syncs every account" do
     sequence = sequence("reset")
     MarketDataImporter.any_instance.expects(:import_security_prices).in_sequence(sequence).with do

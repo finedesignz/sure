@@ -24,8 +24,6 @@
 # when it can't. Any other error ends the run. Either way the requester hears once, so a RuleRun
 # never stays pending.
 class Ai::GenerationJob < ApplicationJob
-  include LedgerAttributed
-
   queue_as { Ai::Routes.queue_for(arguments.first) }
 
   # Another copy of this job committed its step first; that copy carries the run on.

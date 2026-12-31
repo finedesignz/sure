@@ -3,15 +3,12 @@ require "test_helper"
 class LedgerAttributedTest < ActiveJob::TestCase
   include EntriesTestHelper
   class AddEntryJob < ApplicationJob
-    include LedgerAttributed
-
     def perform(account)
       account.entries.create!(name: "From a job", amount: 1, currency: "USD", date: Date.current, entryable: Transaction.new)
     end
   end
 
   class FlakyJob < ApplicationJob
-    include LedgerAttributed
     retry_on IOError, wait: 0, attempts: 2
 
     def perform(account)
@@ -102,30 +99,17 @@ class LedgerAttributedTest < ActiveJob::TestCase
     assert_equal support, change.impersonator
   end
 
-  test "covers every job a user can start that changes entries" do
-    [
-      ImportJob, RevertImportJob, ImportSessionJob, RuleJob, ApplyAllRulesJob, ApplyImmediateRulesJob,
-      BayesCategorizeJob, AutoMatchTransfersJob, AssistantResponseJob, Ai::GenerationJob,
-      DestroyJob, SophtronTransactionsReprocessJob, SyncPropertyValuationsJob, TradeRepublicRepairJob,
-      FinancekitPurgeJob, BackfillRecurringHistoryJob,
-      ApplyRulesJob,
-      DataCacheClearJob,
-      SyncAllProvidersJob,
-      SimplefinConnectionUpdateJob,
-      SnaptradeFollowUpSyncJob,
-      SophtronInitialLoadJob,
-      SophtronRefreshPollJob,
-      PlaidFollowUpSyncJob,
-      PlaidTransactionsRefreshJob,
-      PlaidTransactionsRefreshPollJob,
-      PlaidTransactionsRefreshFollowUpSyncJob,
-      PlaidTransactionsRefreshAllJob,
-      WiseItem::ProcessLinkedAccountJob, MarketDataResetJob, SnaptradeActivitiesFetchJob,
-      QuestradeActivitiesFetchJob, IndexaCapitalActivitiesFetchJob, EntryScheduledSyncJob,
-      ProcessPdfJob
-    ].each do |job|
-      assert_includes job.ancestors, LedgerAttributed, "#{job} would leave the user's changes unrecorded"
-    end
+  test "every job carries the requester, so a new one cannot lose them" do
+    assert_includes ApplicationJob.ancestors, LedgerAttributed
+  end
+
+  test "a requester is not named in another family's history" do
+    stranger = families(:empty).accounts.create!(name: "Elsewhere", balance: 0, currency: "USD", accountable: Depository.new)
+
+    Current.set(ledger_actor: users(:family_admin)) { AddEntryJob.perform_later(stranger) }
+    perform_enqueued_jobs(only: AddEntryJob)
+
+    assert_empty LedgerChange.where(account_id: stranger.id)
   end
 
   test "a sync a user asked for names them on what it and its children write" do

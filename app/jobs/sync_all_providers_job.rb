@@ -1,6 +1,4 @@
 class SyncAllProvidersJob < ApplicationJob
-  include LedgerAttributed
-
   queue_as :high_priority
   sidekiq_options lock: :until_executed, lock_args: ->(args) { [ args.first ] }, on_conflict: :log
 

@@ -1,6 +1,8 @@
-# For jobs that write entries because a user asked for it. The user who started
-# the work is carried along and named in the change history. It only feeds
-# LedgerChange: Current.user and the job's permissions are unchanged.
+# Carries whoever asked for a piece of work into the jobs that do it, so the
+# change history can name them. ApplicationJob includes it, so a job enqueued by
+# a user's request, or by such a job, needs nothing of its own, and a job the
+# scheduler enqueues has nobody. It only feeds LedgerChange: Current.user and
+# the job's permissions are unchanged.
 module LedgerAttributed
   extend ActiveSupport::Concern
 

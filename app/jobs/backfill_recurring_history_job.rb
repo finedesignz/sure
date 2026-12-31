@@ -3,8 +3,6 @@
 # the bill with no history for good, because the live matcher only ever looks
 # at open occurrences from the current cycle on.
 class BackfillRecurringHistoryJob < ApplicationJob
-  include LedgerAttributed
-
   queue_as :default
 
   class FamilyLockHeld < StandardError; end

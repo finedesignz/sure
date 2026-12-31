@@ -91,6 +91,9 @@ class LedgerChange < ApplicationRecord
         date = entry.date || entry.created_at.to_date
         closed = closed_on.present? && [ previous_date, date ].compact.min <= closed_on
         user, impersonator = LedgerAttributed.actors
+        # Instance-wide work reaches other families, whose history must not
+        # name a stranger.
+        user = impersonator = nil unless user&.family_id == entry.account.family_id
         return unless user || closed
 
         {

@@ -8,8 +8,6 @@
 #   SnaptradeActivitiesFetchJob.perform_later(snaptrade_account, start_date: 5.years.ago.to_date)
 #
 class SnaptradeActivitiesFetchJob < ApplicationJob
-  include LedgerAttributed
-
   include SnaptradeAccount::DataHelpers
 
   queue_as :default
