@@ -257,6 +257,16 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), audit.summary.savings_annual
   end
 
+  test "a declared series counts only the rise since the price it had when the year began" do
+    series = create_subscription(name: "STREAMFLIX", amount: 10)
+    series.recurring_price_changes.create!(effective_on: 14.months.ago.to_date, previous_amount: 10,
+                                           new_amount: 15, currency: "USD", source: "detected")
+    series.recurring_price_changes.create!(effective_on: 1.month.ago.to_date, previous_amount: 10,
+                                           new_amount: 20, currency: "USD", source: "detected")
+
+    assert_equal Money.new(60, "USD"), Audit.new(@family).summary.price_creep_annual
+  end
+
   test "a rise that was later reversed nets out" do
     series = create_subscription(name: "STREAMFLIX", amount: 20)
     series.recurring_price_changes.create!(effective_on: 4.months.ago.to_date, previous_amount: 20,
