@@ -132,7 +132,7 @@ class AccountStatement::Coverage
 
       status = if linked_statements.many? && overlapping_statements?(linked_statements)
         "duplicate"
-      elsif linked_statements.any? { |statement| statement.reconciliation_mismatched?(balance_lookup: balance_lookup) }
+      elsif linked_statements.any? { |statement| statement.reconciliation_mismatched?(balance_lookup: balance_lookup, activity_lookup: activity_lookup) }
         "mismatched"
       elsif linked_statements.any?
         "covered"
@@ -182,6 +182,10 @@ class AccountStatement::Coverage
         a.period_start_on <= b.period_end_on &&
           b.period_start_on <= a.period_end_on
       end
+    end
+
+    def activity_lookup
+      @activity_lookup ||= AccountStatement::ActivityLookup.new(account, linked_statement_scope)
     end
 
     def balance_lookup

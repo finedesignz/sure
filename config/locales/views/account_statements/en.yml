@@ -60,6 +60,7 @@ en:
         closing_balance: Closing balance
         opening_balance: Opening balance
         period_movement: Period movement
+        transaction_activity: Transaction activity
         unknown_check: Unknown check
       matched: Matched
       mismatched: Mismatched
@@ -86,7 +87,7 @@ en:
       period_end_on: Period end
       period_start_on: Period start
       reconciliation_title: Reconciliation
-      reconciliation_unavailable: Add a statement period and opening or closing balance, then make sure Sure has balance history for those dates.
+      reconciliation_unavailable: Add a statement period and its opening and closing balances, in the account's currency. Sure compares them with its balance history and, for cash accounts, with the transactions in the period.
       reject: Reject
       save: Save statement
       statement_amount: Statement
