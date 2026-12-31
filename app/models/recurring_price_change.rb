@@ -10,7 +10,9 @@ class RecurringPriceChange < ApplicationRecord
 
   monetize :previous_amount, :new_amount
 
-  enum :source, { detected: "detected", user: "user" }, prefix: :recorded_by
+  # "rescheduled" is a user edit that also changed how often the bill comes, so
+  # the two amounts are per different periods.
+  enum :source, { detected: "detected", user: "user", rescheduled: "rescheduled" }, prefix: :recorded_by
 
   validates :effective_on, :previous_amount, :new_amount, :currency, presence: true
 

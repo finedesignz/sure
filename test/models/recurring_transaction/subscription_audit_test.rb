@@ -428,6 +428,54 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal %w[BIG SMALL], Audit.new(@family).findings.map { |finding| finding.series.name }
   end
 
+  test "a converted trial on the plan the duplicate savings keep is not counted as well" do
+    create_subscription(name: "Premium", amount: 22, merchant: merchants(:netflix), trial_ends_on: Date.current - 10)
+    cheaper = create_subscription(name: "Premium", amount: 9, merchant: merchants(:netflix), day: 20)
+
+    summary = Audit.new(@family).summary
+
+    assert_equal cheaper.amount_money, summary.savings_monthly
+    assert_equal 2, summary.flagged_count
+  end
+
+  test "plans that differ by less than a cent are still ranked in a finer currency" do
+    @family.update!(currency: "KWD")
+    create_subscription(name: "Premium", amount: 1.004, currency: "KWD", merchant: merchants(:netflix))
+    create_subscription(name: "Premium", amount: 1.001, currency: "KWD", merchant: merchants(:netflix), day: 20)
+
+    assert_equal Money.new(1.001, "KWD"), Audit.new(@family).summary.savings_monthly
+  end
+
+  test "a price edit that also changes how often the bill comes is not a price rise" do
+    series = create_subscription(name: "STREAMFLIX", amount: 10)
+
+    RecurringTransaction::FrequencyPreset.apply(series, preset: "annual", day_of_month: 12, month_of_year: 3)
+    series.update!(amount: 100)
+
+    assert_predicate series.recurring_price_changes.sole, :recorded_by_rescheduled?
+    assert_nil Audit.new(@family).summary.price_creep_annual.amount.nonzero?
+  end
+
+  test "a price edit that keeps the billing frequency is still a price rise" do
+    series = create_subscription(name: "STREAMFLIX", amount: 10)
+
+    RecurringTransaction::FrequencyPreset.apply(series, preset: "monthly", day_of_month: 3)
+    series.update!(amount: 15)
+
+    assert_predicate series.recurring_price_changes.sole, :recorded_by_user?
+    assert_equal Money.new(60, "USD"), Audit.new(@family).summary.price_creep_annual
+  end
+
+  test "a currency round trip within the year does not keep the earlier rise" do
+    series = create_subscription(name: "STREAMFLIX", amount: 10)
+    [ [ 90, 10, 15, "USD" ], [ 60, 8, 9, "EUR" ] ].each do |days_ago, was, now, currency|
+      series.recurring_price_changes.create!(effective_on: days_ago.days.ago.to_date, previous_amount: was,
+                                             new_amount: now, currency: currency, source: "detected")
+    end
+
+    assert_empty Audit.new(@family).findings
+  end
+
   private
     def record_payment(series, due_on:, paid_on:)
       occurrence = series.recurring_occurrences.create!(family: @family, original_due_on: due_on, due_on: due_on,

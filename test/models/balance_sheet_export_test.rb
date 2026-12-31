@@ -123,6 +123,20 @@ class BalanceSheetExportTest < ActiveSupport::TestCase
     end
   end
 
+  test "a currency without a smaller unit is written whole in both formats" do
+    @family.update!(currency: "JPY")
+    accounts(:depository).update!(currency: "JPY")
+    accounts(:depository).balances.destroy_all
+    create_balance(account: accounts(:depository), date: @period.start_date, balance: 1235.4)
+    export = BalanceSheetExport.new(@family, user: @user, period: @period)
+
+    assert_equal "1235", CSV.parse(export.to_csv)[1][1]
+    Zip::File.open_buffer(StringIO.new(export.to_xlsx)) do |zip|
+      assert_includes zip.read("xl/worksheets/sheet1.xml"), "<v>1235.0</v>"
+      assert_includes zip.read("xl/styles.xml"), 'formatCode="#,##0"'
+    end
+  end
+
   test "an in-range period is left alone" do
     assert_equal @period, @export.period
   end

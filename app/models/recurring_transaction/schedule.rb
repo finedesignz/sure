@@ -158,6 +158,13 @@ class RecurringTransaction
     # Average occurrences per year across all rules; the model turns this
     # into a monthly-equivalent amount for cadence-normalized totals.
     def occurrences_per_year
+      self.class.occurrences_per_year(rules)
+    end
+
+    # For rules not yet in a schedule; none at all means monthly.
+    def self.occurrences_per_year(rules)
+      return 12.0 if rules.empty?
+
       rules.sum do |rule|
         case rule.frequency
         when "weekly"  then 365.25 / (7.0 * rule.interval)

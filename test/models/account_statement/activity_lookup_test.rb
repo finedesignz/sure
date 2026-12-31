@@ -56,7 +56,13 @@ class AccountStatement::ActivityLookupTest < ActiveSupport::TestCase
 
     assert_nil movement(statement_for(@account, period_start_on: today + 1, period_end_on: today + 30))
     assert_nil movement(statement_for(@account, period_start_on: today, period_end_on: today + 1))
-    assert_equal(-40, movement(statement_for(@account, period_start_on: today, period_end_on: today)))
+    assert_nil movement(statement_for(@account, period_start_on: today, period_end_on: today))
+
+    yesterday = statement_for(@account, period_start_on: today - 1, period_end_on: today - 1)
+    before = movement(yesterday)
+    create_transaction(account: @account, date: today - 1, amount: 7)
+
+    assert_equal before - 7, movement(yesterday)
   end
 
   test "valuations do not count as movement" do

@@ -23,7 +23,7 @@ class AccountStatement::ActivityLookup
   def movement(start_date, end_date, currency)
     return unless account.balance_type == :cash && start_date.present? && end_date.present?
     return unless window&.cover?(start_date) && window.cover?(end_date)
-    return if end_date > Date.current
+    return if end_date >= Date.current
 
     in_range = sums_by_date_and_currency.select { |(date, _), _| date.between?(start_date, end_date) }
     return if in_range.keys.any? { |(_, entry_currency)| entry_currency != currency }

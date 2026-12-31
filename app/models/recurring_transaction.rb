@@ -97,6 +97,8 @@ class RecurringTransaction < ApplicationRecord
   after_commit :regenerate_future_occurrences, on: :update, if: :schedule_shape_changed?
   before_save :preserve_detected_name, if: -> { name_changed? && name_was.present? && matcher_hints.to_h["detected_name"].blank? }
   after_commit :pin_amount_on_dates_already_due, on: :update, if: :saved_change_to_amount?
+  # Before the rules are autosaved, while the old ones are still at hand.
+  before_update :note_billing_frequency_change
   after_update :record_price_change, if: :saved_change_to_amount?
 
   # Form state for the frequency picker and the create-bill dialog;
@@ -421,14 +423,21 @@ class RecurringTransaction < ApplicationRecord
     return if recurring_price_changes.order(:effective_on).last&.new_amount == now
 
     today = recurring_price_changes.find_by(effective_on: Date.current)
+    source = @billing_frequency_changed || today&.recorded_by_rescheduled? ? "rescheduled" : "user"
     if today.nil?
       recurring_price_changes.create!(effective_on: Date.current, previous_amount: was, new_amount: now,
-                                      currency: currency, source: "user")
+                                      currency: currency, source: source)
     elsif today.previous_amount == now
       today.destroy!
     else
-      today.update!(new_amount: now, source: "user", entry: nil)
+      today.update!(new_amount: now, source: source, entry: nil)
     end
+  end
+
+  def note_billing_frequency_change
+    @billing_frequency_changed = rules_rewritten &&
+      Schedule.occurrences_per_year(recurrence_rules.select(&:persisted?)) !=
+        Schedule.occurrences_per_year(recurrence_rules.reject(&:marked_for_destruction?))
   end
 
   # A destination account is the definition of a transfer, so the type derives

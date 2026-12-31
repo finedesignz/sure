@@ -102,18 +102,18 @@ class BalanceSheetExport
   private
     attr_reader :user
 
-    # Two, or more for a currency with a smaller unit than a hundredth.
+    # The family currency's own: none for a currency without a smaller unit.
     def decimal_places
-      @decimal_places ||= [ Money::Currency.new(family.currency).default_precision, 2 ].max
+      @decimal_places ||= Money::Currency.new(family.currency).default_precision
     end
 
     # A fixed-place string from the BigDecimal itself; `format("%.2f")`
     # would go through Float and lose cents on very large balances.
     def fixed_point(amount)
-      rounded = amount.to_d.round(decimal_places)
+      rounded = amount.to_d.round(decimal_places).to_d # round(0) returns an Integer
       rounded = 0.to_d if rounded.zero? # never print "-0.00"
       whole, fraction = rounded.to_s("F").split(".")
-      "#{whole}.#{fraction.to_s.ljust(decimal_places, "0")}"
+      decimal_places.zero? ? whole : "#{whole}.#{fraction.to_s.ljust(decimal_places, "0")}"
     end
 
     def points

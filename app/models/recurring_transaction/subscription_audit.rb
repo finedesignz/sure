@@ -32,9 +32,11 @@ class RecurringTransaction
     FINAL_BILL_DAYS = 31
     SAVINGS_SIGNALS = %i[duplicate trial_converted].freeze
 
-    Finding = Data.define(:series, :signals, :monthly, :price_increase_annual, :last_charged_on) do
+    Finding = Data.define(:series, :signals, :monthly, :price_increase_annual, :last_charged_on, :kept) do
+      # A plan the duplicate savings assume is kept cannot also be counted as
+      # one to drop.
       def savings?
-        signals.intersect?(SAVINGS_SIGNALS)
+        signals.intersect?(kept ? SAVINGS_SIGNALS - %i[trial_converted] : SAVINGS_SIGNALS)
       end
 
       def annual
@@ -138,7 +140,8 @@ class RecurringTransaction
             signals: signals,
             monthly: monthly_in_family_currency(series),
             price_increase_annual: price_increase_annual(series),
-            last_charged_on: last_charge_on(series)
+            last_charged_on: last_charge_on(series),
+            kept: kept_ids.include?(series.id)
           )
         end
       end
@@ -169,7 +172,7 @@ class RecurringTransaction
         by_merchant = comparable_subscriptions.group_by { |series| series.merchant_id || Matcher.normalize_name(series.name) }.values
                                               .select { |group| distinct_or_unnamed?(group) }
                                               .flatten.map(&:id)
-        (by_merchant + duplicate_analysis.last).to_set
+        (by_merchant + duplicate_analysis[1]).to_set
       end
 
       def distinct_or_unnamed?(group)
@@ -177,10 +180,17 @@ class RecurringTransaction
         group.many? && (names.any?(&:nil?) || names.uniq.many?)
       end
 
+      # One of the costliest plans of each doubled-up service, preferring one
+      # that is not a converted trial.
+      def kept_ids
+        duplicate_analysis[2]
+      end
+
       def duplicate_analysis
         @duplicate_analysis ||= begin
           duplicates = []
           tied = []
+          kept = []
 
           comparable_subscriptions.select { |series| plan_name(series) }
                                   .group_by { |series| [ series.merchant_id, plan_name(series) ] }.values
@@ -192,14 +202,20 @@ class RecurringTransaction
             at_top, cheaper = group.partition { |series| monthly_cost(series) == top }
             duplicates.concat(cheaper.map(&:id))
             tied.concat(at_top.map(&:id)) if at_top.size > 1
+            kept << (at_top.find { |series| !trial_converted?(series) } || at_top.first).id if cheaper.any?
           end
 
-          [ duplicates.to_set, tied ]
+          [ duplicates.to_set, tied, kept.to_set ]
         end
       end
 
+      # To the cent, or to the family currency's unit where that is finer.
+      def comparison_places
+        @comparison_places ||= [ Money::Currency.new(family.currency).default_precision, 2 ].max
+      end
+
       def monthly_cost(series)
-        monthly_in_family_currency(series).amount.round(2)
+        monthly_in_family_currency(series).amount.round(comparison_places)
       end
 
       # What tells a merchant's plans apart, or nil when nothing does: a detected
@@ -244,8 +260,8 @@ class RecurringTransaction
 
       def compute_price_increase_annual(series)
         window = (as_of - PRICE_RISE_WINDOW_DAYS)..as_of
-        history = series.recurring_price_changes.sort_by { |change| [ change.effective_on, change.created_at ] }
-        in_window = history.select { |change| change.currency == series.currency && window.cover?(change.effective_on) }
+        history = comparable_history(series)
+        in_window = history.select { |change| window.cover?(change.effective_on) }
         return nil if in_window.empty?
 
         net = in_window.last.new_amount - price_at_window_start(history, in_window.first)
@@ -256,18 +272,26 @@ class RecurringTransaction
         nil
       end
 
+      # The price changes that can be compared with today's price, oldest
+      # first: an amount from before a change of currency, or from before a
+      # change of how often the bill comes, measures something else.
+      def comparable_history(series)
+        history = series.recurring_price_changes.sort_by { |change| [ change.effective_on, change.created_at ] }
+        boundary = history.rindex { |change| change.currency != series.currency || change.recorded_by_rescheduled? }
+
+        boundary ? history.drop(boundary + 1) : history
+      end
+
       # What the price was when the window opened. A declared series records
       # every change against its declared amount, so where the change just
       # before was made against that same amount, the price it landed on is
-      # the start. A different amount or another currency in between means
-      # the series was edited since, and the edit stands.
+      # the start. A different amount means the series was edited since, and
+      # the edit stands.
       def price_at_window_start(history, first_in_window)
         position = history.index(first_in_window)
         earlier = history[position - 1] if position.positive?
-        chained = earlier&.currency == first_in_window.currency &&
-                  earlier.previous_amount == first_in_window.previous_amount
 
-        chained ? earlier.new_amount : first_in_window.previous_amount
+        earlier&.previous_amount == first_in_window.previous_amount ? earlier.new_amount : first_in_window.previous_amount
       end
 
       # Nothing charged for as long as the Cleaner waits before retiring a

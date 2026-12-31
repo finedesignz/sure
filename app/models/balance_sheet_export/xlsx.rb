@@ -31,6 +31,10 @@ class BalanceSheetExport::Xlsx
   private
     attr_reader :sheet_name, :header, :rows, :decimal_places
 
+    def amount_format
+      decimal_places.zero? ? "#,##0" : "#,##0.#{"0" * decimal_places}"
+    end
+
     def files
       {
         "[Content_Types].xml" => content_types_xml,
@@ -82,7 +86,7 @@ class BalanceSheetExport::Xlsx
     def styles_xml
       XML_HEADER + <<~XML
         <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-          <numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="#,##0.#{"0" * decimal_places}"/></numFmts>
+          <numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="#{amount_format}"/></numFmts>
           <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
           <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
           <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
@@ -123,7 +127,7 @@ class BalanceSheetExport::Xlsx
         if value.is_a?(Date)
           number_cell(index, row_number, (value - EXCEL_EPOCH).to_i, DATE_STYLE)
         else
-          amount = value.to_d.round(decimal_places)
+          amount = value.to_d.round(decimal_places).to_d # round(0) returns an Integer
           amount = 0.to_d if amount.zero? # never write "-0.0"
           number_cell(index, row_number, amount.to_s("F"), AMOUNT_STYLE)
         end
