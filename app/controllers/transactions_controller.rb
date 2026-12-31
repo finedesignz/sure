@@ -113,7 +113,7 @@ class TransactionsController < ApplicationController
     updated_params = {
       "q" => without_cleared_filter(search_params),
       "page" => carried_page_params[:page],
-      "per_page" => carried_page_params[:per_page]
+      "per_page" => carried_page_params[:per_page] || stored_params["per_page"]
     }
 
     # Add flag to indicate filters were explicitly cleared

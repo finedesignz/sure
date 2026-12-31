@@ -1,4 +1,6 @@
 class AccountsController < ApplicationController
+  CHART_VIEWS = %w[balance holdings_balance cash_balance gains].freeze
+
   include StreamExtensions
   include FilterClearable
 
@@ -80,7 +82,7 @@ class AccountsController < ApplicationController
       [ t("breadcrumbs.accounts"), accounts_path ],
       [ @account.name, nil ]
     ]
-    @chart_view = params[:chart_view] || "balance"
+    @chart_view = params[:chart_view].presence_in(CHART_VIEWS) || "balance"
     @tab = params[:tab]
     # One reference date for everything on the page that is date-sensitive:
     # the chart, its projection, the cards and the Schedule tab. Read
@@ -217,9 +219,11 @@ class AccountsController < ApplicationController
   # The chart's range and view stay: clearing an activity date a chart drag
   # set must not also reset the chart.
   def clear_filter
-    redirect_to account_path(@account, q: without_cleared_filter(activity_search_params.to_h), tab: "activity", **carried_page_params,
-                                       start_date: params[:start_date], end_date: params[:end_date],
-                                       chart_view: params[:chart_view])
+    # A hand-edited hash cannot go in a URL.
+    chart_params = %i[start_date end_date chart_view].index_with { |key| params[key] }.select { |_, value| value.is_a?(String) }
+
+    redirect_to account_path(@account, q: without_cleared_filter(activity_search_params.to_h), tab: "activity",
+                                       **carried_page_params, **chart_params)
   end
 
   def sparkline

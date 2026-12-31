@@ -105,4 +105,58 @@ class SafePaginationTest < ActionDispatch::IntegrationTest
       end
     end
   end
+
+  test "an impossible date in a hand-edited search is ignored and not remembered" do
+    merchant = families(:dylan_family).merchants.create!(name: "Paging Merchant")
+
+    [ "abc", "2026-13-45", "0000-01-01" ].each do |date|
+      %i[start_date end_date].each do |key|
+        [ transactions_path(q: { key => date }), account_path(accounts(:depository), q: { key => date }),
+          merchant_path(merchant, q: { key => date }) ].each do |path|
+          get path
+
+          assert_response :success, path
+        end
+      end
+    end
+
+    get transactions_path
+    follow_redirect! if response.redirect?
+    assert_response :success
+  end
+
+  test "clearing an account filter drops chart values that are not text" do
+    delete clear_filter_account_path(accounts(:depository),
+      param_key: "search", param_value: "x", q: { search: "x" },
+      start_date: { a: "1" }, end_date: [ "1" ], chart_view: { a: "1" })
+
+    assert_response :redirect
+    assert_no_match(/start_date|end_date|chart_view/, response.location)
+  end
+
+  test "an unknown chart view shows the balance" do
+    [ { a: "1" }, "nonsense" ].each do |chart_view|
+      get account_path(accounts(:depository), chart_view: chart_view)
+
+      assert_response :success, chart_view.inspect
+    end
+  end
+
+  test "a hand-edited search does not break the list of all bills" do
+    user = users(:family_admin)
+    user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))
+
+    [ "abc", [ "a" ], { search: "a\u0000" }, { search: { a: "1" } }, { status: [ "x" ], sort: { a: "1" } } ].each do |q|
+      get bills_path(view: "all", q: q)
+
+      assert_response :success, q.inspect
+    end
+  end
+
+  test "clearing a filter with a page size of zero keeps the remembered one" do
+    get transactions_path(per_page: 30)
+    delete clear_filter_transactions_path(param_key: "search", param_value: "x", q: { search: "x" }, per_page: 0)
+
+    assert_equal "30", users(:family_admin).sessions.order(:created_at).last.reload.prev_transaction_page_params["per_page"]
+  end
 end
