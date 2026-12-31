@@ -10,7 +10,8 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
 
   test "unmatched rollover names do not count unless explicitly designated" do
     [ "Rollover from ACME 401k", "Roll-over from IRA", "Rollovers from Fidelity", "Rolled over from 401k", "ROLLOVERCONTRIB",
-      "Roth conversion", "ROTH CONV", "Roth IRA conversion", "Backdoor Roth IRA Conversion", "Conversion from traditional IRA", "IRA recharacterization", "Recharacterized contribution",
+      "Roth conversion", "ROTH CONV", "Roth IRA conversion", "Backdoor Roth IRA Conversion", "Roth 401k conversion", "Roth 401(k) conversion",
+      "In-plan Roth conversion", "Conversion from traditional IRA", "IRA recharacterization", "Recharacterized contribution",
       "Trustee transfer", "Trustee-to-trustee" ].each do |name|
       entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: name)
       entry.entryable.update!(investment_activity_label: "Contribution")
@@ -36,6 +37,16 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     children.first.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
 
     assert_equal 60, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
+  end
+
+  test "splitting an employer match keeps it employer money" do
+    entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "Employer Match")
+    entry.entryable.update!(investment_activity_label: "Contribution")
+
+    entry.split!([ { name: "A", amount: -70 }, { name: "My deferral", amount: -30 } ])
+    rows = Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows
+
+    assert_equal({ "A" => "employer", "My deferral" => "employee" }, rows.to_h { [ _1.entry.name, _1.source ] })
   end
 
   test "a contribution whose name only mentions such words still counts" do

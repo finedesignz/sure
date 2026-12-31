@@ -11,12 +11,16 @@ class Contribution::Tracker
   ROLLOVER_NAME = /
     (?<![a-z])(
       roll(ed|ing)?[ _-]?over(?![ _-]?(ira|account))
-      | roth([ _-]?ira)?[ _-]?conv
+      | roth([ _-]?(ira|401\(?k\)?|403\(?b\)?|457\(?b\)?|tsp))?[ _-]?conv
+      | in[ _-]?plan[ _-](roth[ _-])?conv
       | conversion[ _-](to[ _-]roth|from)
       | recharacteri[sz]
       | trustee[ _-](to[ _-]trustee|transfer)
     )
   /ix
+
+  EMPLOYER_NAME = /\b(employer|match(ing|ed)?)\b/i
+  OWN_DEFERRAL_NAME = /\b(employee|deferral)\b/i
 
   Row = Data.define(:entry, :counted, :tax_year, :tax_years, :source)
 
@@ -192,7 +196,10 @@ class Contribution::Tracker
       # Money moved from another account is the person's own, whatever its name.
       return "employee" if entry.entryable.transfer_as_inflow
 
-      entry.name.to_s.match?(/\b(employer|match(ing|ed)?)\b/i) ? "employer" : "employee"
+      # A line that names the person's own deferral stays theirs.
+      return "employee" if entry.name.to_s.match?(OWN_DEFERRAL_NAME)
+
+      named?(entry, EMPLOYER_NAME) ? "employer" : "employee"
     end
 
     # A transfer from another retirement account or HSA is a rollover.
@@ -200,14 +207,14 @@ class Contribution::Tracker
       source = transaction.transfer_as_inflow&.outflow_transaction&.entry&.account
       return false if source && (group_of(source) || retirement?(source))
 
-      return false if source.nil? && rollover_named?(transaction.entry)
+      return false if source.nil? && named?(transaction.entry, ROLLOVER_NAME)
 
       source.present? || transaction.investment_activity_label == "Contribution"
     end
 
     # A split line usually drops the words that named the whole deposit.
-    def rollover_named?(entry)
-      [ entry, entry.parent_entry ].compact.any? { _1.name.to_s.match?(ROLLOVER_NAME) }
+    def named?(entry, pattern)
+      [ entry, entry.parent_entry ].compact.any? { _1.name.to_s.match?(pattern) }
     end
 
     # Covers plans with no limit tracked here, such as a SEP IRA or a pension.
