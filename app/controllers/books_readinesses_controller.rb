@@ -1,4 +1,6 @@
 class BooksReadinessesController < ApplicationController
+  before_action :require_preview_features!
+
   def show
     period = BooksReadiness.period_from(params)
     return redirect_to(books_readiness_path, alert: t(".invalid_range")) unless period

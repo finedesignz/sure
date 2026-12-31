@@ -51,7 +51,7 @@
   <% end %>
 
   <%# Monthly balances export %>
-  <% if breakdown_series %>
+  <% if preview_features_enabled? && breakdown_series %>
     <% export_params = { start_date: breakdown_series[:start_date], end_date: breakdown_series[:end_date] } %>
     <div class="flex flex-wrap items-center justify-end gap-2">
       <%= render DS::Link.new(

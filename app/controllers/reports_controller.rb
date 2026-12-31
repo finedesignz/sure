@@ -20,6 +20,7 @@ class ReportsController < ApplicationController
   # Note: We run authentication_for_export which handles both session and API key auth
   skip_authentication only: :export_transactions
   before_action :authenticate_for_export, only: :export_transactions
+  before_action :require_preview_features!, only: :export_balances
 
   helper_method :filter_tags
 

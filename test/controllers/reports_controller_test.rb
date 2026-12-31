@@ -2612,7 +2612,18 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 25, @user.reload.preferences["reports_biggest_expenses_limit"]
   end
 
+  test "the balances export is a preview feature" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+
+    get export_balances_reports_path(format: :csv)
+    assert_redirected_to root_path
+
+    get reports_path
+    assert_select "a[href*=?]", "export_balances", count: 0
+  end
+
   test "export_balances returns monthly balances as csv" do
+    enable_preview!
     get export_balances_reports_path(start_date: "2021-01-01", end_date: "2021-03-31", format: :csv)
 
     assert_response :success
@@ -2625,6 +2636,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "export_balances returns an xlsx workbook" do
+    enable_preview!
     get export_balances_reports_path(start_date: "2021-01-01", end_date: "2021-03-31", format: :xlsx)
 
     assert_response :success
@@ -2634,6 +2646,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "export_balances swaps a reversed date range" do
+    enable_preview!
     get export_balances_reports_path(start_date: "2021-03-31", end_date: "2021-01-01", format: :csv)
 
     assert_response :success
@@ -2641,6 +2654,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "export_balances ignores malformed date and period params" do
+    enable_preview!
     get "/reports/export_balances.csv?start_date[]=x&end_date[a]=1&period_type[]=x"
 
     assert_response :success
@@ -2648,6 +2662,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "export_balances never fails on dates it cannot use" do
+    enable_preview!
     [ { start_date: "1" * 200 }, { start_date: "-5000-01-01", end_date: "-5000-02-01" }, { start_date: "2021-01-01", end_date: "-5000-01-01" } ].each do |dates|
       %i[csv xlsx].each do |format|
         get export_balances_reports_path(**dates, format: format)
@@ -2658,6 +2673,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "export_balances bounds an unbounded range" do
+    enable_preview!
     get export_balances_reports_path(start_date: "0001-01-01", end_date: "9999-12-31", format: :csv)
 
     assert_response :success
@@ -2665,6 +2681,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "export_balances requires sign in" do
+    enable_preview!
     reset!
 
     get export_balances_reports_path(format: :csv)
@@ -2673,6 +2690,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "reports body links to the balances export" do
+    enable_preview!
     get reports_path(start_date: "2021-01-01", end_date: "2021-03-31")
 
     assert_response :success

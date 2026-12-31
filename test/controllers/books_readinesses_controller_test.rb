@@ -4,8 +4,22 @@ class BooksReadinessesControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
 
   setup do
-    sign_in users(:family_admin)
+    @user = users(:family_admin)
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in @user
     @day = Date.new(2020, 3, 14)
+  end
+
+  test "is a preview feature" do
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+
+    get books_readiness_url
+
+    assert_redirected_to root_path
+
+    get reports_url
+
+    assert_select "a[href^=?]", books_readiness_path, count: 0
   end
 
   test "shows a count for each check and a link to the uncategorized rows" do
