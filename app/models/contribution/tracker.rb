@@ -235,7 +235,7 @@ class Contribution::Tracker
     def rollover_named?(entry, source)
       [ entry, entry.parent_entry ].compact.any? do |named|
         name = named.name.to_s
-        name = name.sub(source.name, "") if source
+        name = name.gsub(/#{Regexp.escape(source.name)}/i, "") if source
         name.match?(ROLLOVER_NAME)
       end
     end

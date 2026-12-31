@@ -84,6 +84,14 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     assert_equal 100, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
   end
 
+  test "a source account's name is ignored however the bank capitalizes it" do
+    savings = @user.family.accounts.create!(name: "Roth Conversion Savings (1)", balance: 500, currency: "USD", owner: @user, accountable: Depository.new(subtype: "savings"))
+    transfer = create_transfer(from_account: savings, to_account: @account, amount: 100, date: Date.new(2026, 5, 1))
+    transfer.inflow_transaction.entry.update!(name: "TRANSFER FROM ROTH CONVERSION SAVINGS (1)")
+
+    assert_equal 100, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
+  end
+
   test "splitting a combined deposit leaves the person's own lines theirs" do
     entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "401k contribution and employer match")
 
