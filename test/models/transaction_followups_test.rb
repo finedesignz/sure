@@ -337,6 +337,16 @@ class TransactionFollowupsTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 3, 4), TransactionReimbursement.parse_date("2026-03-04")
   end
 
+  test "a question with CRLF line breaks imports once however often the file is read" do
+    record = { "data" => { "transaction_id" => "source", "question" => "Did we\r\npay?" } }
+    importer = Family::DataImporter.new(@family, "")
+    importer.instance_variable_get(:@id_mappings)[:transactions]["source"] = flag(amount: 5).transaction_id
+
+    assert_difference -> { TransactionQuestion.count }, 1 do
+      2.times { importer.send(:import_transaction_questions, [ record ]) }
+    end
+  end
+
   private
     def flag(account: accounts(:depository), reimbursed_on: nil, **attributes)
       create_transaction(account: account, **attributes).transaction.create_reimbursement!(reimbursed_on: reimbursed_on)

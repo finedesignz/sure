@@ -140,7 +140,7 @@ export default class extends Controller {
     }
     // Escape closes the dialog natively, without close().
     this.#clearParentModalFrame();
-    if (this.reloadOnCloseValue && !this._closedByUs) {
+    if (this.reloadOnCloseValue && !this._closedByUs && this.element.isConnected) {
       Turbo.visit(window.location.href);
     }
     this._closedByUs = false;

@@ -1123,7 +1123,8 @@ class Family::DataImporter
       records.each do |record|
         data = record["data"]
         transaction_id = mapped_id(:transactions, data["transaction_id"], record_type: "TransactionQuestion", required: false)
-        text = data["question"].to_s.strip.first(TransactionQuestion::MAX_LENGTH)
+        # Cleaned as the model stores it, so a second import finds the same row.
+        text = TransactionQuestion.normalize_value_for(:question, data["question"].to_s).to_s.first(TransactionQuestion::MAX_LENGTH)
         unless transaction_id && text.present? && @family.transactions.exists?(id: transaction_id)
           increment_summary("TransactionQuestion", :skipped)
           next
