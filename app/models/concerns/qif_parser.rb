@@ -686,7 +686,8 @@ module QifParser
 
   def self.normalize_amount(amount_str)
     # A lone mark with no digits after it ("100.") says nothing about the convention.
-    amount_str.tr("\u2212", "-").gsub(/\p{Space}/, "").delete_prefix("+").sub(/\A(-?\d+)[.,]\z/, '\1')
+    cleaned = amount_str.tr("\u2212", "-").gsub(/\p{Space}/, "").delete_prefix("+")
+    cleaned.sub(/\A(\d(?:[\d.,]*\d)?)-\z/, '-\1').sub(/\A(-?\d+)[.,]\z/, '\1')
   end
   private_class_method :normalize_amount
 

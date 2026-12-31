@@ -884,7 +884,10 @@ class Import < ApplicationRecord
 
       # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
       # On a signed column a trailing minus is accounting notation too.
-      negative = parentheses_negative && sanitized.b.match?(/\d[^\d]*\xE2\x88\x92[^\d]*\z/n)
+      # A mark right after a decimal or thousands mark, as in "5,-", is not one.
+      trailing_minus = /(\d[^\d\-.,]*)(?:-|\xE2\x88\x92)([^\d\-]*)\z/n
+      negative = parentheses_negative && sanitized.b.match?(trailing_minus)
+      sanitized = sanitized.b.sub(trailing_minus, '\1\2').force_encoding(sanitized.encoding) if negative
       if parentheses_negative && (wrapped = sanitized.match(/\A[^\d()\-]*\(([^()]*)\)[^\d()\-]*\z/))
         negative = true
         sanitized = wrapped[1].strip

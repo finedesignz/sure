@@ -75,6 +75,20 @@ class QifAmountParsingTest < ActiveSupport::TestCase
     assert_equal "-5.00", import.send(:sanitize_number, "$5.00 \u2212".b, parentheses_negative: true)
   end
 
+  test "an ASCII trailing minus on a signed CSV column is negative" do
+    import = families(:dylan_family).imports.create!(type: "TransactionImport", number_format: "1,234.56")
+
+    assert_equal "-5.00", import.send(:sanitize_number, "5.00-", parentheses_negative: true)
+    assert_equal "-5.00", import.send(:sanitize_number, "$5.00 -".b, parentheses_negative: true)
+    assert_equal "-1234.56", import.send(:sanitize_number, "1,234.56-", parentheses_negative: true)
+    assert_equal "", import.send(:sanitize_number, "5,-", parentheses_negative: true)
+  end
+
+  test "a QIF amount with a trailing minus is negative" do
+    assert_equal [ "-5.00", "-1234.56" ], amounts("5.00-", "1,234.56-")
+    assert_equal [ "-5.00" ], amounts("5,00-")
+  end
+
   test "only transaction sections decide the decimal mark" do
     content = "!Type:Memorized\nT-12,50\n^\n!Type:Bank\nD01/15/2024\nT-1,234\nPShop\n^\n"
 
