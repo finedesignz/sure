@@ -113,6 +113,15 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     assert_equal 0, ira.used
   end
 
+  test "a split line that keeps the deposit's name does not speak for the other lines" do
+    entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "Employer Match")
+
+    entry.split!([ { name: "Employer Match", amount: -70 }, { name: "Prior year part", amount: -30 } ])
+    rows = Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows
+
+    assert_equal [ "employer", "employer" ], rows.map(&:source)
+  end
+
   test "splitting a combined deposit leaves the person's own lines theirs" do
     entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "401k contribution and employer match")
 

@@ -211,7 +211,7 @@ class Contribution::Tracker
       parent = entry.parent_entry
       return false unless parent&.name.to_s.match?(EMPLOYER_NAME)
 
-      parent.child_entries.none? { _1.name.to_s.match?(EMPLOYER_NAME) }
+      parent.child_entries.none? { _1.name != parent.name && _1.name.to_s.match?(EMPLOYER_NAME) }
     end
 
     # A transfer from another retirement account or HSA is a rollover.
