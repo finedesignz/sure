@@ -39,6 +39,21 @@ class Contribution::CountingRulesTest < ActiveSupport::TestCase
     assert_equal 60, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
   end
 
+  test "a rollover that passed through checking does not count" do
+    savings = @user.family.accounts.create!(name: "Savings", balance: 500, currency: "USD", owner: @user, accountable: Depository.new(subtype: "savings"))
+    transfer = create_transfer(from_account: savings, to_account: @account, amount: 100, date: Date.new(2026, 5, 1))
+    transfer.inflow_transaction.entry.update!(name: "Rollover from ACME 401k")
+
+    assert_equal 0, Contribution::Tracker.new(user: @user, year: 2026).summaries.first.used
+  end
+
+  test "an employer match for an employee is employer money" do
+    entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "Employer match for employee")
+    entry.entryable.update!(investment_activity_label: "Contribution")
+
+    assert_equal "employer", Contribution::Tracker.new(user: @user, year: 2026).summaries.first.rows.first.source
+  end
+
   test "splitting an employer match keeps it employer money" do
     entry = create_transaction(account: @account, amount: -100, date: Date.new(2026, 5, 1), name: "Employer Match")
     entry.entryable.update!(investment_activity_label: "Contribution")

@@ -196,7 +196,8 @@ class Contribution::Tracker
       # Money moved from another account is the person's own, whatever its name.
       return "employee" if entry.entryable.transfer_as_inflow
 
-      # A line that names the person's own deferral stays theirs.
+      return "employer" if entry.name.to_s.match?(EMPLOYER_NAME)
+      # A split line that names the person's own deferral stays theirs.
       return "employee" if entry.name.to_s.match?(OWN_DEFERRAL_NAME)
 
       named?(entry, EMPLOYER_NAME) ? "employer" : "employee"
@@ -207,7 +208,8 @@ class Contribution::Tracker
       source = transaction.transfer_as_inflow&.outflow_transaction&.entry&.account
       return false if source && (group_of(source) || retirement?(source))
 
-      return false if source.nil? && named?(transaction.entry, ROLLOVER_NAME)
+      # A rollover can pass through checking, so its name outranks a matched transfer.
+      return false if named?(transaction.entry, ROLLOVER_NAME)
 
       source.present? || transaction.investment_activity_label == "Contribution"
     end
