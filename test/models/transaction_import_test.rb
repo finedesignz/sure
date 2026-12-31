@@ -88,7 +88,7 @@ class TransactionImportTest < ActiveSupport::TestCase
 
     @import.apply_template!(template)
 
-    assert_equal "\uFEFFDate", @import.reload.date_col_label
+    assert_equal "Date", @import.reload.date_col_label
     assert_equal "Amount", @import.amount_col_label
     assert_equal "2024-05-15", @import.csv_rows.first[@import.date_col_label]
   end

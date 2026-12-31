@@ -132,7 +132,7 @@ module QifParser
     binary = content.b  # Force ASCII-8BIT; never raises on invalid bytes
 
     utf8_attempt = binary.dup.force_encoding("UTF-8")
-    return utf8_attempt if utf8_attempt.valid_encoding?
+    return utf8_attempt.delete_prefix("\uFEFF") if utf8_attempt.valid_encoding?
 
     FALLBACK_ENCODINGS.each do |encoding|
       begin
@@ -195,6 +195,7 @@ module QifParser
 
     content = normalize_encoding(content)
     content = normalize_line_endings(content)
+    decimal_comma = decimal_comma?(content)
 
     transaction_sections(content).select { |section| GENERIC_TRANSACTION_TYPES.include?(section[:type]) }.flat_map do |section|
       parse_records(section[:content]).filter_map do |record|
@@ -202,7 +203,8 @@ module QifParser
           record,
           date_format: date_format,
           account: section[:account],
-          account_type: section[:type]
+          account_type: section[:type],
+          decimal_comma: decimal_comma
         )
       end
     end
@@ -226,13 +228,14 @@ module QifParser
 
     content = normalize_encoding(content)
     content = normalize_line_endings(content)
+    decimal_comma = decimal_comma?(content)
 
     transaction_sections(content).filter_map do |section|
       record = parse_records(section[:content]).find { |r| opening_balance_record?(r) }
       next unless record
 
       date   = parse_qif_date(record["D"], date_format: date_format)
-      amount = parse_qif_amount(record["T"] || record["U"])
+      amount = parse_qif_amount(record["T"] || record["U"], decimal_comma: decimal_comma)
       next unless date && amount
 
       {
@@ -334,6 +337,7 @@ module QifParser
     content = normalize_line_endings(content)
 
     ticker_by_name = parse_securities(content).each_with_object({}) { |s, h| h[s.name] = s.ticker }
+    decimal_comma = decimal_comma?(content)
 
     transaction_sections(content).select { |section| section[:type] == "Invst" }.flat_map do |section|
       parse_records(section[:content]).flat_map do |record|
@@ -342,10 +346,11 @@ module QifParser
           ticker_by_name,
           date_format: date_format,
           account: section[:account],
-          account_type: section[:type]
+          account_type: section[:type],
+          decimal_comma: decimal_comma
         )
 
-        transaction ? expand_investment_transaction(transaction, transfer_amount: parse_qif_amount(record["$"])) : []
+        transaction ? expand_investment_transaction(transaction, transfer_amount: parse_qif_amount(record["$"], decimal_comma: decimal_comma)) : []
       end
     end
   end
@@ -498,7 +503,7 @@ module QifParser
   end
   private_class_method :opening_balance_record?
 
-  def self.build_transaction(record, date_format: "%m/%d/%Y", account: nil, account_type: nil)
+  def self.build_transaction(record, date_format: "%m/%d/%Y", account: nil, account_type: nil, decimal_comma: false)
     # "Opening Balance" is a Quicken convention for the account's starting balance –
     # it is not a real transaction and must not be imported as one.
     return nil if opening_balance_record?(record)
@@ -509,12 +514,12 @@ module QifParser
     return nil unless raw_date.present? && raw_amount.present?
 
     date   = parse_qif_date(raw_date, date_format: date_format)
-    amount = parse_qif_amount(raw_amount)
+    amount = parse_qif_amount(raw_amount, decimal_comma: decimal_comma)
 
     return nil unless date && amount
 
     category, tags = parse_category_and_tags(record["L"])
-    split_lines = build_split_lines(record["_split_lines"])
+    split_lines = build_split_lines(record["_split_lines"], decimal_comma: decimal_comma)
 
     ParsedTransaction.new(
       date:      date,
@@ -533,9 +538,9 @@ module QifParser
   end
   private_class_method :build_transaction
 
-  def self.build_split_lines(lines)
+  def self.build_split_lines(lines, decimal_comma: false)
     Array(lines).filter_map do |line|
-      amount = parse_qif_amount(line["amount"])
+      amount = parse_qif_amount(line["amount"], decimal_comma: decimal_comma)
       next unless amount
 
       category, tags = parse_category_and_tags(line["category"])
@@ -661,12 +666,40 @@ module QifParser
                         .compact
   end
 
-  # Strips thousands-separator commas and returns a clean decimal string.
-  def self.parse_qif_amount(amount_str)
+  # QIF does not say which decimal mark it uses. These shapes can be read only one
+  # way: "1.234,56", "12,50", "0,125" or "1234,567" have a decimal comma, and
+  # "1,234.56", "12.50" or "0.125" a decimal point. A value such as "12,345" or
+  # "1.234" could be either, so the rest of the file decides.
+  DECIMAL_COMMA_AMOUNT = /\A-?(\d{1,3}(\.\d{3})+,\d*|\d{1,3}(\.\d{3}){2,}|\d*,(\d{1,2}|\d{4,})|(0|\d{4,})?,\d+)\z/
+  DECIMAL_POINT_AMOUNT = /\A-?(\d{1,3}(,\d{2,3})+\.\d*|\d{1,2}(,\d{2})+,\d{3}|\d{1,3}(,\d{3}){2,}|\d*\.(\d{1,2}|\d{4,})|(0|\d{4,})?\.\d+)\z/
+  # With a decimal comma, points may only group thousands, so "1.2.3" is not a number.
+  WELL_FORMED_COMMA_AMOUNT = /\A-?(\d{1,3}(\.\d{3})*|\d+)?(,\d*)?\z/
+  private_constant :DECIMAL_COMMA_AMOUNT, :DECIMAL_POINT_AMOUNT, :WELL_FORMED_COMMA_AMOUNT
+
+  # True when some value in the file has a decimal comma and none a decimal point.
+  def self.decimal_comma?(content)
+    lines = transaction_sections(content).flat_map { |section| section[:content].scan(/^[TUIQ$](.+)$/) }
+    amounts = lines.map { |(value)| normalize_amount(value) }
+    amounts.any? { |a| a.match?(DECIMAL_COMMA_AMOUNT) } && amounts.none? { |a| a.match?(DECIMAL_POINT_AMOUNT) }
+  end
+  private_class_method :decimal_comma?
+
+  def self.normalize_amount(amount_str)
+    # A lone mark with no digits after it ("100.") says nothing about the convention.
+    amount_str.tr("\u2212", "-").gsub(/\p{Space}/, "").delete_prefix("+").sub(/\A(-?\d+)[.,]\z/, '\1')
+  end
+  private_class_method :normalize_amount
+
+  # Returns a clean decimal string with a point as the decimal mark, or nil.
+  def self.parse_qif_amount(amount_str, decimal_comma: false)
     return nil if amount_str.blank?
 
-    cleaned = amount_str.gsub(",", "").strip
-    cleaned =~ /\A-?\d+\.?\d*\z/ ? cleaned : nil
+    cleaned = normalize_amount(amount_str)
+    comma = cleaned.match?(DECIMAL_COMMA_AMOUNT) || (decimal_comma && !cleaned.match?(DECIMAL_POINT_AMOUNT))
+    return nil if comma && !cleaned.match?(WELL_FORMED_COMMA_AMOUNT)
+
+    cleaned = comma ? cleaned.delete(".").tr(",", ".") : cleaned.delete(",")
+    cleaned =~ /\A-?(\d+\.?\d*|\.\d+)\z/ ? cleaned : nil
   end
   private_class_method :parse_qif_amount
 
@@ -701,7 +734,7 @@ module QifParser
 
   # Builds a ParsedInvestmentTransaction from a raw record hash.
   # ticker_by_name maps security names (N field in !Type:Security) to tickers (S field).
-  def self.build_investment_transaction(record, ticker_by_name, date_format: "%m/%d/%Y", account: nil, account_type: nil)
+  def self.build_investment_transaction(record, ticker_by_name, date_format: "%m/%d/%Y", account: nil, account_type: nil, decimal_comma: false)
     action = record["N"]&.strip
     return nil unless action.present?
 
@@ -714,9 +747,9 @@ module QifParser
     security_name   = record["Y"]&.strip
     security_ticker = ticker_by_name[security_name] || security_name
 
-    price  = parse_qif_amount(record["I"])
-    qty    = parse_qif_amount(record["Q"])
-    amount = parse_qif_amount(record["T"] || record["U"])
+    price  = parse_qif_amount(record["I"], decimal_comma: decimal_comma)
+    qty    = parse_qif_amount(record["Q"], decimal_comma: decimal_comma)
+    amount = parse_qif_amount(record["T"] || record["U"], decimal_comma: decimal_comma)
 
     category, tags = parse_category_and_tags(record["L"])
 
