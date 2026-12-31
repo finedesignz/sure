@@ -1,5 +1,5 @@
 class Transaction < ApplicationRecord
-  include Entryable, Transferable, Ruleable, Splittable, ChangeTracking
+  include Entryable, Transferable, Ruleable, Splittable, ContributionDesignation, ChangeTracking
 
   belongs_to :category, optional: true
   belongs_to :merchant, optional: true

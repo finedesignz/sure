@@ -792,7 +792,9 @@ class Entry < ApplicationRecord
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],
           kind: entryable.try(:kind),
-          investment_activity_label: entryable.try(:investment_activity_label)
+          investment_activity_label: entryable.try(:investment_activity_label),
+          # How the parent counts toward a contribution limit holds for each part.
+          extra: entryable.try(:extra)&.slice("contribution") || {}
         )
         if lock_attributes
           locked_at = Time.current

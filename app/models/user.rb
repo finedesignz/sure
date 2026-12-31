@@ -2,7 +2,7 @@ class User < ApplicationRecord
   has_many :financekit_items, dependent: :destroy
   has_one :retirement_plan, dependent: :destroy
 
-  include Encryptable
+  include Encryptable, ContributionProfile
 
   # Allow nil password for SSO-only users (JIT provisioning).
   # Custom validation ensures password is present for non-SSO registration.
