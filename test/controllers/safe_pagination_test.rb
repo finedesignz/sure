@@ -79,6 +79,23 @@ class SafePaginationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "clearing a filter drops a page past the last possible one and bad chart values" do
+    account = accounts(:depository)
+
+    delete clear_filter_account_path(account, param_key: "search", param_value: "x", q: { search: "x" },
+                                              page: "9999999", start_date: "not-a-date", end_date: "2026-99-99",
+                                              chart_view: "nonsense")
+
+    query = Rack::Utils.parse_query(URI(response.location).query)
+    assert_empty query.keys & %w[page start_date end_date chart_view]
+
+    delete clear_filter_account_path(account, param_key: "search", param_value: "x", q: { search: "x" },
+                                              start_date: "2024-01-01", end_date: "2024-02-01")
+
+    assert_includes response.location, "start_date=2024-01-01"
+    assert_includes response.location, "end_date=2024-02-01"
+  end
+
   test "a page size of zero does not replace the remembered one" do
     get transactions_path(per_page: 30)
     get transactions_path(per_page: 0)

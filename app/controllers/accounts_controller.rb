@@ -222,7 +222,8 @@ class AccountsController < ApplicationController
   # set must not also reset the chart.
   def clear_filter
     # A hand-edited hash cannot go in a URL.
-    chart_params = %i[start_date end_date chart_view].index_with { |key| params[key] }.select { |_, value| value.is_a?(String) }
+    chart_params = %i[start_date end_date].index_with { |key| params[key] }.select { |_, value| iso_date?(value) }
+    chart_params[:chart_view] = params[:chart_view].presence_in(CHART_VIEWS)
 
     redirect_to account_path(@account, q: without_cleared_filter(activity_search_params.to_h), tab: "activity",
                                        **carried_page_params, **chart_params)

@@ -16,7 +16,7 @@ module SafePagination
     def carried_page_params
       page, per_page = [ params[:page], params[:per_page] ].map { |value| value.to_s[/\A[1-9]\d{0,6}\z/] }
 
-      { page: page, per_page: (per_page if PER_PAGE_VALUES.include?(per_page.to_i)) }
+      { page: (page if page.to_i <= MAX_PAGE), per_page: (per_page if PER_PAGE_VALUES.include?(per_page.to_i)) }
     end
 
     # The filter group of a list page. A hand-edited URL can send text where the
