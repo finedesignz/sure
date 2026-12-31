@@ -4,7 +4,7 @@ module TransactionFollowupDrawer
   extend ActiveSupport::Concern
 
   included do
-    include StreamExtensions, ActionView::RecordIdentifier
+    include StreamExtensions, ActionView::RecordIdentifier, TransactionFollowupLists
 
     before_action :require_preview_features!
     before_action :set_entry
@@ -51,9 +51,26 @@ module TransactionFollowupDrawer
               partial: "entries/protection_indicator",
               locals: { entry: @entry, unlock_path: unlock_transaction_path(@entry.transaction) }
             ),
+            list_stream(section),
             *flash_notification_stream_items
           ].compact
         end
       end
+    end
+
+    # Redraws the follow-up list under the drawer, when it was opened from one.
+    def list_stream(section)
+      path, target, template = case section
+      when :reimbursement
+        [ transactions_reimbursements_path, "reimbursements_list", "transactions/reimbursements/index" ]
+      when :questions
+        [ transactions_questions_path, "open_questions_list", "transactions/questions/index" ]
+      end
+      return unless request.referer && URI.parse(request.referer).path == path
+
+      section == :reimbursement ? load_reimbursements_list : load_questions_list
+      turbo_stream.replace(target, template: template)
+    rescue URI::InvalidURIError
+      nil
     end
 end

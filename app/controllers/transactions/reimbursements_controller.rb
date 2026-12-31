@@ -1,17 +1,13 @@
 class Transactions::ReimbursementsController < ApplicationController
-  PAID_LIMIT = 50
+  include TransactionFollowupLists
 
   before_action :require_preview_features!
 
   def index
-    scope = TransactionReimbursement.visible_to(Current.user).with_entry
-    @unpaid = newest_first(scope.owed)
+    load_reimbursements_list
 
     respond_to do |format|
       format.html do
-        @totals = TransactionReimbursement.totals(@unpaid)
-        @paid = scope.paid.order(reimbursed_on: :desc, id: :desc).limit(PAID_LIMIT).to_a
-        @settleable_ids = TransactionReimbursement.annotatable_by(Current.user).owed.pluck(:id).to_set
         @breadcrumbs = [
           [ t("breadcrumbs.home"), root_path ],
           [ t("breadcrumbs.transactions"), transactions_path ],
@@ -52,9 +48,5 @@ class Transactions::ReimbursementsController < ApplicationController
           reimbursement.entry.mark_user_modified!
         end.size
       end
-    end
-
-    def newest_first(scope)
-      scope.to_a.sort_by { |reimbursement| [ reimbursement.entry.date, reimbursement.entry.created_at ] }.reverse
     end
 end

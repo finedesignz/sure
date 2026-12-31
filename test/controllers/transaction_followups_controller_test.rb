@@ -55,12 +55,18 @@ class TransactionFollowupsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @entry.transaction.reload.reimbursement
   end
 
-  test "only list drawers reload the page on close" do
-    get transaction_url(@entry, reload_on_close: true)
-    assert_select "[data-ds--dialog-reload-on-close-value='true']"
+  test "a save from a follow-up list redraws that list, and only that one" do
+    patch transaction_reimbursement_url(@entry), params: { reimbursement: { reimbursable: "1" } },
+      headers: { "Referer" => transactions_reimbursements_url }, as: :turbo_stream
+    assert_select "turbo-stream[action=replace][target=reimbursements_list]"
 
-    get transaction_url(@entry)
-    assert_select "[data-ds--dialog-reload-on-close-value='true']", count: 0
+    post transaction_questions_url(@entry), params: { transaction_question: { question: "Why?" } },
+      headers: { "Referer" => transactions_questions_url }, as: :turbo_stream
+    assert_select "turbo-stream[action=replace][target=open_questions_list]"
+
+    patch transaction_reimbursement_url(@entry), params: { reimbursement: { owed_by: "Acme" } },
+      headers: { "Referer" => transactions_url }, as: :turbo_stream
+    assert_select "turbo-stream[target=reimbursements_list]", count: 0
   end
 
   test "reimbursement fields submit independently and preserve a later settlement" do

@@ -47,13 +47,23 @@ class TransactionFollowupsSystemTest < ApplicationSystemTestCase
     assert_text "Two clients"
   end
 
-  test "closing a list drawer refreshes follow-ups on a narrow screen" do
+  test "saving in a list drawer updates the list on a narrow screen" do
     original_size = page.current_window.size
     @entry.transaction.create_reimbursement!
     @entry.transaction.questions.create!(question: "Who attended?")
     page.current_window.resize_to(390, 844)
 
     visit transactions_reimbursements_url
+    click_on "Client lunch"
+    # Closing straight after typing must not lose the edit.
+    within "##{dom_id(@entry, :reimbursement)}" do
+      fill_in "Paid back by", with: "Acme"
+    end
+    find("dialog[open] button[title='Close']").click
+    wait_until { @entry.transaction.reload.reimbursement.owed_by == "Acme" }
+    assert_equal "Acme", @entry.transaction.reload.reimbursement.owed_by
+    assert_text "Acme"
+
     click_on "Client lunch"
     within "##{dom_id(@entry, :reimbursement)}" do
       # A Date, not a string: typed text lands in the wrong parts of a date input.

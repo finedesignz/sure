@@ -1,16 +1,13 @@
 class Transactions::QuestionsController < ApplicationController
-  ANSWERED_LIMIT = 50
+  include TransactionFollowupLists
 
   before_action :require_preview_features!
 
   def index
-    scope = TransactionQuestion.visible_to(Current.user).with_entry
-    @open = scope.open.order(:created_at, :id).to_a
+    load_questions_list
 
     respond_to do |format|
       format.html do
-        @answered = scope.answered.order(answered_at: :desc, id: :desc).limit(ANSWERED_LIMIT).to_a
-        @answerable_ids = TransactionQuestion.annotatable_by(Current.user).pluck(:id).to_set
         @breadcrumbs = [
           [ t("breadcrumbs.home"), root_path ],
           [ t("breadcrumbs.transactions"), transactions_path ],

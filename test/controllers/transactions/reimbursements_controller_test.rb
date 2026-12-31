@@ -19,7 +19,7 @@ class Transactions::ReimbursementsControllerTest < ActionDispatch::IntegrationTe
     assert_select "table", text: /Client lunch/
     assert_select "p", text: "$125.50"
     assert_select "input[type=checkbox][name='ids[]']", count: 2
-    assert_select "a[href=?][data-turbo-frame='drawer']", transaction_path(@lunch, reload_on_close: true)
+    assert_select "a[href=?][data-turbo-frame='drawer']", transaction_path(@lunch)
   end
 
   test "shows an empty state when nothing is owed" do
