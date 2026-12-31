@@ -70,9 +70,11 @@ class Transfer::InvestmentKindReconciler
     def repair!(transaction, kind)
       now = Time.current
       Transaction.transaction do
+        previous_kind = transaction.kind
         transaction.update_columns(kind: kind, updated_at: now)
         # Report and transaction-list caches are keyed on entries' updated_at.
         transaction.entry.update_columns(updated_at: now)
+        LedgerChange.capture(transaction.entry, action: "edited") { { "kind" => [ previous_kind, kind ] } }
         Transaction.drop_stale_contribution_categories!(Transaction.where(id: transaction.id))
       end
     end

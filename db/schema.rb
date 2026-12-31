@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_003000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -646,6 +646,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.jsonb "locked_attributes", default: {}
     t.string "subtype"
     t.datetime "updated_at", null: false
+    t.date "maturity_date"
+    t.decimal "apy", precision: 6, scale: 3
+    t.string "maturity_decision", default: "undecided", null: false
+    t.check_constraint "apy >= 0::numeric AND apy <= 100::numeric", name: "chk_depositories_apy_range"
+    t.check_constraint "maturity_decision::text = ANY (ARRAY['undecided'::character varying, 'renew'::character varying, 'withdraw'::character varying]::text[])", name: "chk_depositories_maturity_decision"
   end
 
   create_table "enable_banking_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -894,6 +899,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "updated_at", null: false
     t.string "vector_store_endpoint"
     t.string "vector_store_id"
+    t.date "books_closed_on"
     t.index ["bills_feed_token"], name: "index_families_on_bills_feed_token", unique: true
     t.check_constraint "categorization_confidence_threshold >= 0::numeric AND categorization_confidence_threshold <= 1::numeric", name: "chk_families_categorization_confidence_threshold"
     t.check_constraint "categorization_shadow_rate >= 0::numeric AND categorization_shadow_rate <= 1::numeric", name: "chk_families_categorization_shadow_rate"
@@ -1058,6 +1064,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.uuid "publisher_id", null: false
     t.datetime "purge_completed_at"
     t.datetime "purge_requested_at"
+    t.jsonb "purge_requested_by"
     t.string "repair_reason"
     t.uuid "replaces_financekit_item_id"
     t.string "status", default: "pending_mapping", null: false
@@ -1624,6 +1631,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_kraken_items_on_family_id"
     t.index ["status"], name: "index_kraken_items_on_status"
+  end
+
+  create_table "ledger_changes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "account_id", null: false
+    t.uuid "entry_id", null: false
+    t.uuid "user_id"
+    t.uuid "impersonator_id"
+    t.string "user_name"
+    t.string "impersonator_name"
+    t.string "action", null: false
+    t.string "entry_type", null: false
+    t.date "entry_date", null: false
+    t.string "entry_name"
+    t.decimal "amount", precision: 19, scale: 4, null: false
+    t.string "currency", null: false
+    t.jsonb "field_changes", default: {}, null: false
+    t.date "closed_through"
+    t.datetime "created_at", null: false
+    t.index ["account_id", "created_at"], name: "index_ledger_changes_after_close", where: "(closed_through IS NOT NULL)"
+    t.index ["account_id", "created_at"], name: "index_ledger_changes_on_account_id_and_created_at"
+    t.index ["entry_id"], name: "index_ledger_changes_on_entry_id"
+    t.index ["family_id"], name: "index_ledger_changes_on_family_id"
+    t.index ["impersonator_id"], name: "index_ledger_changes_on_impersonator_id"
+    t.index ["user_id"], name: "index_ledger_changes_on_user_id"
+    t.check_constraint "action::text = ANY (ARRAY['added'::character varying, 'edited'::character varying, 'removed'::character varying]::text[])", name: "chk_ledger_changes_action"
   end
 
   create_table "llm_usages", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3029,6 +3062,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["status"], name: "index_trading212_items_on_status"
   end
 
+  create_table "transaction_questions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "transaction_id", null: false
+    t.uuid "asked_by_id"
+    t.text "question", null: false
+    t.text "answer"
+    t.datetime "answered_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["asked_by_id"], name: "index_transaction_questions_on_asked_by_id"
+    t.index ["transaction_id"], name: "index_transaction_questions_on_transaction_id"
+    t.index ["transaction_id"], name: "index_transaction_questions_open", where: "(answered_at IS NULL)"
+  end
+
+  create_table "transaction_reimbursements", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "transaction_id", null: false
+    t.string "owed_by"
+    t.date "reimbursed_on"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["transaction_id"], name: "index_transaction_reimbursements_on_transaction_id", unique: true
+  end
+
   create_table "transactions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "category_id"
     t.datetime "created_at", null: false
@@ -3500,6 +3555,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "trades", "securities"
   add_foreign_key "trading212_accounts", "trading212_items"
   add_foreign_key "trading212_items", "families"
+  add_foreign_key "transaction_questions", "transactions", on_delete: :cascade
+  add_foreign_key "transaction_questions", "users", column: "asked_by_id", on_delete: :nullify
+  add_foreign_key "transaction_reimbursements", "transactions", on_delete: :cascade
   add_foreign_key "transactions", "categories", on_delete: :nullify
   add_foreign_key "transactions", "merchants"
   add_foreign_key "transactions", "transfers"

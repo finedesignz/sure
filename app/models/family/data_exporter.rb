@@ -473,6 +473,7 @@ class Family::DataExporter
         }
         split_lines = serialize_split_lines_for_export(transaction.entry)
         transaction_data[:split_lines] = split_lines if split_lines.any?
+        transaction_data[:extra] = { "contribution" => transaction.contribution } if transaction.contribution.any?
 
         lines << {
           type: "Transaction",
@@ -493,6 +494,36 @@ class Family::DataExporter
             investment_contribution: transfer.investment_contribution_choice,
             created_at: transfer.created_at,
             updated_at: transfer.updated_at
+          }
+        }.to_json
+      end
+
+      # Follow-ups come after transactions so import can remap their transaction.
+      family_reimbursements.find_each do |reimbursement|
+        lines << {
+          type: "TransactionReimbursement",
+          data: {
+            id: reimbursement.id,
+            transaction_id: reimbursement.transaction_id,
+            owed_by: reimbursement.owed_by,
+            reimbursed_on: reimbursement.reimbursed_on,
+            created_at: reimbursement.created_at,
+            updated_at: reimbursement.updated_at
+          }
+        }.to_json
+      end
+
+      family_questions.find_each do |question|
+        lines << {
+          type: "TransactionQuestion",
+          data: {
+            id: question.id,
+            transaction_id: question.transaction_id,
+            question: question.question,
+            answer: question.answer,
+            answered_at: question.answered_at,
+            created_at: question.created_at,
+            updated_at: question.updated_at
           }
         }.to_json
       end
@@ -655,7 +686,7 @@ class Family::DataExporter
 
       child_entries.map do |child_entry|
         transaction = child_entry.entryable
-        {
+        line = {
           id: transaction.id,
           entry_id: child_entry.id,
           amount: child_entry.amount,
@@ -675,6 +706,8 @@ class Family::DataExporter
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }
+        line[:extra] = { "contribution" => transaction.contribution } if transaction.contribution.any?
+        line
       end
     end
 
@@ -698,6 +731,15 @@ class Family::DataExporter
 
     def family_transaction_ids
       @family_transaction_ids ||= exportable_transactions.select(:id)
+    end
+
+    # Split parents included: they are exported too, and keep their own questions.
+    def family_reimbursements
+      TransactionReimbursement.where(transaction_id: @family.transactions.select(:id))
+    end
+
+    def family_questions
+      TransactionQuestion.where(transaction_id: @family.transactions.select(:id))
     end
 
     def family_transfers

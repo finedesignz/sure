@@ -21,6 +21,22 @@ class BackfillRecurringHistoryJobTest < ActiveJob::TestCase
     )
   end
 
+  teardown { Current.reset }
+
+  test "attributes category changes during deferred backfill" do
+    @series.update_columns(category_id: categories(:food_and_drink).id)
+    activate_without_callbacks(@series)
+    user = users(:family_admin)
+    Current.session = user.sessions.create!
+    BackfillRecurringHistoryJob.perform_later(@series.id)
+    Current.reset
+
+    perform_enqueued_jobs(only: BackfillRecurringHistoryJob)
+
+    assert_equal @series.category_id, @entry.transaction.reload.category_id
+    assert_equal user, LedgerChange.edited.where(entry_id: @entry.id).sole.user
+  end
+
   test "links the past payment of a bill that is still active" do
     activate_without_callbacks(@series)
 

@@ -298,11 +298,13 @@ class BillsController < ApplicationController
     # and sortable. This is the power-user surface; the overview stays a
     # worklist.
     def load_all_series
+      @q = search_param_group.permit(:search, :status, :bill_type, :sort)
+
       scope = Current.family.recurring_transactions
                      .accessible_by(Current.user)
                      .includes(merchant: { logo_attachment: :blob })
 
-      if (search = params.dig(:q, :search)).present?
+      if (search = @q[:search]).present?
         pattern = "%#{ActiveRecord::Base.sanitize_sql_like(search)}%"
         scope = scope.left_joins(:merchant)
                      .where("recurring_transactions.name ILIKE :p OR merchants.name ILIKE :p", p: pattern)
@@ -313,7 +315,7 @@ class BillsController < ApplicationController
       # actually ask here, which is what is late and what is still owed. The
       # filter now speaks payment state, with the lifecycle values that still
       # matter (paused, ended) kept alongside.
-      status = params.dig(:q, :status)
+      status = @q[:status]
 
       if status.presence_in(LIFECYCLE_FILTERS)
         scope = scope.where(status: LIFECYCLE_STATUSES.fetch(status))
@@ -325,13 +327,13 @@ class BillsController < ApplicationController
         scope = scope.where.not(status: :ended)
       end
 
-      if (bill_type = params.dig(:q, :bill_type)).presence_in(RecurringTransaction.bill_types.keys)
+      if (bill_type = @q[:bill_type]).presence_in(RecurringTransaction.bill_types.keys)
         scope = scope.where(bill_type: bill_type)
       end
 
       scope = scope.includes(:recurring_occurrences) if status.presence_in(PAYMENT_FILTERS)
 
-      @all_series = case params.dig(:q, :sort)
+      @all_series = case @q[:sort]
       when "name" then scope.order(:name, :amount)
       when "amount" then scope.order(amount: :desc)
       else scope.order(status: :asc, next_expected_date: :asc)
@@ -344,8 +346,8 @@ class BillsController < ApplicationController
       # of telling the user to clear a filter they never set.
       @dismissed_series_hidden = @all_series.empty? &&
                                  status.blank? &&
-                                 params.dig(:q, :search).blank? &&
-                                 params.dig(:q, :bill_type).blank? &&
+                                 @q[:search].blank? &&
+                                 @q[:bill_type].blank? &&
                                  Current.family.recurring_transactions
                                                 .accessible_by(Current.user)
                                                 .ended

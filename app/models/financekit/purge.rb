@@ -20,28 +20,36 @@ class Financekit::Purge
     @item = item
   end
 
+  # Recorded under whoever asked for the discard, whichever job runs it.
   def perform!
-    counts = COUNT_KEYS.index_with(0)
-    @item.financekit_account_lineages.distinct.find_each do |lineage|
-      next counts["lineages_skipped"] += 1 if lineage.other_active_writer_than?(@item)
-      next if lineage.discarded?
+    requester = @item.purge_requested_by
+    return discard! unless requester
 
-      purge_lineage!(lineage, counts)
-    end
-    @item.update!(purge_completed_at: Time.current)
-    Financekit::Diagnostics.capture(item: @item, source: self.class.name,
-      message: "FinanceKit imported data discarded", event: "purge_completed", counts: counts)
-    counts
-  rescue StandardError => error
-    # purge_completed_at stays nil, so the sweep in FinancekitInboxJob tries
-    # again. Re-raised so the job's own retry sees it too: a deletion the family
-    # asked for should not be dropped on the floor quietly.
-    Financekit::Diagnostics.capture(item: @item, source: self.class.name, level: "error",
-      message: "FinanceKit discard failed", event: "purge_failed", error_class: error.class.name)
-    raise
+    LedgerAttributed.on_behalf_of(requester["actor_id"], requester["impersonator_id"]) { discard! }
   end
 
   private
+
+    def discard!
+      counts = COUNT_KEYS.index_with(0)
+      @item.financekit_account_lineages.distinct.find_each do |lineage|
+        next counts["lineages_skipped"] += 1 if lineage.other_active_writer_than?(@item)
+        next if lineage.discarded?
+
+        purge_lineage!(lineage, counts)
+      end
+      @item.update!(purge_completed_at: Time.current)
+      Financekit::Diagnostics.capture(item: @item, source: self.class.name,
+        message: "FinanceKit imported data discarded", event: "purge_completed", counts: counts)
+      counts
+    rescue StandardError => error
+      # purge_completed_at stays nil, so the sweep in FinancekitInboxJob tries
+      # again. Re-raised so the job's own retry sees it too: a deletion the family
+      # asked for should not be dropped on the floor quietly.
+      Financekit::Diagnostics.capture(item: @item, source: self.class.name, level: "error",
+        message: "FinanceKit discard failed", event: "purge_failed", error_class: error.class.name)
+      raise
+    end
 
     def purge_lineage!(lineage, counts)
       account = lineage.account

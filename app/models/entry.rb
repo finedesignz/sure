@@ -1,5 +1,5 @@
 class Entry < ApplicationRecord
-  include Monetizable, Enrichable
+  include Monetizable, Enrichable, ChangeTracking
 
   TRUTHY_VALUES = [ true, "true", "1", 1 ].freeze
   private_constant :TRUTHY_VALUES
@@ -19,6 +19,7 @@ class Entry < ApplicationRecord
   # and leaves the other leg behind as a standalone entry, so the transfer has
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
+  class SplitPartPaidBackError < StandardError; end
 
   attr_accessor :unsplitting
 
@@ -281,9 +282,14 @@ class Entry < ApplicationRecord
           Transaction.where(id: Entry.where(id: ids).select(:entryable_id))
             .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", AUTO_EXCLUDED_PENDING_KEY ])
           count = Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
+          LedgerChange.capture_entries(ids, action: "edited") { { "excluded" => [ false, true ] } }
         end
       else
-        stale_entries.update_all(excluded: true, updated_at: Time.current)
+        transaction do
+          ids = stale_entries.order(:id).lock("FOR UPDATE OF entries").pluck(:id)
+          count = Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
+          LedgerChange.capture_entries(ids, action: "edited") { { "excluded" => [ false, true ] } }
+        end
       end
       Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
     end
@@ -361,7 +367,14 @@ class Entry < ApplicationRecord
         stats[:reconciled] += 1
 
         unless dry_run
-          pending_entry.update!(excluded: true)
+          transaction do
+            Transaction.where(id: [ pending_entry.entryable_id, posted_match.entryable_id ]).order(:id).lock.load
+            pending_entry.transaction.carry_over_followups(from: pending_entry.transaction, to: posted_match.transaction)
+            if posted_match.transaction.reimbursement.present? || posted_match.transaction.questions.exists?
+              posted_match.mark_user_modified!
+            end
+            pending_entry.update!(excluded: true)
+          end
           Rails.logger.info("Reconciled pending→posted duplicate: excluded entry #{pending_entry.id} (#{pending_entry.name}) matched to #{posted_match.id}")
         end
         next
@@ -787,7 +800,9 @@ class Entry < ApplicationRecord
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],
           kind: entryable.try(:kind),
-          investment_activity_label: entryable.try(:investment_activity_label)
+          investment_activity_label: entryable.try(:investment_activity_label),
+          # How the parent counts toward a contribution limit holds for each part.
+          extra: entryable.try(:extra)&.slice("contribution") || {}
         )
         if lock_attributes
           locked_at = Time.current
@@ -838,6 +853,7 @@ class Entry < ApplicationRecord
   def unsplit!
     self.class.transaction do
       refuse_while_split_part_transferred!
+      refuse_while_split_part_paid_back!
 
       child_entries.each do |child|
         child.unsplitting = true
@@ -1111,6 +1127,14 @@ class Entry < ApplicationRecord
       Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
       Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
       raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
+    end
+
+    # Removing a split deletes its parts, and with them the record of what was
+    # paid back, leaving the whole to be owed again.
+    def refuse_while_split_part_paid_back!
+      return unless TransactionReimbursement.paid.exists?(transaction_id: split_part_transaction_ids)
+
+      raise SplitPartPaidBackError, "Clear the paid back date on a split part before changing the split"
     end
 
     def split_part_transaction_ids

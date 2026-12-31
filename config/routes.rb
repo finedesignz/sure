@@ -499,8 +499,14 @@ Rails.application.routes.draw do
     get :picker, on: :collection
   end
 
+  # Yearly payments by merchant, for preparing 1099s.
+  resources :vendor_payments, only: %i[index show]
+
   # Hub page fronting budgets + goals under a single "Plan" nav entry.
   resource :plan, only: :show
+
+  get "change_history", to: "ledger_changes#index", as: :change_history
+  patch "change_history", to: "ledger_changes#update"
 
   # Family-wide investment hub, built on the Reports section framework.
   resource :portfolio, only: :show do
@@ -611,6 +617,10 @@ Rails.application.routes.draw do
     resource :bulk_deletion, only: :create
     resource :merchant_filter, only: :show
     resource :bulk_update, only: %i[new create]
+    resources :reimbursements, only: :index do
+      post :settle, on: :collection
+    end
+    resources :questions, only: :index
     resource :categorize, only: %i[show create] do
       patch :assign_entry, on: :collection
       get :preview_rule, on: :collection
@@ -622,6 +632,8 @@ Rails.application.routes.draw do
     resource :transfer_match, only: %i[new create destroy]
     resource :pending_duplicate_merges, only: %i[new create]
     resource :category, only: :update, controller: :transaction_categories
+    resource :reimbursement, only: :update, controller: :transaction_reimbursements
+    resources :questions, only: %i[create update destroy], controller: :transaction_questions
     resources :attachments, only: %i[show create destroy], controller: :transaction_attachments
 
     collection do
@@ -794,6 +806,10 @@ Rails.application.routes.draw do
   end
 
   resources :depositories, only: %i[new create edit update]
+  resources :cds, only: %i[index edit update]
+  get "contributions", to: "contributions#show", as: :contributions
+  patch "contributions/profiles/:user_id", to: "contributions#profile", as: :contribution_profile
+  patch "contributions/entries/:id", to: "contributions#update", as: :contribution_entry
   resources :investments, only: %i[new create edit update]
   resources :properties, only: %i[new create edit update] do
     member do

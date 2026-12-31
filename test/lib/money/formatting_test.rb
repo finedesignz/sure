@@ -62,7 +62,9 @@ class Money::FormattingTest < ActiveSupport::TestCase
 
   private
     def assert_same_as_number_to_currency(money, locale, options = {})
-      expected = ActiveSupport::NumberHelper.number_to_currency(money.amount, money.format_options(locale).merge(options))
+      # Money keeps the currency's precision even where the locale (hu) rounds
+      # every number to significant digits.
+      expected = ActiveSupport::NumberHelper.number_to_currency(money.amount, money.format_options(locale).merge(significant: false, **options))
       assert_equal expected, money.format(options), "#{locale} #{money.currency.iso_code} #{money.amount.to_s("F")} #{options}"
     end
 end

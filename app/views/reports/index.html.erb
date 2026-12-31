@@ -1,6 +1,6 @@
 <% content_for :page_header do %>
   <div class="space-y-4 mb-6">
-    <header class="flex justify-between items-center text-primary font-medium gap-4">
+    <header class="flex flex-wrap justify-between items-center text-primary font-medium gap-4">
       <div class="space-y-1">
         <h1 class="text-xl lg:text-3xl font-medium text-primary">
           <%= t("reports.index.title") %>
@@ -16,6 +16,14 @@
           <%= flash[:alert] %>
         </div>
       <% end %>
+
+      <%= render DS::Link.new(
+        text: t("vendor_payments.reports_link"),
+        variant: "outline",
+        icon: "receipt",
+        href: vendor_payments_path,
+        class: "ml-auto"
+      ) %>
 
       <%# Print Report Button %>
         <%= link_to print_reports_path(period_type: @period_type, start_date: @start_date, end_date: @end_date, **reports_filter_params),

@@ -7,8 +7,10 @@ module AutoSync
 
   private
     def sync_family
-      Current.family.request_plaid_transactions_refreshes_later(source: "AutoSync")
-      Current.family.sync_later
+      LedgerAttributed.unattended do
+        Current.family.request_plaid_transactions_refreshes_later(source: "AutoSync")
+        Current.family.sync_later
+      end
     end
 
     def family_needs_auto_sync?

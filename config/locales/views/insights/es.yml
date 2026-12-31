@@ -50,6 +50,7 @@ es:
       loan_payment_change: Cuota del préstamo
       bank_fees: Comisiones
       fixed_commitments_ratio: Compromisos fijos
+      cd_maturity: Vencimiento de depósito
     meta:
       next_n_days:
         one: Próximo día
@@ -75,6 +76,9 @@ es:
       fee_charges:
         one: "%{count} cargo"
         other: "%{count} cargos"
+      cd_days_left:
+        one: "%{count} día"
+        other: "%{count} días"
     actions:
       spending_anomaly: Ver transacciones de %{category}
       cash_flow_warning: Revisar transacciones recurrentes
@@ -88,6 +92,7 @@ es:
       loan_payment_change: Ver préstamo
       bank_fees: Ver comisiones
       fixed_commitments_ratio: Revisar transacciones recurrentes
+      cd_maturity: Abrir registro de depósitos
     titles:
       spending_anomaly:
         above: El gasto en %{category} va en aumento
@@ -114,6 +119,9 @@ es:
       fixed_commitments_ratio:
         up: Tus compromisos fijos pesan más en tus ingresos
         over_half: Tus compromisos fijos ya se llevan la mitad o más de tus ingresos
+      cd_maturity:
+        upcoming: "%{account} vence pronto"
+        matured: "%{account} ha vencido"
     templates:
       spending_anomaly:
         above: Vas camino de gastar %{projected_spend} en %{category} este mes, aproximadamente un %{deviation_pct}% más que tu promedio mensual reciente de %{baseline_spend}.
@@ -141,6 +149,11 @@ es:
         recurring: "%{account} acumula %{amount} en comisiones en los últimos %{days} días."
         new: "%{account} acumula %{amount} en comisiones en los últimos %{days} días, y ninguna en los %{days} días anteriores."
       fixed_commitments_ratio: "Tus compromisos recurrentes, %{commitments} al mes, se llevan el %{current_ratio}% de tus ingresos mensuales habituales (%{income}), frente al %{previous_ratio}% de hace seis meses. %{explanation}"
+      cd_maturity:
+        matured: "%{account} (%{balance}) venció el %{matures_on} y no se ha registrado si renovar o retirar."
+        upcoming_undecided: "%{account} (%{balance}) vence el %{matures_on}, dentro de %{days_left}. Decide si renovarlo o retirarlo."
+        upcoming_renew: "%{account} (%{balance}) vence el %{matures_on}, dentro de %{days_left}. Has registrado que se renovará."
+        upcoming_withdraw: "%{account} (%{balance}) vence el %{matures_on}, dentro de %{days_left}. Has registrado que se retirará."
     fixed_commitments_ratio:
       contributors: "Lo que más ha cambiado: %{list}."
       contributor:

@@ -1,6 +1,7 @@
 class TransactionsController < ApplicationController
   include EntryableResource
   include FilterClearable
+  include TransactionFollowupLists
 
   before_action :set_entry_for_unlock, only: :unlock
   before_action :set_entry_for_tags, only: :update_tags
@@ -119,8 +120,8 @@ class TransactionsController < ApplicationController
   def clear_filter
     updated_params = {
       "q" => without_cleared_filter(search_params),
-      "page" => params[:page],
-      "per_page" => params[:per_page]
+      "page" => carried_page_params[:page],
+      "per_page" => carried_page_params[:per_page] || stored_params["per_page"]
     }
 
     # Add flag to indicate filters were explicitly cleared
@@ -253,6 +254,7 @@ class TransactionsController < ApplicationController
               partial: "entries/entry",
               locals: { entry: @entry, in_split_group: in_split_group }
             ),
+            followup_list_stream,
             *flash_notification_stream_items
           ].compact
         end
@@ -864,7 +866,7 @@ class TransactionsController < ApplicationController
     # Permitted search filters from the q param, with blank values and
     # unsupported ai_status / attachment_status values dropped.
     def search_params
-      cleaned_params = params.fetch(:q, {})
+      cleaned_params = search_param_group
               .permit(
                 :start_date, :end_date, :search, :amount,
                 :amount_operator, :active_accounts_only, :budget_id, :books_check,
@@ -903,8 +905,8 @@ class TransactionsController < ApplicationController
         Current.session.update!(
           prev_transaction_page_params: {
             q: search_params,
-            page: params[:page],
-            per_page: params[:per_page].presence || stored_params["per_page"]
+            page: carried_page_params[:page],
+            per_page: carried_page_params[:per_page] || stored_params["per_page"]
           }
         )
       end

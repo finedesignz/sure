@@ -45,6 +45,9 @@ class Sync < ApplicationRecord
     ).where("COALESCE((syncs.data ->> 'balances_only')::boolean, false) = false")
   }
 
+  # A sync remembers who asked for it: its work, and the post-sync that
+  # another sync's job may end up running, are recorded under that person.
+  before_create :remember_requester
   after_commit :update_family_sync_timestamp, on: [ :create, :update ]
 
   serialize :sync_stats, coder: JSON
@@ -272,7 +275,7 @@ class Sync < ApplicationRecord
           end
 
           begin
-            syncable.perform_sync(self)
+            as_requester { syncable.perform_sync(self) }
           rescue => e
             # Re-check state under a row lock (with_lock reloads): the sync may
             # have been terminalized externally (marked stale by SyncCleanerJob)
@@ -330,34 +333,37 @@ class Sync < ApplicationRecord
 
   # Finalizes the current sync AND parent (if it exists)
   def finalize_if_all_children_finalized
-    Sync.transaction do
-      lock!
+    # Around the whole transaction: post-sync also defers work to its commit.
+    as_requester do
+      Sync.transaction do
+        lock!
 
-      # Eagerly load children once so that all_children_finalized? and
-      # has_failed_children? can filter in-memory without additional DB queries.
-      children.load
+        # Eagerly load children once so that all_children_finalized? and
+        # has_failed_children? can filter in-memory without additional DB queries.
+        children.load
 
-      # If this is the "parent" and there are still children running, don't finalize.
-      return unless all_children_finalized?
+        # If this is the "parent" and there are still children running, don't finalize.
+        return unless all_children_finalized?
 
-      if syncing?
-        if cancel_requested_at?
-          # User asked for cancellation while work was in flight. Whatever
-          # children completed keep their data; the tree resolves to stale
-          # (which also skips post-sync below).
-          mark_stale!
-        elsif has_failed_children?
-          fail!
-        else
-          complete!
+        if syncing?
+          if cancel_requested_at?
+            # User asked for cancellation while work was in flight. Whatever
+            # children completed keep their data; the tree resolves to stale
+            # (which also skips post-sync below).
+            mark_stale!
+          elsif has_failed_children?
+            fail!
+          else
+            complete!
+          end
         end
-      end
 
-      # If we make it here, the sync is finalized.  Run post-sync, regardless of failure/success —
-      # unless the sync was terminalized externally (marked stale by SyncCleanerJob while its job
-      # was still running). A stale sync's job has been written off: re-running transfer matching,
-      # rules, and broadcasts for it would apply side effects for work the system already abandoned.
-      perform_post_sync unless stale?
+        # If we make it here, the sync is finalized.  Run post-sync, regardless of failure/success —
+        # unless the sync was terminalized externally (marked stale by SyncCleanerJob while its job
+        # was still running). A stale sync's job has been written off: re-running transfer matching,
+        # rules, and broadcasts for it would apply side effects for work the system already abandoned.
+        perform_post_sync unless stale?
+      end
     end
 
     # If this sync has a parent, try to finalize it so the child status propagates up the chain.
@@ -581,6 +587,17 @@ class Sync < ApplicationRecord
       )
     end
 
+    def remember_requester
+      actor_id, impersonator_id = LedgerAttributed.requester_ids
+      return unless actor_id
+
+      self.data = (data || {}).merge({ "ledger_actor_id" => actor_id, "ledger_impersonator_id" => impersonator_id }.compact)
+    end
+
+    def as_requester(&block)
+      LedgerAttributed.on_behalf_of(data&.dig("ledger_actor_id"), data&.dig("ledger_impersonator_id"), &block)
+    end
+
     def syncable_execution_lock_key
       # Same keying scheme as the other advisory-locked code paths in this app.
       Digest::MD5.hexdigest("sync:#{syncable_type}:#{syncable_id}").to_i(16) % (2**62)
@@ -630,7 +647,7 @@ class Sync < ApplicationRecord
       # window covers the request; one being finalized is skipped (SKIP
       # LOCKED) and a new sync is queued.
       running = syncable.syncs.visible.where(status: "syncing").first
-      syncable.sync_later unless running&.request_full_resync_while_running
+      as_requester { syncable.sync_later } unless running&.request_full_resync_while_running
 
       update_column(:full_resync_requested, false)
     rescue => e

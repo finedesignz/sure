@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus";
 import * as d3 from "d3";
+import axisColumnWidth from "utils/axis_column";
 import {
   CHART_TOOLTIP_CLASSES,
   CHART_TOOLTIP_CONTEXT_CLASSES,
@@ -20,6 +21,9 @@ export default class extends Controller {
 
   connect() {
     this._install();
+    // The amounts are measured to size their column, so measure again whenever
+    // a font arrives and replaces the fallback they were measured in.
+    document.fonts?.addEventListener("loadingdone", this._reinstall);
     document.addEventListener("turbo:load", this._reinstall);
     this._resizeObserver = new ResizeObserver(() => this._reinstall());
     this._resizeObserver.observe(this.element);
@@ -28,6 +32,7 @@ export default class extends Controller {
   disconnect() {
     this._teardown();
     document.removeEventListener("turbo:load", this._reinstall);
+    document.fonts?.removeEventListener("loadingdone", this._reinstall);
     this._resizeObserver?.disconnect();
   }
 
@@ -62,7 +67,6 @@ export default class extends Controller {
       bottom: showYearRow ? 44 : 28,
       left: 56,
     };
-    const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
 
     const svg = d3
@@ -71,20 +75,6 @@ export default class extends Controller {
       .attr("width", width)
       .attr("height", height)
       .attr("viewBox", [0, 0, width, height]);
-
-    const group = svg
-      .append("g")
-      .attr("transform", `translate(${margin.left},${margin.top})`);
-
-    const x = d3
-      .scalePoint()
-      .domain(d3.range(points))
-      .range([0, innerWidth])
-      .padding(0.15);
-
-    // One bucket (for example Year on a one-year period) has no line to draw.
-    // Centre its dot and label so the total is still visible.
-    const xAt = (index) => (points === 1 ? innerWidth / 2 : x(index));
 
     const maxValue =
       d3.max(series, (s) => d3.max(s.values, (v) => Number(v.value) || 0)) || 0;
@@ -100,6 +90,33 @@ export default class extends Controller {
       ])
       .nice()
       .range([innerHeight, 0]);
+
+    // Amounts sit left of the plot, in a column that grows for long ones.
+    margin.left = axisColumnWidth(
+      svg,
+      y.ticks(4).map((tick) => this._formatCompact(tick)),
+      { base: margin.left, padding: 8, styles: { "font-size": "11px" } },
+    );
+    const innerWidth = width - margin.left - margin.right;
+    // A plot narrower than its amounts isn't worth drawing.
+    if (innerWidth < margin.left) {
+      this._teardown();
+      return;
+    }
+
+    const group = svg
+      .append("g")
+      .attr("transform", `translate(${margin.left},${margin.top})`);
+
+    const x = d3
+      .scalePoint()
+      .domain(d3.range(points))
+      .range([0, innerWidth])
+      .padding(0.15);
+
+    // One bucket (for example Year on a one-year period) has no line to draw.
+    // Centre its dot and label so the total is still visible.
+    const xAt = (index) => (points === 1 ? innerWidth / 2 : x(index));
 
     this._drawGrid(group, y, innerWidth);
 

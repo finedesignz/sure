@@ -33,6 +33,54 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Depository", account.accountable_type
   end
 
+  test "restores the term of a certificate of deposit" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: {
+          id: "old-account-cd",
+          name: "Test CD",
+          balance: "5000.00",
+          currency: "USD",
+          accountable_type: "Depository",
+          accountable: { subtype: "cd", maturity_date: "2027-03-01", apy: "4.25", maturity_decision: "renew" }
+        }
+      }
+    ])
+
+    result = Family::DataImporter.new(@family, ndjson).import!
+
+    cd = Account.find(result[:account_ids].first).accountable
+    assert_equal Date.new(2027, 3, 1), cd.maturity_date
+    assert_equal BigDecimal("4.25"), cd.apy
+    assert_equal "renew", cd.maturity_decision
+  end
+
+  test "round trips contribution labels and split designations through full export" do
+    source_family = Family.create!(name: "Source Contribution Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    ira = source_family.accounts.create!(name: "Round Trip IRA", balance: 1000, currency: "USD", accountable: Investment.new(subtype: "ira"))
+    ira.entries.create!(date: Date.new(2026, 3, 2), amount: -400, name: "Labeled", currency: "USD",
+                        entryable: Transaction.new(investment_activity_label: "Contribution"))
+    deposit = ira.entries.create!(date: Date.new(2026, 3, 3), amount: -500, name: "Payroll", currency: "USD",
+                                  entryable: Transaction.new)
+    own, match = deposit.split!([ { name: "Own", amount: -300 }, { name: "Match", amount: -200 } ])
+    own.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employee")
+    match.entryable.designate_contribution!(counted: true, tax_year: 2026, source: "employer")
+    bonus = ira.entries.create!(date: Date.new(2026, 3, 4), amount: -900, name: "Bonus", currency: "USD",
+                                entryable: Transaction.new(investment_activity_label: "Contribution"))
+    _, cleared = bonus.split!([ { name: "Kept", amount: -100 }, { name: "Cleared", amount: -800 } ])
+    cleared.entryable.update!(investment_activity_label: "")
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
+
+    entries = @family.accounts.find_by!(name: "Round Trip IRA").entries.index_by(&:name)
+    assert_equal "Contribution", entries["Labeled"].entryable.investment_activity_label
+    assert_equal "employee", entries["Own"].entryable.contribution["source"]
+    assert_equal "employer", entries["Match"].entryable.contribution["source"]
+    assert_equal "Contribution", entries["Kept"].entryable.investment_activity_label
+    assert_nil entries["Cleared"].entryable.investment_activity_label.presence
+  end
+
   test "round trips loan terms through full export" do
     source_family = Family.create!(name: "Source Loan Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(

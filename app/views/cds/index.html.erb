@@ -1,0 +1,28 @@
+<%= content_for :page_title, t(".title") %>
+
+<% if @accounts.empty? %>
+  <%= render DS::EmptyState.new(icon: "calendar-clock", title: t(".empty_title"), description: t(".empty_description")) %>
+<% else %>
+  <%= render DS::Table.new(rows: @accounts, label: t(".title")) do |table| %>
+    <% table.with_column(t(".account"), row_header: true) { |account| link_to account.name, account_path(account), class: "font-medium text-primary hover:underline" } %>
+    <% table.with_column(t(".balance"), numeric: true, class: "privacy-sensitive") { |account| account.balance_money.format } %>
+    <% table.with_column(t(".apy"), numeric: true) { |account| account.accountable.apy ? number_to_percentage(account.accountable.apy, precision: 3, strip_insignificant_zeros: true) : "—" } %>
+    <% table.with_column(t(".maturity_date")) { |account| account.accountable.maturity_date ? l(account.accountable.maturity_date, format: :long) : "—" } %>
+    <% table.with_column(t(".time_left")) do |account| %>
+      <% if account.accountable.matured? && account.accountable.maturity_undecided? %>
+        <%= render DS::Pill.new(label: cd_time_left(account.accountable), tone: :warning, marker: false) %>
+      <% else %>
+        <%= cd_time_left(account.accountable) %>
+      <% end %>
+    <% end %>
+    <% table.with_column(t(".estimated_interest"), numeric: true, class: "privacy-sensitive") { |account| account.accountable.estimated_interest(account.balance_money)&.format || "—" } %>
+    <% table.with_column(t(".decision")) { |account| t("cds.decisions.#{account.accountable.maturity_decision}") } %>
+    <% table.with_column(t(".actions"), align: :right) do |account| %>
+      <% if @writable_account_ids.include?(account.id) %>
+        <%= render DS::Link.new(text: t(".edit"), href: edit_cd_path(account), variant: "ghost", size: :sm, frame: :modal, aria: { label: t(".edit_account", account: account.name) }) %>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <p class="text-xs text-secondary"><%= t(".estimate_note") %></p>
+<% end %>

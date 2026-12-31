@@ -1,6 +1,8 @@
 require "test_helper"
 
 class TradeRepublicRepairJobTest < ActiveJob::TestCase
+  teardown { Current.reset }
+
   test "skips provider accounts linked to a disabled account" do
     item = trade_republic_items(:configured_item)
     item.trade_republic_accounts.destroy_all
@@ -32,8 +34,14 @@ class TradeRepublicRepairJobTest < ActiveJob::TestCase
       { id: "evt_sek", timestamp: "2026-08-01T10:00:00Z", category: "PAYMENT_RECEIVED", detail: { amount: "500.00", currency: "SEK" } }
     ])
 
-    TradeRepublicRepairJob.perform_now(item)
+    user = users(:family_admin)
+    Current.session = user.sessions.create!
+    TradeRepublicRepairJob.perform_later(item)
+    Current.reset
+    perform_enqueued_jobs(only: TradeRepublicRepairJob)
 
+    entry = account.entries.find_by!(currency: "SEK")
+    assert_equal user, LedgerChange.added.where(entry_id: entry.id).sole.user
     assert account.entries.where(currency: "SEK").exists?
     assert_includes Family.find(item.family.id).currencies_without_exchange_rate, "SEK"
   end

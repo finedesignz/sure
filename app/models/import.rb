@@ -91,6 +91,16 @@ class Import < ApplicationRecord
 
   AMOUNT_TYPE_STRATEGIES = %w[signed_amount custom_column].freeze
 
+  # Labels saved while headers still carried a byte order mark must keep matching.
+  %w[
+    account amount category currency date entity_type exchange_operating_mic name notes price qty tags ticker
+  ].each do |column|
+    define_method("#{column}_col_label") do
+      label = super()
+      label && self.class.without_bom(label)
+    end
+  end
+
   belongs_to :family
   belongs_to :account, optional: true
   belongs_to :account_statement, optional: true
@@ -224,12 +234,18 @@ class Import < ApplicationRecord
 
     def parse_csv_str(csv_str, col_sep: ",")
       CSV.parse(
-        normalize_line_endings(csv_str).strip,
+        without_bom(normalize_line_endings(csv_str)).strip,
         headers: true,
         col_sep: col_sep,
         converters: [ ->(str) { str&.strip } ],
         liberal_parsing: true
       )
+    end
+
+    # Drops a leading UTF-8 byte order mark, whatever encoding the bytes are
+    # tagged with. It would otherwise become part of the first header.
+    def without_bom(str)
+      str.delete_prefix("\uFEFF".b.force_encoding(str.encoding))
     end
 
     # Ruby's CSV auto-detects the row separator from the first newline it sees
@@ -825,7 +841,7 @@ class Import < ApplicationRecord
     end
 
     def normalize_header(header)
-      header.to_s.strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
+      self.class.without_bom(header.to_s).strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
     end
 
     def parsed_csv
@@ -857,9 +873,21 @@ class Import < ApplicationRecord
 
       # First, normalize spaces and remove any characters that aren't numbers, delimiters, separators, or minus signs
       sanitized = value.to_s.strip
+      # Some banks write the minus sign as U+2212, which the cleanup below would
+      # drop. With a type column the direction comes from that column instead.
+      # Replaced byte for byte: the cell can be tagged as binary.
+      unless amount_type_strategy == "custom_column"
+        # Only ahead of the digits: a trailing mark is left for the cleanup below,
+        # as turning it into "-" would make the whole value unreadable.
+        sanitized = sanitized.b.gsub(/\xE2\x88\x92(?=[^0-9]*[0-9])/n, "-").force_encoding(sanitized.encoding)
+      end
 
       # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
-      negative = false
+      # On a signed column a trailing minus is accounting notation too.
+      # A mark right after a decimal or thousands mark, as in "5,-", is not one.
+      trailing_minus = /(\d[^\d\-.,]*)(?:-|\xE2\x88\x92)([^\d\-]*)\z/n
+      negative = parentheses_negative && sanitized.b.match?(trailing_minus)
+      sanitized = sanitized.b.sub(trailing_minus, '\1\2').force_encoding(sanitized.encoding) if negative
       if parentheses_negative && (wrapped = sanitized.match(/\A[^\d()\-]*\(([^()]*)\)[^\d()\-]*\z/))
         negative = true
         sanitized = wrapped[1].strip
