@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_040000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_003000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1059,6 +1059,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_040000) do
     t.uuid "publisher_id", null: false
     t.datetime "purge_completed_at"
     t.datetime "purge_requested_at"
+    t.jsonb "purge_requested_by"
     t.string "repair_reason"
     t.uuid "replaces_financekit_item_id"
     t.string "status", default: "pending_mapping", null: false
