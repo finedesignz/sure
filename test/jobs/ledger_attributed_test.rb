@@ -195,6 +195,25 @@ class LedgerAttributedTest < ActiveJob::TestCase
     assert_equal user.id, resync.data["ledger_actor_id"]
   end
 
+  test "work a post-sync defers to the commit keeps the requester" do
+    user = users(:family_admin)
+    account = accounts(:depository)
+    Current.session = user.sessions.create!
+    sync = account.syncs.create!
+    Current.reset
+    Account::Syncer.any_instance.stubs(:perform_sync)
+    Account::Syncer.any_instance.stubs(:perform_post_sync).with do
+      ActiveRecord.after_all_transactions_commit do
+        account.entries.create!(name: "Deferred", amount: 1, currency: "USD", date: Date.current, entryable: Transaction.new)
+      end
+      true
+    end
+
+    sync.perform
+
+    assert_equal user, LedgerChange.where(entry_name: "Deferred").sole.user
+  end
+
   test "work started without the user asking carries nobody" do
     Current.session = users(:family_admin).sessions.create!
 

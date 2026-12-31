@@ -333,34 +333,37 @@ class Sync < ApplicationRecord
 
   # Finalizes the current sync AND parent (if it exists)
   def finalize_if_all_children_finalized
-    Sync.transaction do
-      lock!
+    # Around the whole transaction: post-sync also defers work to its commit.
+    as_requester do
+      Sync.transaction do
+        lock!
 
-      # Eagerly load children once so that all_children_finalized? and
-      # has_failed_children? can filter in-memory without additional DB queries.
-      children.load
+        # Eagerly load children once so that all_children_finalized? and
+        # has_failed_children? can filter in-memory without additional DB queries.
+        children.load
 
-      # If this is the "parent" and there are still children running, don't finalize.
-      return unless all_children_finalized?
+        # If this is the "parent" and there are still children running, don't finalize.
+        return unless all_children_finalized?
 
-      if syncing?
-        if cancel_requested_at?
-          # User asked for cancellation while work was in flight. Whatever
-          # children completed keep their data; the tree resolves to stale
-          # (which also skips post-sync below).
-          mark_stale!
-        elsif has_failed_children?
-          fail!
-        else
-          complete!
+        if syncing?
+          if cancel_requested_at?
+            # User asked for cancellation while work was in flight. Whatever
+            # children completed keep their data; the tree resolves to stale
+            # (which also skips post-sync below).
+            mark_stale!
+          elsif has_failed_children?
+            fail!
+          else
+            complete!
+          end
         end
-      end
 
-      # If we make it here, the sync is finalized.  Run post-sync, regardless of failure/success —
-      # unless the sync was terminalized externally (marked stale by SyncCleanerJob while its job
-      # was still running). A stale sync's job has been written off: re-running transfer matching,
-      # rules, and broadcasts for it would apply side effects for work the system already abandoned.
-      perform_post_sync unless stale?
+        # If we make it here, the sync is finalized.  Run post-sync, regardless of failure/success —
+        # unless the sync was terminalized externally (marked stale by SyncCleanerJob while its job
+        # was still running). A stale sync's job has been written off: re-running transfer matching,
+        # rules, and broadcasts for it would apply side effects for work the system already abandoned.
+        perform_post_sync unless stale?
+      end
     end
 
     # If this sync has a parent, try to finalize it so the child status propagates up the chain.
@@ -623,7 +626,7 @@ class Sync < ApplicationRecord
 
     def perform_post_sync
       Rails.logger.info("Performing post-sync for #{syncable_type} (#{syncable.id})")
-      as_requester { syncable.perform_post_sync(self) }
+      syncable.perform_post_sync(self)
       syncable.broadcast_sync_complete
     rescue => e
       Rails.logger.error("Error performing post-sync for #{syncable_type} (#{syncable.id}): #{e.message}")
