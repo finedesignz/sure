@@ -162,8 +162,8 @@ class ChartSidebarResizeTest < ApplicationSystemTestCase
     end
   end
 
-  # D3 axes ask for the machine's generic sans-serif, which made the labels, and
-  # how many of them fit, differ from one machine to the next.
+  # Axis labels use the app's font rather than the machine's generic sans-serif
+  # that D3 axes ask for, so which labels fit is the same on every machine.
   test "chart axis labels use the app's font" do
     assert_selector "#main [data-controller~='bar-chart'] svg .tick text"
     assert_selector "#main [data-controller~='spending-chart'] svg .tick text"
