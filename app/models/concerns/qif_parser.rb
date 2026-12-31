@@ -695,7 +695,7 @@ module QifParser
     return nil if amount_str.blank?
 
     cleaned = normalize_amount(amount_str)
-    comma = cleaned.match?(DECIMAL_COMMA_AMOUNT) || (decimal_comma && !cleaned.match?(DECIMAL_POINT_AMOUNT))
+    comma = cleaned.match?(DECIMAL_COMMA_AMOUNT) || (decimal_comma && cleaned.match?(WELL_FORMED_COMMA_AMOUNT) && !cleaned.match?(DECIMAL_POINT_AMOUNT))
     return nil if comma && !cleaned.match?(WELL_FORMED_COMMA_AMOUNT)
 
     cleaned = comma ? cleaned.delete(".").tr(",", ".") : cleaned.delete(",")
@@ -750,6 +750,13 @@ module QifParser
     price  = parse_qif_amount(record["I"], decimal_comma: decimal_comma)
     qty    = parse_qif_amount(record["Q"], decimal_comma: decimal_comma)
     amount = parse_qif_amount(record["T"] || record["U"], decimal_comma: decimal_comma)
+
+    # "10.125" shares in a comma-decimal file could be read either way, so keep
+    # the reading that agrees with price times quantity.
+    if decimal_comma && price && amount
+      readings = [ qty, parse_qif_amount(record["Q"]) ].compact
+      qty = readings.min_by { |reading| (reading.to_d.abs * price.to_d.abs - amount.to_d.abs).abs }
+    end
 
     category, tags = parse_category_and_tags(record["L"])
 

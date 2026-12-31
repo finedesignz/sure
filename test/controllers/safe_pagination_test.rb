@@ -159,4 +159,13 @@ class SafePaginationTest < ActionDispatch::IntegrationTest
 
     assert_equal "30", users(:family_admin).sessions.order(:created_at).last.reload.prev_transaction_page_params["per_page"]
   end
+
+  test "a hand-edited account tab or statement year does not break the page" do
+    [ { tab: [ "a" ] }, { tab: { a: "1" } }, { tab: "statements", statement_year: [ "a" ] },
+      { tab: "statements", statement_year: { a: "1" } } ].each do |query|
+      get account_path(accounts(:depository), query)
+
+      assert_response :success, query.inspect
+    end
+  end
 end

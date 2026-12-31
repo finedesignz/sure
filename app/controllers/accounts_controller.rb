@@ -83,7 +83,7 @@ class AccountsController < ApplicationController
       [ @account.name, nil ]
     ]
     @chart_view = params[:chart_view].presence_in(CHART_VIEWS) || "balance"
-    @tab = params[:tab]
+    @tab = params[:tab].to_s.presence
     # One reference date for everything on the page that is date-sensitive:
     # the chart, its projection, the cards and the Schedule tab. Read
     # separately, a render crossing midnight shows a chart projecting from one
@@ -576,7 +576,7 @@ class AccountsController < ApplicationController
     def build_statement_tab_data
       return unless statement_tab_active?
 
-      @statement_coverage = AccountStatement::Coverage.for_year(@account, params[:statement_year])
+      @statement_coverage = AccountStatement::Coverage.for_year(@account, params[:statement_year].to_s)
       @account_statements = @account.account_statements.with_attached_original_file.by_period.to_a
       @statement_reconciliation_statuses = AccountStatement.reconciliation_statuses_for(@account_statements, account: @account)
       permission = @account.permission_for(Current.user)

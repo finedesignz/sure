@@ -883,7 +883,8 @@ class Import < ApplicationRecord
       end
 
       # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
-      negative = false
+      # On a signed column a trailing minus is accounting notation too.
+      negative = parentheses_negative && sanitized.b.match?(/\d[^\d]*\xE2\x88\x92[^\d]*\z/n)
       if parentheses_negative && (wrapped = sanitized.match(/\A[^\d()\-]*\(([^()]*)\)[^\d()\-]*\z/))
         negative = true
         sanitized = wrapped[1].strip

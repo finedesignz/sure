@@ -54,6 +54,23 @@ class QifAmountParsingTest < ActiveSupport::TestCase
     assert_equal [ "-1234." ], amounts("-1.234,")
   end
 
+  test "a share quantity written with a point is settled by price and total" do
+    trn = QifParser.parse_investment_transactions("!Type:Invst\nD01/15/2024\nNBuy\nYACME\nI12,50\nQ10.125\nT126,56\n^\n").first
+
+    assert_equal [ "12.50", "10.125", "126.56" ], [ trn.price, trn.qty, trn.amount ]
+
+    trn = QifParser.parse_investment_transactions("!Type:Invst\nD01/15/2024\nNBuy\nYACME\nI2,00\nQ1.234\nT2.468,00\n^\n").first
+
+    assert_equal "1234", trn.qty
+  end
+
+  test "a trailing minus on a signed CSV column stays negative" do
+    import = families(:dylan_family).imports.create!(type: "TransactionImport", number_format: "1,234.56")
+
+    assert_equal "-5.00", import.send(:sanitize_number, "5.00\u2212", parentheses_negative: true)
+    assert_equal "-5.00", import.send(:sanitize_number, "$5.00 \u2212".b, parentheses_negative: true)
+  end
+
   test "only transaction sections decide the decimal mark" do
     content = "!Type:Memorized\nT-12,50\n^\n!Type:Bank\nD01/15/2024\nT-1,234\nPShop\n^\n"
 
