@@ -244,13 +244,11 @@ class RecurringTransaction
 
       def compute_price_increase_annual(series)
         window = (as_of - PRICE_RISE_WINDOW_DAYS)..as_of
-        changes = series.recurring_price_changes
-                        .select { |change| change.currency == series.currency }
-                        .sort_by { |change| [ change.effective_on, change.created_at ] }
-        in_window = changes.select { |change| window.cover?(change.effective_on) }
+        history = series.recurring_price_changes.sort_by { |change| [ change.effective_on, change.created_at ] }
+        in_window = history.select { |change| change.currency == series.currency && window.cover?(change.effective_on) }
         return nil if in_window.empty?
 
-        net = in_window.last.new_amount - price_at_window_start(changes, in_window.first, window)
+        net = in_window.last.new_amount - price_at_window_start(history, in_window.first)
         return nil unless net.positive?
 
         Money.new(net * series.schedule.occurrences_per_year, series.currency).exchange_to(family.currency)
@@ -259,14 +257,17 @@ class RecurringTransaction
       end
 
       # What the price was when the window opened. A declared series records
-      # every change against its declared amount, so where an older change was
-      # made against that same amount, the price it landed on is the start.
-      # A different amount means it was edited since, and the edit stands.
-      def price_at_window_start(changes, first_in_window, window)
-        earlier = changes.reverse.find { |change| change.effective_on < window.begin }
-        return first_in_window.previous_amount unless earlier&.previous_amount == first_in_window.previous_amount
+      # every change against its declared amount, so where the change just
+      # before was made against that same amount, the price it landed on is
+      # the start. A different amount or another currency in between means
+      # the series was edited since, and the edit stands.
+      def price_at_window_start(history, first_in_window)
+        position = history.index(first_in_window)
+        earlier = history[position - 1] if position.positive?
+        chained = earlier&.currency == first_in_window.currency &&
+                  earlier.previous_amount == first_in_window.previous_amount
 
-        earlier.new_amount
+        chained ? earlier.new_amount : first_in_window.previous_amount
       end
 
       # Nothing charged for as long as the Cleaner waits before retiring a

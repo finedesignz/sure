@@ -267,6 +267,16 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_equal Money.new(60, "USD"), Audit.new(@family).summary.price_creep_annual
   end
 
+  test "an older change is not the baseline once the currency changed in between" do
+    series = create_subscription(name: "STREAMFLIX", amount: 10)
+    [ [ 500, 10, 15, "USD" ], [ 420, 8, 9, "EUR" ], [ 30, 10, 20, "USD" ] ].each do |days_ago, was, now, currency|
+      series.recurring_price_changes.create!(effective_on: days_ago.days.ago.to_date, previous_amount: was,
+                                             new_amount: now, currency: currency, source: "detected")
+    end
+
+    assert_equal Money.new(120, "USD"), Audit.new(@family).summary.price_creep_annual
+  end
+
   test "a rise that was later reversed nets out" do
     series = create_subscription(name: "STREAMFLIX", amount: 20)
     series.recurring_price_changes.create!(effective_on: 4.months.ago.to_date, previous_amount: 20,
