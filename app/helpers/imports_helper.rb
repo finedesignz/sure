@@ -57,6 +57,8 @@ module ImportsHelper
       rules: DryRunResource.new(label: t("imports.dry_run_resources.rules"), icon: "workflow", text_class: "text-success", bg_class: "bg-success/10"),
       merchants: DryRunResource.new(label: t("imports.dry_run_resources.merchants"), icon: "store", text_class: "text-warning", bg_class: "bg-warning/10"),
       recurring_transactions: DryRunResource.new(label: t("imports.dry_run_resources.recurring_transactions"), icon: "repeat-2", text_class: "text-secondary", bg_class: "bg-container-inset"),
+      transaction_reimbursements: DryRunResource.new(label: t("imports.dry_run_resources.transaction_reimbursements"), icon: "hand-coins", text_class: "text-info", bg_class: "bg-info/10"),
+      transaction_questions: DryRunResource.new(label: t("imports.dry_run_resources.transaction_questions"), icon: "circle-help", text_class: "text-info", bg_class: "bg-info/10"),
       transfers: DryRunResource.new(label: t("imports.dry_run_resources.transfers"), icon: "repeat", text_class: "text-secondary", bg_class: "bg-container-inset"),
       rejected_transfers: DryRunResource.new(label: t("imports.dry_run_resources.rejected_transfers"), icon: "ban", text_class: "text-destructive", bg_class: "bg-destructive/10"),
       trades: DryRunResource.new(label: t("imports.dry_run_resources.trades"), icon: "arrow-left-right", text_class: "text-success", bg_class: "bg-success/10"),

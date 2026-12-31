@@ -14,6 +14,8 @@ class SureImport < Import
     "Merchant" => :merchants,
     "RecurringTransaction" => :recurring_transactions,
     "Transaction" => :transactions,
+    "TransactionReimbursement" => :transaction_reimbursements,
+    "TransactionQuestion" => :transaction_questions,
     "Transfer" => :transfers,
     "RejectedTransfer" => :rejected_transfers,
     "Trade" => :trades,
@@ -295,15 +297,20 @@ class SureImport < Import
     # BudgetCategory rows merged into the family's untouched default budget, are "updated",
     # not created, so they add nothing to the readback delta.
     def reused_counts_from(summary)
-      %w[categories tags merchants budgets budget_categories].index_with { |key| (summary || {}).dig(key, "updated").to_i }
+      %w[categories tags merchants budgets budget_categories transaction_reimbursements transaction_questions].index_with { |key| (summary || {}).dig(key, "updated").to_i }
     end
 
     # A ProviderMerchant row with no shared match yet becomes a FamilyMerchant
     # (see Family::DataImporter#import_provider_merchants), which isn't counted
     # under the "Merchant" NDJSON line type, so its creation must be added to
     # the expected merchant delta explicitly.
+    # A split's parts are restored from their parent's line, so they have no
+    # "Transaction" line of their own to be counted by.
     def created_counts_from(summary)
-      { "merchants" => (summary || {}).dig("provider_merchants", "created").to_i }
+      {
+        "merchants" => (summary || {}).dig("provider_merchants", "created").to_i,
+        "transactions" => (summary || {}).dig("transactions", "split_parts").to_i
+      }
     end
 
     def record_readback_verification!(before_counts:, reused_counts: {}, created_counts: {})
@@ -368,6 +375,8 @@ class SureImport < Import
         merchants: family.merchants.count,
         recurring_transactions: family.recurring_transactions.count,
         transactions: family.entries.where(entryable_type: "Transaction").count,
+        transaction_reimbursements: TransactionReimbursement.joins(txn: { entry: :account }).where(accounts: { family_id: family.id }).count,
+        transaction_questions: TransactionQuestion.joins(txn: { entry: :account }).where(accounts: { family_id: family.id }).count,
         transfers: Transfer.joins(inflow_transaction: { entry: :account }).where(accounts: { family_id: family.id }).count,
         rejected_transfers: RejectedTransfer.joins(inflow_transaction: { entry: :account }).where(accounts: { family_id: family.id }).count,
         trades: family.entries.where(entryable_type: "Trade").count,

@@ -1,6 +1,7 @@
 class TransactionsController < ApplicationController
   include EntryableResource
   include FilterClearable
+  include TransactionFollowupLists
 
   before_action :set_entry_for_unlock, only: :unlock
   before_action :set_entry_for_tags, only: :update_tags
@@ -246,6 +247,7 @@ class TransactionsController < ApplicationController
               partial: "entries/entry",
               locals: { entry: @entry, in_split_group: in_split_group }
             ),
+            followup_list_stream,
             *flash_notification_stream_items
           ].compact
         end

@@ -1,0 +1,76 @@
+<%# locals: (entry:, can_annotate:) %>
+<%= turbo_frame_tag dom_id(entry, :questions) do %>
+  <% questions = entry.transaction.questions.select(&:persisted?) %>
+  <div class="p-3 space-y-3">
+    <h4 class="text-sm text-primary"><%= t("transactions.questions_section.title") %></h4>
+
+    <% questions.each do |question| %>
+      <div class="p-3 rounded-lg border border-secondary space-y-2" id="<%= dom_id(question) %>">
+        <div class="flex items-start justify-between gap-2">
+          <p class="text-sm text-primary whitespace-pre-line break-words min-w-0"><%= question.question %></p>
+          <%= render DS::Pill.new(
+                label: t("transactions.questions_section.#{question.open? ? "open" : "answered"}"),
+                tone: question.open? ? :warning : :success,
+                marker: false
+              ) %>
+        </div>
+
+        <% if can_annotate %>
+          <%= styled_form_with url: transaction_question_path(entry, question),
+                method: :patch,
+                scope: :transaction_question,
+                namespace: dom_id(question, :drawer),
+                class: "space-y-2" do |f| %>
+            <%= f.text_area :answer,
+                  value: question.answer,
+                  label: t("transactions.questions_section.answer_label"),
+                  placeholder: t("transactions.questions_section.answer_placeholder"),
+                  rows: 2,
+                  maxlength: TransactionQuestion::MAX_LENGTH %>
+            <div class="flex justify-end">
+              <%= render DS::Button.new(text: t("transactions.questions_section.save_answer"), type: :submit, variant: :outline) %>
+            </div>
+          <% end %>
+          <div class="flex items-center justify-end gap-2">
+            <% unless question.open? %>
+              <%= render DS::Button.new(
+                    text: t("transactions.questions_section.reopen"),
+                    variant: :ghost,
+                    size: :sm,
+                    href: transaction_question_path(entry, question, reopen: true),
+                    method: :patch
+                  ) %>
+            <% end %>
+            <%= render DS::Button.new(
+                  text: t("transactions.questions_section.delete"),
+                  variant: :ghost,
+                  size: :sm,
+                  class: "text-destructive",
+                  href: transaction_question_path(entry, question),
+                  method: :delete,
+                  confirm: CustomConfirm.for_noun_deletion("question")
+                ) %>
+          </div>
+        <% elsif question.answer.present? %>
+          <p class="text-sm text-secondary whitespace-pre-line break-words"><%= question.answer %></p>
+        <% end %>
+      </div>
+    <% end %>
+
+    <% if can_annotate %>
+      <%= styled_form_with url: transaction_questions_path(entry),
+            scope: :transaction_question,
+            class: "space-y-2" do |f| %>
+        <%= f.text_area :question,
+              label: t("transactions.questions_section.new_label"),
+              placeholder: t("transactions.questions_section.new_placeholder"),
+              rows: 2,
+              required: true,
+              maxlength: TransactionQuestion::MAX_LENGTH %>
+        <div class="flex justify-end">
+          <%= render DS::Button.new(text: t("transactions.questions_section.add"), type: :submit, variant: :outline) %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
