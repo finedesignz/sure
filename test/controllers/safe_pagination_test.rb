@@ -67,6 +67,18 @@ class SafePaginationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "chart dates far outside any ledger do not break the dashboard or an account" do
+    account = accounts(:depository)
+
+    [ [ "2024-01-01", "1000000-01-01" ], [ "-100000-01-01", "2024-01-01" ], [ "0001-01-01", "999999-01-01" ] ].each do |start_date, end_date|
+      get account_path(account, start_date: start_date, end_date: end_date)
+      assert_response :success, "account #{start_date}..#{end_date}"
+
+      get root_path(start_date: start_date, end_date: end_date)
+      assert_response :success, "dashboard #{start_date}..#{end_date}"
+    end
+  end
+
   test "a page size of zero does not replace the remembered one" do
     get transactions_path(per_page: 30)
     get transactions_path(per_page: 0)

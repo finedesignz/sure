@@ -518,7 +518,7 @@ class Import < ApplicationRecord
         source_row_number: index,
         account: csv_value(row, account_col_label, "account", "account_name").to_s,
         date: csv_value(row, date_col_label, "date").to_s,
-        qty: sanitize_number(csv_value(row, qty_col_label, "qty", "quantity")).to_s,
+        qty: sanitize_number(csv_value(row, qty_col_label, "qty", "quantity"), parentheses_negative: true).to_s,
         ticker: csv_value(row, ticker_col_label, "ticker").to_s,
         exchange_operating_mic: csv_value(row, exchange_operating_mic_col_label, "exchange_operating_mic").to_s,
         price: sanitize_number(csv_value(row, price_col_label, "price")).to_s,
@@ -884,8 +884,9 @@ class Import < ApplicationRecord
 
       # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
       # On a signed column a trailing minus is accounting notation too.
-      # A mark right after a decimal or thousands mark, as in "5,-", is not one.
-      trailing_minus = /(\d[^\d\-.,]*)(?:-|\xE2\x88\x92)([^\d\-]*)\z/n
+      # The dash in "5,-", "500/-" or "100:-" is a price notation, and only a
+      # currency may follow a minus sign.
+      trailing_minus = /(\d[^\d\-.,\/:]*)(?:-|\xE2\x88\x92)((?:\s|\xC2\xA0|\xE2\x80\xAF|\xE2\x82\xAC|\xC2\xA3|\$|[A-Z]{3})*)\z/n
       negative = parentheses_negative && sanitized.b.match?(trailing_minus)
       sanitized = sanitized.b.sub(trailing_minus, '\1\2').force_encoding(sanitized.encoding) if negative
       if parentheses_negative && (wrapped = sanitized.match(/\A[^\d()\-]*\(([^()]*)\)[^\d()\-]*\z/))

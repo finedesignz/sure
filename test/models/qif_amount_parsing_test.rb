@@ -84,6 +84,28 @@ class QifAmountParsingTest < ActiveSupport::TestCase
     assert_equal "", import.send(:sanitize_number, "5,-", parentheses_negative: true)
   end
 
+  test "price notations that end in a dash do not turn an amount negative" do
+    import = families(:dylan_family).imports.create!(type: "TransactionImport", number_format: "1,234.56")
+
+    [ "500/-", "INR 1,500/-", "100:-", "5.00 USD - Fee" ].each do |value|
+      assert_equal "", import.send(:sanitize_number, value, parentheses_negative: true), value
+    end
+    assert_equal "-5.00", import.send(:sanitize_number, "5.00- EUR", parentheses_negative: true)
+    assert_equal "-5.00", import.send(:sanitize_number, "5.00 \u2212\u00A0\u20AC", parentheses_negative: true)
+  end
+
+  test "a trailing minus on a trade quantity is a sale" do
+    import = families(:dylan_family).imports.create!(
+      type: "TradeImport", number_format: "1,234.56", date_format: "%Y-%m-%d", col_sep: ",",
+      raw_file_str: "date,ticker,qty,price\n2024-01-15,ACME,10\u2212,2.00\n2024-01-16,ACME,10-,2.00\n",
+      date_col_label: "date", ticker_col_label: "ticker", qty_col_label: "qty", price_col_label: "price"
+    )
+
+    import.generate_rows_from_csv
+
+    assert_equal [ "-10", "-10" ], import.rows.order(:source_row_number).map { |row| row.qty.to_s }
+  end
+
   test "a QIF amount with a trailing minus is negative" do
     assert_equal [ "-5.00", "-1234.56" ], amounts("5.00-", "1,234.56-")
     assert_equal [ "-5.00" ], amounts("5,00-")

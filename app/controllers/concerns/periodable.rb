@@ -34,7 +34,11 @@ module Periodable
     # expected failure here) can't be confused with an unrelated failure
     # elsewhere in #set_period, e.g. persisting the user's default_period.
     def custom_period_from_params
-      Period.custom(start_date: Date.parse(params[:start_date]), end_date: Date.parse(params[:end_date]))
+      start_date, end_date = [ params[:start_date], params[:end_date] ].map { |value| Date.parse(value) }
+      # A year far outside any ledger overflows the database's date arithmetic.
+      return Period.last_30_days unless [ start_date, end_date ].all? { |date| date.year.between?(1900, 2200) }
+
+      Period.custom(start_date: start_date, end_date: end_date)
     rescue ArgumentError, TypeError, ActiveModel::ValidationError
       Period.last_30_days
     end
