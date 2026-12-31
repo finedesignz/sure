@@ -276,7 +276,8 @@ class RecurringTransaction
       # first: an amount from before a change of currency, or from before a
       # change of how often the bill comes, measures something else.
       def comparable_history(series)
-        history = series.recurring_price_changes.sort_by { |change| [ change.effective_on, change.created_at ] }
+        history = series.recurring_price_changes.reject { |change| change.effective_on > as_of }
+                        .sort_by { |change| [ change.effective_on, change.created_at ] }
         boundary = history.rindex { |change| change.currency != series.currency || change.recorded_by_rescheduled? }
 
         boundary ? history.drop(boundary + 1) : history

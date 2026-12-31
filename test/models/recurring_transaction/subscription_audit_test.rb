@@ -456,6 +456,30 @@ class RecurringTransaction::SubscriptionAuditTest < ActiveSupport::TestCase
     assert_nil Audit.new(@family).summary.price_creep_annual.amount.nonzero?
   end
 
+  test "a change of billing frequency alone ends what earlier price changes can be compared with" do
+    series = create_subscription(name: "STREAMFLIX", amount: 10)
+    series.update!(amount: 15)
+
+    RecurringTransaction::FrequencyPreset.apply(series, preset: "annual", day_of_month: 12, month_of_year: 3)
+    series.save!
+
+    assert_predicate series.recurring_price_changes.sole, :recorded_by_rescheduled?
+    assert_nil Audit.new(@family).summary.price_creep_annual.amount.nonzero?
+  end
+
+  test "undoing an amount on the day the billing frequency changed keeps the boundary" do
+    series = create_subscription(name: "STREAMFLIX", amount: 15)
+    series.recurring_price_changes.create!(effective_on: 2.months.ago.to_date, previous_amount: 10,
+                                           new_amount: 15, currency: "USD", source: "detected")
+
+    RecurringTransaction::FrequencyPreset.apply(series, preset: "annual", day_of_month: 12, month_of_year: 3)
+    series.update!(amount: 100)
+    series.update!(amount: 15)
+
+    assert_predicate series.recurring_price_changes.reload.sole, :recorded_by_rescheduled?
+    assert_nil Audit.new(@family).summary.price_creep_annual.amount.nonzero?
+  end
+
   test "a price edit that keeps the billing frequency is still a price rise" do
     series = create_subscription(name: "STREAMFLIX", amount: 10)
 

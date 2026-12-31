@@ -10,8 +10,8 @@ class RecurringPriceChange < ApplicationRecord
 
   monetize :previous_amount, :new_amount
 
-  # "rescheduled" is a user edit that also changed how often the bill comes, so
-  # the two amounts are per different periods.
+  # "rescheduled" marks the last change made before, or with, a change of how
+  # often the bill comes: its amounts and earlier ones are per another period.
   enum :source, { detected: "detected", user: "user", rescheduled: "rescheduled" }, prefix: :recorded_by
 
   validates :effective_on, :previous_amount, :new_amount, :currency, presence: true
